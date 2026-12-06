@@ -12,20 +12,32 @@ bauxite, tin, and sand and silica. Designed for every Malaysian state and for AS
 mine-deck is an independent application, written in Rust. It shares ideas with
 subsurface-workbench, but no code, and has no build or run-time dependency on it.
 
-## Status
-
-Milestone 1 in progress: a Rust workspace with the platform core and the first engines. See
-[`docs/MILESTONE_1.md`](docs/MILESTONE_1.md).
+## Run it
 
 ```sh
-cargo test                      # unit, property and reference tests
-cargo run -p mine-deck-cli -- check   # every engine against its published reference
+cargo run -p mine-deck-app --release   # then open http://127.0.0.1:7878
+cargo test                             # unit, property and reference tests
+cargo run -p mine-deck-cli -- check    # every engine against its published reference
 ```
+
+The app has four centres: **Discovery** (prospectivity, targets, where to sample next),
+**Data** (view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
+**Exploration** (plan and section, intercepts, block model, P90/P50/P10 ounces, hole planner)
+and **Processing** (gold flowsheet, mass balance, power and reagents, cash flow and NPV range).
+See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
+such on every screen, until you import real data.
+
+## Status
+
+Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs/MILESTONE_1.md).
 
 - `crates/platform`: provenance (`Known<T>`), revision hashes, seeded realisations.
 - `crates/engines`: E1 custody ledger, E2 desurvey and compositing, E16 comminution, E20 oxide
   to metal, E24 DCF and royalty.
+- `crates/engines` also holds E3 QA/QC, E5 prospectivity and the E7 screening rule, E9
+  volumetric Monte Carlo with an interim IDW block model, and E17 gold plant balance.
 - `crates/cli`: the `mine-deck` command.
+- `crates/app`: the four centres, served in the browser by one Rust program.
 
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
   reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,

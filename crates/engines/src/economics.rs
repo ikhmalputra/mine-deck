@@ -174,7 +174,7 @@ mod tests {
     fn npv_matches_the_annuity_formula() {
         let (r, a, n): (f64, f64, usize) = (0.08, 25.0, 10);
         let mut flows = vec![-120.0];
-        flows.extend(std::iter::repeat(a).take(n));
+        flows.extend(std::iter::repeat_n(a, n));
         let closed = -120.0 + a * (1.0 - (1.0 + r).powi(-(n as i32))) / r;
         assert!((npv(r, &flows) - closed).abs() < 1e-9);
     }

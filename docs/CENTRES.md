@@ -1,0 +1,109 @@
+# The four centres
+
+The deck is organised around four centres. Each one is a screen you work in, not a list of
+tiles. They share one project (one set of tables) and one set of Monte Carlo realisations, so a
+change in one centre moves the others: fix an assay in the Data centre and the targets, the
+estimate and the NPV all update.
+
+| Centre | The question it answers | Plan stages | Engines |
+| --- | --- | --- | --- |
+| **Discovery** | Where is the gold, how sure are we, and where should the next sample go? | 2 Explore | E5, E6, E7, E8, E32, E33, E34 |
+| **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
+| **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
+| **Processing** | How much gold comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
+| Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
+
+Stages 8 to 10 become a fifth centre after the four are in use.
+
+## What each centre lets you do
+
+### Discovery centre (`/discovery`)
+
+- Combine evidence layers on one 50 m grid: soil gold, arsenic pathfinder, closeness to a mapped
+  shear, rock favourability and magnetic low.
+- Set the weight of each layer, and how unsure you are of the weights. 200 realisations redraw
+  the weights, so the map shows the score, its spread and the chance each cell is a target.
+- Exclude no-go ground (the forest reserve in the demo).
+- Rank targets at least 400 m apart, marked drilled or untested.
+- Propose where the next soil or auger sample is worth most (E7 screening rule: favourable but
+  undecided ground, away from existing samples).
+
+### Data centre (`/data`)
+
+- See every table, page through it, filter it (=, ≠, >, ≥, <, ≤, contains, empty, not a number)
+  and sort by any column.
+- Double-click a cell to fix it.
+- Replace below-detection values (`<0.005`) with half the limit, top-cut outliers, derive a
+  column (×, ÷, +, −, log₁₀ against a column or a number), rename or remove columns, delete the
+  filtered rows, join two tables on a key, remove a table.
+- Statistics (count, mean, SD, median, quartiles, P97.5), a histogram (log scale when skewed),
+  and a scatter of any two columns with Pearson r.
+- QA/QC (E3): control charts for each certified standard, blanks against a multiple of the
+  detection limit, field duplicates by HARD, and a list of batches to act on. Limits are inputs.
+- Import CSV (upload or paste; new table, replace or append) and export any table.
+- Every change goes into a SHA-256 hash-chained log, the E1 construction, verified on screen.
+
+### Exploration centre (`/exploration`)
+
+- Plan view of every desurveyed hole (E2), with assays coloured by grade over the block model.
+- A cross-section across strike that you slide along the deposit, with traces, assays, blocks and
+  the ground surface.
+- Significant intercepts for every hole at a chosen cut-off, ranked by gram-metres.
+- An interim block model: 2 m composites, 20 × 20 × 10 m blocks, inverse distance squared within
+  55 m. It stands in for E10 kriging and is labelled "screening".
+- Grade–tonnage table and curve.
+- E9 volumetric Monte Carlo: 500 realisations of density, volume and mean grade (bootstrap),
+  giving tonnes, grade and ounces at P90, P50 and P10.
+- A hole planner: click the plan to place a collar, set azimuth, dip and length, and see what the
+  model predicts it will cut and how far it is from existing data. Planned holes go into a
+  `planned_holes` table for export.
+
+### Processing centre (`/processing`)
+
+- Feed from the Exploration estimate (P50 tonnes and grade at a cut-off) or entered by hand.
+- A gold flowsheet: crush and grind, gravity, CIL leach, elution and electrowinning, gold room,
+  cyanide detox and tailings, drawn with the year's numbers on it.
+- A mass balance that closes for tonnes and gold, with grinding energy (E16 Bond), mill power,
+  cyanide, lime, WAD cyanide to detox, SO₂ to destroy it (E20 ratio), tailings and water.
+- Cash flow by year with royalty (E24 royalty engine), Malaysian corporate tax with losses
+  carried forward, closure cost, NPV and IRR (E24 DCF).
+- NPV for every realisation, pairing the deposit's realisation with its own gold price, giving
+  P90/P50/P10, the chance NPV is above zero, CVaR, and a go / sample more / stop call.
+
+## How far each number can be trusted
+
+Every result carries a badge:
+
+- **reference-checked**: the engine reproduces a published reference to a stated tolerance
+  (E1, E2, E16, E20, E24; `mine-deck check`).
+- **rule check**: a standard rule applied exactly, whose published worked example is still to be
+  added (E3 QA/QC, E17 plant balance).
+- **screening**: a method a fuller engine replaces (E5 overlay, E7 rule, E9 on IDW).
+- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
+
+## Demo data
+
+Until real data is loaded, the app runs on an invented 4 × 3 km tenement in local metres
+(`crates/app/src/demo.rs`). Two north-east shear zones dip to the south-east. Shear A holds a
+drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and duplicates). Shear B
+holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
+find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
+Every screen shows a "Demo data" banner. No number from the demo is a real measurement.
+
+## How it is built
+
+- `crates/app`: one Rust binary (axum, maud). It draws every page and chart as HTML and SVG on the
+  server. A few lines of script swap in new results when a control moves, and edit cells in place.
+- All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
+- Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
+  (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).
+- Data lives in memory for the session. Saving projects to disk (and later the server's store) is
+  the next step.
+
+## Next
+
+1. Save and open projects (a project file now; the Postgres store later).
+2. E4 Malaysian datums, so collars in RSO or Cassini coordinates load directly.
+3. E10 kriging in place of IDW, then E12 classification.
+4. E18 REE front end in the Processing centre, next to gold.
+5. Real public data in place of the demo tenement.
