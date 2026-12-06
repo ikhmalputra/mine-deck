@@ -114,7 +114,7 @@
     'vec3 cellc(vec2 p){vec2 i=floor(p),f=fract(p);float m=8.0,m2=8.0,id=0.0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 h=h22(i+g);vec2 r=g+h*0.85+0.075-f;float d=dot(r,r)/(0.5+h.y);if(d<m){m2=m;m=d;id=h.x;}else if(d<m2)m2=d;}return vec3(m,m2,id);}' +
     // One layer of crowns: a dome per tree, dark gaps where crowns meet.
     'float layer(vec2 p,out float id){vec3 c=cellc(p);id=c.z;float dome=1.0-smoothstep(0.0,1.1,c.x);return dome*mix(0.45,1.0,smoothstep(0.0,0.7,c.y-c.x));}' +
-    'float crowns(vec2 p,float d,out float id){float a=clamp(1.0-d/1100.0,0.0,1.0),b=clamp(1.0-d/3000.0,0.0,1.0),c=clamp(1.0-d/9000.0,0.0,1.0);' +
+    'float crowns(vec2 p,float d,out float id){float a=clamp(1.0-d/480.0,0.0,1.0),b=clamp(1.0-d/3000.0,0.0,1.0),c=clamp(1.0-d/9000.0,0.0,1.0);' +
     'vec2 w=p+vec2(vn2(p/23.0),vn2(p/23.0+9.1))*9.0;float i1=0.5,i2=0.5;float h=0.5;' +
     'if(a>0.0){float l1=layer(w/8.5,i1);h+=(l1*0.6-0.3+(i1-0.5)*0.35+(vn2(p/1.6)-0.5)*0.22)*a;}' +
     'if(b>0.0){float l2=layer(w/24.0+5.3,i2);h+=(l2*0.3-0.13+(i2-0.5)*0.2)*b*a*smoothstep(0.35,0.7,vn2(p/60.0+2.0));}' +
