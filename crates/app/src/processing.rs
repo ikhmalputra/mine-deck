@@ -13,12 +13,13 @@ use mine_deck_platform::Realisation;
 
 use crate::exploration;
 use crate::layout::{badge, slider, stat};
-use crate::project::Project;
+use crate::project::{Method, Project};
 use crate::store::num;
 use crate::svg;
 
 pub struct Settings {
     pub source: String,
+    pub method: Method,
     pub cutoff: f64,
     pub manual_tonnes: f64,
     pub manual_grade: f64,
@@ -42,6 +43,7 @@ impl Settings {
                 .get("source")
                 .cloned()
                 .unwrap_or_else(|| "estimate".into()),
+            method: Method::from_query(q.get("est")),
             cutoff: g("cutoff", 0.5).max(0.0),
             manual_tonnes: g("mt", 5.0).max(0.01) * 1e6,
             manual_grade: g("mg", 1.5).max(0.0),
@@ -132,7 +134,7 @@ pub struct Outcome {
 
 pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     let reals = if s.source == "estimate" {
-        let m = p.model();
+        let m = p.model_with(s.method);
         exploration::realisations(&m, s.cutoff, 2.6, 0.08, 0.15)
     } else {
         Vec::new()
@@ -146,7 +148,8 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             economics::percentile(&t, 0.5),
             economics::percentile(&g, 0.5),
             format!(
-                "P50 of the Exploration centre's estimate at {:.2} g/t cut-off",
+                "P50 of the Exploration estimate ({}) at {:.2} g/t cut-off",
+                s.method.label(),
                 s.cutoff
             ),
         )
@@ -229,13 +232,31 @@ fn money(v: f64) -> String {
 }
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
+    let tab = q.get("tab").map(String::as_str).unwrap_or("gold");
+    let tabs = [
+        ("gold", "Gold plant"),
+        ("route", "Gold route selection"),
+        ("ree", "Rare earths: front end and SX"),
+    ];
+    html! {
+        h1 { "Processing centre" }
+        p.lede { "Turn rock into product on paper first. Choose the gold route the ore calls for and test it against the four Pahang mines, balance the plant to the gram and carry it to NPV, or follow ion-adsorption clay through leach, purification and solvent extraction element by element." }
+        nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
+        @match tab {
+            "route" => (crate::route_page::page(q)),
+            "ree" => (crate::ree_page::page(q)),
+            _ => (gold(p, q)),
+        }
+    }
+}
+
+fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
     let s = Settings::from(q);
     let r = run(p, &s);
     let pp = s.plant;
     html! {
-        h1 { "Processing centre" }
-        p.lede { "Turn ore into gold on paper first. The flowsheet balances every tonne and every gram, works out grinding power, reagents, water and waste, then carries the gold through royalty and tax to NPV for every realisation of the deposit." }
         form.live action="/processing" {
+            input type="hidden" name="tab" value="gold";
             div.grid.side {
                 div {
                     div.card {
@@ -243,6 +264,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         div.row style="margin-bottom:8px" {
                             label.pick { input type="radio" name="source" value="estimate" checked[s.source == "estimate"]; span { "From Exploration" } }
                             label.pick { input type="radio" name="source" value="manual" checked[s.source != "estimate"]; span { "Enter by hand" } }
+                        }
+                        div.row style="margin-bottom:8px" {
+                            label.pick { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriged" } }
+                            label.pick { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                         }
                         (slider("cutoff", "Cut-off grade (Exploration feed)", s.cutoff, 0.0, 3.0, 0.1, "g/t"))
                         (slider("mt", "Tonnes (by hand)", s.manual_tonnes / 1e6, 0.1, 50.0, 0.1, "Mt"))

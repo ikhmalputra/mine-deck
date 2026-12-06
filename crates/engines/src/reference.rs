@@ -3,7 +3,7 @@
 //! The same list runs in `cargo test` (`tests/reference.rs`) and from the
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
-use crate::{comminution, drillhole, economics, metal, royalty};
+use crate::{comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty};
 
 /// How a result is compared with its reference.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -51,7 +51,7 @@ impl Check {
     }
 }
 
-/// Every reference check in milestone 1.
+/// Every reference check.
 pub fn checks() -> Vec<Check> {
     let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
 
@@ -83,6 +83,47 @@ pub fn checks() -> Vec<Check> {
     let end = hole.at(md);
 
     let flows = [-100.0, 60.0, 60.0];
+
+    let (te, tn) = datums::cassini_forward(&datums::trinidad(), 10.0, -62.0);
+    let (pe, pn) = datums::cassini_forward(&datums::pahang_grid(), 3.8, 102.3);
+    let backtest = route::back_test(3600.0, 0.15);
+    let hits = backtest.iter().filter(|b| b.2).count() as f64;
+    let mt = ree::mccabe_thiele(1.5, 0.99, 0.01, 0.5, 1e6);
+    let two = [
+        crate::estimate::Point {
+            x: -30.0,
+            y: 0.0,
+            z: 0.0,
+            grade: 2.0,
+        },
+        crate::estimate::Point {
+            x: 30.0,
+            y: 0.0,
+            z: 0.0,
+            grade: 4.0,
+        },
+    ];
+    let vg = kriging::Variogram {
+        nugget: 0.0,
+        sill: 1.0,
+        range: 100.0,
+        azimuth: 0.0,
+        minor_ratio: 1.0,
+        vert_ratio: 1.0,
+    };
+    let k = kriging::krige_at(
+        &two,
+        0.0,
+        0.0,
+        0.0,
+        &vg,
+        &kriging::Search {
+            max: 2,
+            radius: 500.0,
+            disc: vec![(0.0, 0.0, 0.0)],
+        },
+    );
+    let ok_var = 1.0 - vg.cov(30.0) - (vg.cov(30.0) - (1.0 + vg.cov(60.0)) / 2.0);
     let x = (-60.0 + 27_600f64.sqrt()) / 120.0;
 
     vec![
@@ -135,6 +176,76 @@ pub fn checks() -> Vec<Check> {
             expected: 925_000_000.0,
             got: royalty::implied_value_sen(111_000_000_00, 1200) / 100.0,
             tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "IOGP GN7-2 Cassini–Soldner, Trinidad: easting 66,644.94 links",
+            expected: 66_644.94,
+            got: te,
+            tolerance: Tolerance::Abs(0.01),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "IOGP GN7-2 Cassini–Soldner, Trinidad: northing 82,536.22 links",
+            expected: 82_536.22,
+            got: tn,
+            tolerance: Tolerance::Abs(0.01),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "EPSG:3379 Pahang Grid at 102.30° E, 3.80° N (PROJ): easting −14,954.6321 m",
+            expected: -14_954.6321,
+            got: pe,
+            tolerance: Tolerance::Abs(0.001),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "EPSG:3379 Pahang Grid at 102.30° E, 3.80° N (PROJ): northing 9,871.1957 m",
+            expected: 9871.1957,
+            got: pn,
+            tolerance: Tolerance::Abs(0.001),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Ordinary kriging, symmetric two-point case: textbook variance (Isaaks & Srivastava)",
+            expected: ok_var,
+            got: k.map(|k| k.variance).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(1e-10),
+        },
+        Check {
+            engine: route::ENGINE,
+            reference: "Back-test: picks the route each of the 4 Pahang gold mines built",
+            expected: 4.0,
+            got: hits,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "Fenske: β 1.5, 99.9% / 99.9% → 34.07 stages at total reflux",
+            expected: 34.07,
+            got: ree::fenske(1.5, 0.999, 0.999),
+            tolerance: Tolerance::Abs(0.005),
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "Kremser: E 2, N 3 leaves 1/15 unextracted",
+            expected: 1.0 / 15.0,
+            got: ree::kremser_unextracted(2.0, 3.0),
+            tolerance: Tolerance::Abs(1e-12),
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "McCabe–Thiele at total reflux steps the Fenske count (β 1.5, 99%/99%)",
+            expected: ree::fenske(1.5, 0.99, 0.99).ceil(),
+            got: mt.stages as f64,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: crate::gold_plant::ENGINE,
+            reference: "Selinsing Q4 FY2026: 234,007 t × 1.48 g/t × 88.77% → 9,902 oz reported (±0.5%)",
+            expected: 9902.0,
+            got: 234_007.0 * 1.48 * 0.8877 / crate::gold_plant::GRAMS_PER_TROY_OZ,
+            tolerance: Tolerance::Abs(49.5),
         },
     ]
 }

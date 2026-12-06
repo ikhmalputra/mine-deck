@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
 use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
+use mine_deck_engines::kriging::{self, Lag, Variogram};
 
 use crate::demo;
 use crate::store::{num, ChangeLog, Table};
@@ -28,7 +29,34 @@ pub struct Project {
     /// Bumped on every change, so caches know when to rebuild.
     pub revision: u64,
     pub planned: Vec<Planned>,
-    model: Mutex<Option<(u64, Arc<Model>)>>,
+    model: Mutex<Vec<(u64, Method, Arc<Model>)>>,
+}
+
+/// How the blocks are estimated.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Method {
+    /// Inverse distance squared (E9's interim estimator).
+    Idw,
+    /// Ordinary block kriging on a fitted spherical variogram (E10).
+    Kriging,
+}
+
+impl Method {
+    /// From the `est` query value.
+    pub fn from_query(v: Option<&String>) -> Method {
+        match v.map(String::as_str) {
+            Some("idw") => Method::Idw,
+            _ => Method::Kriging,
+        }
+    }
+
+    /// A short label.
+    pub fn label(self) -> &'static str {
+        match self {
+            Method::Idw => "inverse distance",
+            Method::Kriging => "ordinary kriging",
+        }
+    }
 }
 
 /// One hole, read from the tables.
@@ -48,13 +76,23 @@ pub struct Drilling {
     pub below_detection: usize,
 }
 
-/// The interim block model and the composites it came from.
+/// The block model and the composites it came from.
 pub struct Model {
+    pub method: Method,
     pub blocks: Blocks,
     pub grades: Vec<Option<f64>>,
+    /// Kriging variance by block (kriging only).
+    pub variance: Vec<Option<f64>>,
     pub composites: Vec<Point>,
     pub composite_grades: Vec<f64>,
+    /// The experimental variogram of the composites and the fitted model.
+    pub lags: Vec<Lag>,
+    pub variogram: Variogram,
 }
+
+/// Variogram lag, m, and number of lags.
+pub const LAG: f64 = 10.0;
+pub const N_LAGS: usize = 14;
 
 pub const COMPOSITE_M: f64 = 2.0;
 pub const IDW: Idw = Idw {
@@ -84,7 +122,7 @@ impl Project {
             log,
             revision: 1,
             planned: Vec::new(),
-            model: Mutex::new(None),
+            model: Mutex::new(Vec::new()),
         }
     }
 
@@ -242,21 +280,25 @@ impl Project {
         }
     }
 
-    /// The block model, rebuilt only when the data changes.
+    /// The kriged block model, rebuilt only when the data changes.
     pub fn model(&self) -> Arc<Model> {
+        self.model_with(Method::Kriging)
+    }
+
+    /// The block model by a chosen method, rebuilt only when the data changes.
+    pub fn model_with(&self, method: Method) -> Arc<Model> {
         let mut cache = self.model.lock().expect("model cache");
-        if let Some((rev, m)) = cache.as_ref() {
-            if *rev == self.revision {
-                return m.clone();
-            }
+        cache.retain(|(rev, _, _)| *rev == self.revision);
+        if let Some((_, _, m)) = cache.iter().find(|(_, k, _)| *k == method) {
+            return m.clone();
         }
-        let m = Arc::new(build_model(&self.drilling()));
-        *cache = Some((self.revision, m.clone()));
+        let m = Arc::new(build_model(&self.drilling(), method));
+        cache.push((self.revision, method, m.clone()));
         m
     }
 }
 
-fn build_model(d: &Drilling) -> Model {
+fn build_model(d: &Drilling, method: Method) -> Model {
     let mut composites = Vec::new();
     for h in &d.holes {
         if let Ok(cs) = composite(&h.intervals, COMPOSITE_M) {
@@ -323,14 +365,88 @@ fn build_model(d: &Drilling) -> Model {
     // nearest), so the model needs no separate topography table.
     let collars: Vec<Xyz> = d.holes.iter().map(|h| h.collar).collect();
     let surface = |x: f64, y: f64| collar_surface(&collars, x, y);
-    let grades = estimate::idw(&blocks, &composites, &IDW, surface);
+    let idw = estimate::idw(&blocks, &composites, &IDW, surface);
     let composite_grades = composites.iter().map(|p| p.grade).collect();
+    // E10: the experimental variogram of the composites, and a spherical
+    // model fitted to it. Isotropic in plan and depth: a domain's anisotropy
+    // is a geologist's call, set from the variogram map, not guessed here.
+    let base = Variogram {
+        nugget: 0.0,
+        sill: 1.0,
+        range: 60.0,
+        azimuth: 0.0,
+        minor_ratio: 1.0,
+        vert_ratio: 1.0,
+    };
+    let lags = kriging::experimental(&composites, LAG, N_LAGS, None);
+    let variogram = kriging::fit_spherical(&lags, &base);
+    let (grades, variance) = match method {
+        Method::Idw => (idw, vec![None; blocks.len()]),
+        Method::Kriging => krige(&blocks, &composites, &variogram, &idw),
+    };
     Model {
+        method,
         blocks,
         grades,
+        variance,
         composites,
         composite_grades,
+        lags,
+        variogram,
     }
+}
+
+/// Krige the blocks IDW could estimate (the same footprint and search), so
+/// the two methods are compared on the same volume.
+fn krige(
+    blocks: &Blocks,
+    pts: &[Point],
+    m: &Variogram,
+    footprint: &[Option<f64>],
+) -> (Vec<Option<f64>>, Vec<Option<f64>>) {
+    // Bucket the composites on a coarse plan grid for the neighbour search.
+    let cell = IDW.radius;
+    let key = |x: f64, y: f64| ((x / cell).floor() as i64, (y / cell).floor() as i64);
+    let mut grid: std::collections::HashMap<(i64, i64), Vec<Point>> = Default::default();
+    for p in pts {
+        grid.entry(key(p.x, p.y)).or_default().push(*p);
+    }
+    let search = kriging::Search {
+        max: IDW.max_points,
+        radius: IDW.radius,
+        disc: kriging::discretise(blocks.dx, blocks.dy, blocks.dz, 2, 2, 2),
+    };
+    let mut near = Vec::new();
+    let mut grades = Vec::with_capacity(blocks.len());
+    let mut variance = Vec::with_capacity(blocks.len());
+    for (n, f) in footprint.iter().enumerate() {
+        if f.is_none() {
+            grades.push(None);
+            variance.push(None);
+            continue;
+        }
+        let (x, y, z) = blocks.centre(n);
+        let (cx, cy) = key(x, y);
+        near.clear();
+        for i in -1..=1 {
+            for j in -1..=1 {
+                if let Some(v) = grid.get(&(cx + i, cy + j)) {
+                    near.extend_from_slice(v);
+                }
+            }
+        }
+        match kriging::krige_at(&near, x, y, z, m, &search) {
+            Some(k) => {
+                grades.push(Some(k.est.max(0.0)));
+                variance.push(Some(k.variance));
+            }
+            None => {
+                grades.push(*f);
+                variance.push(None);
+            }
+        }
+    }
+    (grades, variance)
 }
 
 /// Ground elevation from collar elevations: IDW of the six nearest collars.

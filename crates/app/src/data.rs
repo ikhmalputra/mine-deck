@@ -189,6 +189,54 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
                 n,
             )
         }
+        "pahang_grid" => {
+            let lat = col_of(t, "lat")?;
+            let lon = col_of(t, "lon")?;
+            for name in ["pg_east", "pg_north"] {
+                if t.col(name).is_some() {
+                    return Err(format!("Column {name} already exists. Remove it first."));
+                }
+            }
+            let grid = mine_deck_engines::datums::pahang_grid();
+            let decode = q(f, "packed") == "1";
+            let mut n = 0;
+            for r in t.rows.iter_mut() {
+                let ll = num(&r[lat]).zip(num(&r[lon])).map(|(a, b)| {
+                    if decode {
+                        (
+                            mine_deck_engines::datums::packed_dms(a),
+                            mine_deck_engines::datums::packed_dms(b),
+                        )
+                    } else {
+                        (a, b)
+                    }
+                });
+                match ll.filter(|(a, b)| a.abs() <= 90.0 && b.abs() <= 180.0) {
+                    Some((a, b)) => {
+                        let (e, nn) = mine_deck_engines::datums::cassini_forward(&grid, a, b);
+                        r.push(format!("{e:.3}"));
+                        r.push(format!("{nn:.3}"));
+                        n += 1;
+                    }
+                    None => {
+                        r.push(String::new());
+                        r.push(String::new());
+                    }
+                }
+            }
+            t.columns.push("pg_east".into());
+            t.columns.push("pg_north".into());
+            (
+                "project to Pahang Grid",
+                format!(
+                    "{}, {} (GDM2000{}) → pg_east, pg_north (EPSG:3379, m)",
+                    t.columns[lat],
+                    t.columns[lon],
+                    if decode { ", packed DMS" } else { "" }
+                ),
+                n,
+            )
+        }
         "rename_col" => {
             let c = col_of(t, "col")?;
             let new = q(f, "new").trim().to_string();
@@ -650,6 +698,15 @@ fn col_select(t: &Table, name: &str) -> Markup {
     html! { select name=(name) { @for (k, c) in t.columns.iter().enumerate() { option selected[k == pick && name == "col"] { (c) } } } }
 }
 
+fn named_select(t: &Table, name: &str, hint: &str) -> Markup {
+    let pick = t
+        .columns
+        .iter()
+        .position(|c| c.to_lowercase().starts_with(hint))
+        .unwrap_or(0);
+    html! { select name=(name) { @for (k, c) in t.columns.iter().enumerate() { option selected[k == pick] { (c) } } } }
+}
+
 fn ops_forms(p: &Project, t: &Table, filter: Option<&Filter>) -> Markup {
     let hidden = |op: &str| html! { input type="hidden" name="table" value=(t.name); input type="hidden" name="op" value=(op); };
     html! {
@@ -670,6 +727,16 @@ fn ops_forms(p: &Project, t: &Table, filter: Option<&Filter>) -> Markup {
                 input name="operand" placeholder="column or number" size="12" value="1";
                 button { "Add" } }
                 p.small.muted { "For example, au_ppb = au_ppm × 1000, or grade_x_length = au_ppm × length." }
+            }
+        }
+        details {
+            summary { "Latitude/longitude to Pahang Grid" }
+            form method="post" action="/data/op" {
+                (hidden("pahang_grid"))
+                div.row { label { "latitude" (named_select(t, "lat", "lat")) } label { "longitude" (named_select(t, "lon", "lon")) }
+                label.small { input type="checkbox" name="packed" value="1"; " packed DMS (DDD.MMSS)" }
+                button { "Add pg_east, pg_north" } }
+                p.small.muted { "GDM2000 / Pahang Grid (EPSG:3379), Cassini–Soldner. E4" (badge("ref")) " reproduces the IOGP GN7-2 worked example to 0.01 link and PROJ's Pahang value to 1 mm. No datum shift: give GDM2000 coordinates." }
             }
         }
         details {

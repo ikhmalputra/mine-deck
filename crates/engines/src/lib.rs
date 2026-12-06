@@ -8,13 +8,17 @@
 //! how far it can be trusted until its published reference is added.
 
 pub mod comminution;
+pub mod datums;
 pub mod drillhole;
 pub mod economics;
 pub mod estimate;
 pub mod gold_plant;
+pub mod kriging;
 pub mod ledger;
 pub mod metal;
 pub mod prospectivity;
 pub mod qaqc;
+pub mod ree;
 pub mod reference;
+pub mod route;
 pub mod royalty;

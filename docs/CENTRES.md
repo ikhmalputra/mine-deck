@@ -10,7 +10,7 @@ estimate and the NPV all update.
 | **Discovery** | Where is the gold, how sure are we, and where should the next sample go? | 2 Explore | E5, E6, E7, E8, E32, E33, E34 |
 | **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
 | **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
-| **Processing** | How much gold comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
+| **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
 | Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
 Stages 8 to 10 become a fifth centre after the four are in use.
@@ -40,6 +40,8 @@ Stages 8 to 10 become a fifth centre after the four are in use.
   and a scatter of any two columns with Pearson r.
 - QA/QC (E3): control charts for each certified standard, blanks against a multiple of the
   detection limit, field duplicates by HARD, and a list of batches to act on. Limits are inputs.
+- Project latitude and longitude (GDM2000, decimal or EPSG packed DMS) to the Pahang Grid
+  (EPSG:3379, Cassini–Soldner) with E4, adding `pg_east` and `pg_north`.
 - Import CSV (upload or paste; new table, replace or append) and export any table.
 - Every change goes into a SHA-256 hash-chained log, the E1 construction, verified on screen.
 
@@ -49,8 +51,12 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 - A cross-section across strike that you slide along the deposit, with traces, assays, blocks and
   the ground surface.
 - Significant intercepts for every hole at a chosen cut-off, ranked by gram-metres.
-- An interim block model: 2 m composites, 20 × 20 × 10 m blocks, inverse distance squared within
-  55 m. It stands in for E10 kriging and is labelled "screening".
+- A block model: 2 m composites, 20 × 20 × 10 m blocks, up to 12 composites within 55 m, by
+  E10 ordinary block kriging (2 × 2 × 2 discretisation) or by inverse distance squared for
+  comparison. Both estimate the same blocks, so the two can be compared on one volume.
+- The experimental variogram of the composites with a spherical model fitted by weighted least
+  squares (Cressie weights), its nugget, sill and range, and the mean kriging variance.
+  Omnidirectional: anisotropy per domain is the geologists' call.
 - Grade–tonnage table and curve.
 - E9 volumetric Monte Carlo: 500 realisations of density, volume and mean grade (bootstrap),
   giving tonnes, grade and ounces at P90, P50 and P10.
@@ -60,7 +66,27 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 
 ### Processing centre (`/processing`)
 
-- Feed from the Exploration estimate (P50 tonnes and grade at a cut-off) or entered by hand.
+Three tabs.
+
+**Gold route selection.** Set the ore's oxide share, gold locked in sulphides, preg-robbing
+index, gravity-recoverable gold, grade and whether cyanide is allowed on site, or load one of the
+four Pahang mines. E17 screens and ranks six routes (heap leach, CIL, gravity + CIL, gravity +
+RIL, flotation concentrate, flotation + oxidation) with the reason for each verdict. The
+back-test runs live: given each mine's public description, the selector picks the route
+Selinsing, Penjom, Raub and Bukit Ibam actually built (4 of 4 at US$3,600/oz).
+
+**Rare earths: front end and SX.** E18 follows ion-adsorption clay through ammonium-sulfate
+desorption, aluminium removal (23.27% REE loss at pH 5.4 by default, Minerals 12(5):554) and MREC
+precipitation, element by element, with a loss waterfall that closes to rounding and a thorium
+check against 1 Bq/g (about 246 ppm Th). E19 designs a binary split (Nd/Pr, Ce/La, Pr/Ce, Sm/Nd,
+Dy/Tb, Ho/Y) by Fenske minimum stages, a McCabe–Thiele staircase at a chosen multiple of minimum
+reflux (extraction, scrub and feed stages), and Kremser for loading. Separation factors carry
+their source or are marked as scenario inputs.
+
+**Gold plant.**
+
+- Feed from the Exploration estimate (kriged or IDW; P50 tonnes and grade at a cut-off) or
+  entered by hand.
 - A gold flowsheet: crush and grind, gravity, CIL leach, elution and electrowinning, gold room,
   cyanide detox and tailings, drawn with the year's numbers on it.
 - A mass balance that closes for tonnes and gold, with grinding energy (E16 Bond), mill power,
@@ -75,10 +101,14 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
-  (E1, E2, E16, E20, E24; `mine-deck check`).
-- **rule check**: a standard rule applied exactly, whose published worked example is still to be
-  added (E3 QA/QC, E17 plant balance).
-- **screening**: a method a fuller engine replaces (E5 overlay, E7 rule, E9 on IDW).
+  (E1, E2, E4, E16, E20, E24; `mine-deck check` runs 17 checks).
+- **rule check**: a standard method applied exactly and tested on its defining properties, whose
+  full published regression is still to be added (E3 QA/QC, E10 kriging until the GSLIB data set
+  is in, E17 plant balance, E18 front-end balance).
+- **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
+  E17 route recoveries, E19 SX with constant β).
+- **sourced**: an input value taken from a cited publication (Al-removal loss, separation
+  factors), not an engine check.
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
 
 ## Demo data
@@ -103,7 +133,7 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 ## Next
 
 1. Save and open projects (a project file now; the Postgres store later).
-2. E4 Malaysian datums, so collars in RSO or Cassini coordinates load directly.
-3. E10 kriging in place of IDW, then E12 classification.
-4. E18 REE front end in the Processing centre, next to gold.
+2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
+3. E10: directional variograms and a GSLIB `kt3d` regression; then E12 classification.
+4. E18–E19: carry the REE front end to an NPV on an REE twin, and a stage-by-stage SX solver.
 5. Real public data in place of the demo tenement.

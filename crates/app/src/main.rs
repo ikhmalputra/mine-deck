@@ -15,6 +15,8 @@ mod home;
 mod layout;
 mod processing;
 mod project;
+mod ree_page;
+mod route_page;
 mod store;
 mod svg;
 
@@ -281,6 +283,47 @@ mod tests {
         assert!(ex.contains("Significant intercepts"), "{ex}");
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
+        let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();
+        assert!(ok.contains("Variogram of the composites"));
+        let rt = processing::page(&p, &q(&[("tab", "route")])).into_string();
+        assert!(rt.contains("4 of 4"), "{rt}");
+        let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
+        assert!(re.contains("McCabe"), "{re}");
+    }
+
+    #[test]
+    fn kriging_and_idw_estimate_the_same_blocks() {
+        let p = Project::demo();
+        let ok = p.model_with(project::Method::Kriging);
+        let idw = p.model_with(project::Method::Idw);
+        let n_ok = ok.grades.iter().flatten().count();
+        assert_eq!(n_ok, idw.grades.iter().flatten().count());
+        assert!(ok.variance.iter().flatten().all(|v| *v >= 0.0));
+        assert!(ok.variogram.range > 0.0);
+    }
+
+    #[test]
+    fn latitude_and_longitude_project_to_pahang_grid() {
+        let mut p = Project::demo();
+        let mut t = store::Table::new("sites", "test", &["site", "lat", "lon"]);
+        t.rows
+            .push(vec!["PROJ".into(), "3.8".into(), "102.3".into()]);
+        t.rows.push(vec!["bad".into(), "x".into(), "102.3".into()]);
+        p.tables.push(t);
+        let r = data::apply(
+            &mut p,
+            &q(&[
+                ("table", "sites"),
+                ("op", "pahang_grid"),
+                ("lat", "lat"),
+                ("lon", "lon"),
+            ]),
+        );
+        assert!(r.is_ok(), "{r:?}");
+        let t = p.table("sites").unwrap();
+        assert_eq!(t.rows[0][3], "-14954.632");
+        assert_eq!(t.rows[0][4], "9871.196");
+        assert_eq!(t.rows[1][3], "");
     }
 
     #[test]

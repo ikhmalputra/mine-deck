@@ -11,7 +11,7 @@ use mine_deck_engines::estimate::{self, Intercept, Realised, Uncertainty};
 use mine_deck_engines::gold_plant::GRAMS_PER_TROY_OZ;
 
 use crate::layout::{badge, slider, stat};
-use crate::project::{collar_surface, HoleData, Model, Planned, Project};
+use crate::project::{collar_surface, HoleData, Method, Model, Planned, Project};
 use crate::store::num;
 use crate::svg::{self, Frame};
 
@@ -23,6 +23,7 @@ pub struct Settings {
     pub density: f64,
     pub density_sd: f64,
     pub volume_sd: f64,
+    pub method: Method,
     pub plan: Planned,
 }
 
@@ -37,6 +38,7 @@ impl Settings {
             density: g("density", 2.6).max(0.5),
             density_sd: g("density_sd", 0.08).max(0.0),
             volume_sd: g("volume_sd", 0.15).max(0.0),
+            method: Method::from_query(q.get("est")),
             plan: Planned {
                 id: q
                     .get("pid")
@@ -203,7 +205,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     if d.holes.is_empty() {
         return html! { h1 { "Exploration centre" } div.card { p { "No drilled holes could be read. Load collars, surveys and assays in the Data centre." } @for i in &d.issues { p.small.muted { (i) } } } };
     }
-    let m = p.model();
+    let m = p.model_with(s.method);
     let sec = section_of(p, &d.holes);
     let collars: Vec<_> = d.holes.iter().map(|h| h.collar).collect();
 
@@ -293,7 +295,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                 }
                 div.card {
-                    div.row style="justify-content:space-between" { h2 style="margin:0" { "Cross-section" } span.small.muted { "looking along strike; blocks from IDW" (badge("screen")) } }
+                    div.row style="justify-content:space-between" { h2 style="margin:0" { "Cross-section" } span.small.muted { "looking along strike; blocks by " (m.method.label()) (badge("screen")) } }
                     div.out #ex-sec { (PreEscaped(section_svg(&d.holes, &m, &sec, &s, &pl, &pred, &collars))) (PreEscaped(svg::grade_legend())) }
                 }
             }
@@ -338,11 +340,37 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 }
                 div.card {
                     h2 { "Estimate settings" }
+                    div.row style="margin-bottom:8px" {
+                        label.pick { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Ordinary kriging" } }
+                        label.pick { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
+                    }
                     (slider("cutoff", "Cut-off grade", s.cutoff, 0.0, 3.0, 0.1, "g/t"))
                     (slider("density", "Dry bulk density", s.density, 1.6, 3.2, 0.05, "t/m³"))
                     (slider("density_sd", "± density", s.density_sd, 0.0, 0.4, 0.01, "t/m³"))
                     (slider("volume_sd", "± volume (share)", s.volume_sd, 0.0, 0.5, 0.01, ""))
-                    p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated by inverse distance squared within 55 m until E10 kriging replaces it. This is a screening estimate, not a reportable resource." }
+                    p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated within 55 m from up to 12 composites. E10 kriging" (badge("rule")) " uses 2 × 2 × 2 block discretisation on the variogram fitted below; inverse distance is kept for comparison. This is a screening estimate, not a reportable resource." }
+                }
+            }
+            div.grid.g2e.out #ex-vario style="margin-top:14px" {
+                div.card {
+                    h2 { "Variogram of the composites" }
+                    (PreEscaped(variogram_svg(&m)))
+                    p.small.muted { "Points: experimental semivariogram, " (crate::project::LAG) " m lags, sized by pairs. Line: spherical model fitted by weighted least squares (Cressie weights). Omnidirectional: set anisotropy per domain once the geologists have read the variogram map." }
+                }
+                div.card {
+                    h2 { "Model and method" }
+                    table.t { tbody {
+                        tr { td { "Nugget" } td.n { (format!("{:.3}", m.variogram.nugget)) } td.n.muted { (format!("{:.0}% of sill", m.variogram.nugget / (m.variogram.nugget + m.variogram.sill).max(1e-12) * 100.0)) } }
+                        tr { td { "Spherical partial sill" } td.n { (format!("{:.3}", m.variogram.sill)) } td {} }
+                        tr { td { "Range" } td.n { (format!("{:.0} m", m.variogram.range)) } td.n.muted { "the distance beyond which grades are unrelated" } }
+                        tr { td { "Composite variance" } td.n { (format!("{:.3}", variance_of(&m.composite_grades))) } td {} }
+                    } }
+                    @let (ki, kv) = method_compare(&m, s.cutoff, block_t);
+                    @if let Some((mean_var, rel)) = kv {
+                        p { "Mean kriging variance over estimated blocks " b { (format!("{mean_var:.3}")) } ", " (format!("{:.0}%", rel * 100.0)) " of the composite variance. Blocks with high variance are where the next holes add most." }
+                    }
+                    p.small.muted { (ki) }
+                    p.small.muted { "Kriging reference checks: weights sum to one, exact at a datum without nugget, the symmetric two-point textbook variance, and the fit recovering a known model (" a href="/engines" { "Engines" } ")." }
                 }
             }
             div.grid.g2e.out #ex-est style="margin-top:14px" {
@@ -365,6 +393,124 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             }
         }
     }
+}
+
+fn variance_of(v: &[f64]) -> f64 {
+    if v.len() < 2 {
+        return 0.0;
+    }
+    let mean = v.iter().sum::<f64>() / v.len() as f64;
+    v.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (v.len() - 1) as f64
+}
+
+/// A sentence on the estimate's size by this method, and the mean kriging variance.
+fn method_compare(m: &Model, cutoff: f64, block_t: f64) -> (String, Option<(f64, f64)>) {
+    let above: Vec<f64> = m
+        .grades
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|g| *g >= cutoff)
+        .collect();
+    let t = above.len() as f64 * block_t;
+    let g = if above.is_empty() {
+        0.0
+    } else {
+        above.iter().sum::<f64>() / above.len() as f64
+    };
+    let text = format!(
+        "By {}: {} t at {:.2} g/t above {:.2} g/t in {} estimated blocks. Switch the method to compare: kriging smooths less where data are dense and declusters clustered holes.",
+        m.method.label(),
+        svg::short(t),
+        g,
+        cutoff,
+        m.grades.iter().flatten().count()
+    );
+    let vars: Vec<f64> = m.variance.iter().flatten().copied().collect();
+    let kv = if vars.is_empty() {
+        None
+    } else {
+        let mean = vars.iter().sum::<f64>() / vars.len() as f64;
+        Some((mean, mean / variance_of(&m.composite_grades).max(1e-12)))
+    };
+    (text, kv)
+}
+
+fn variogram_svg(m: &Model) -> String {
+    if m.lags.is_empty() {
+        return "<p class=muted>Too few composites for a variogram.</p>".into();
+    }
+    let hmax = m.lags.iter().map(|l| l.h).fold(0.0, f64::max) * 1.05;
+    let gmax = m
+        .lags
+        .iter()
+        .map(|l| l.gamma)
+        .fold(m.variogram.nugget + m.variogram.sill, f64::max)
+        * 1.15;
+    let f = Frame {
+        x0: 0.0,
+        x1: hmax,
+        y0: 0.0,
+        y1: gmax,
+        w: 520.0,
+        h: 240.0,
+        pad: 40.0,
+    };
+    let mut s = f.open("chart");
+    s.push_str(&f.axes("separation, m", "γ(h)"));
+    let pmax = m.lags.iter().map(|l| l.pairs).max().unwrap_or(1) as f64;
+    for l in &m.lags {
+        let _ = write!(
+            s,
+            "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{:.1}\" fill=\"#e2b44a\" fill-opacity=0.8><title>{:.0} m: γ {:.3}, {} pairs</title></circle>",
+            f.px(l.h),
+            f.py(l.gamma),
+            2.0 + 4.0 * (l.pairs as f64 / pmax).sqrt(),
+            l.h,
+            l.gamma,
+            l.pairs
+        );
+    }
+    let mut d = String::new();
+    for i in 0..=80 {
+        let h = hmax * i as f64 / 80.0;
+        let _ = write!(
+            d,
+            "{}{:.1} {:.1}",
+            if i == 0 { "M" } else { "L" },
+            f.px(h),
+            f.py(m.variogram.gamma(h))
+        );
+    }
+    let _ = write!(
+        s,
+        "<path d=\"{d}\" fill=none stroke=\"#4fb3a9\" stroke-width=2 />"
+    );
+    let sill = m.variogram.nugget + m.variogram.sill;
+    let _ = write!(
+        s,
+        "<line x1=\"{:.1}\" x2=\"{:.1}\" y1=\"{:.1}\" y2=\"{:.1}\" stroke=\"#8fa3bf\" stroke-dasharray=\"4 4\" /><text x=\"{:.1}\" y=\"{:.1}\" class=tl>sill</text>",
+        f.px(0.0),
+        f.px(hmax),
+        f.py(sill),
+        f.py(sill),
+        f.px(hmax) - 24.0,
+        f.py(sill) - 4.0
+    );
+    if m.variogram.range < hmax {
+        let x = f.px(m.variogram.range);
+        let _ = write!(
+            s,
+            "<line x1=\"{x:.1}\" x2=\"{x:.1}\" y1=\"{:.1}\" y2=\"{:.1}\" stroke=\"#8fa3bf\" stroke-dasharray=\"4 4\" /><text x=\"{:.1}\" y=\"{:.1}\" class=tl>range {:.0} m</text>",
+            f.py(0.0),
+            f.py(sill),
+            x + 4.0,
+            f.py(sill * 0.2),
+            m.variogram.range
+        );
+    }
+    s.push_str("</svg>");
+    s
 }
 
 fn hole_bounds(holes: &[HoleData]) -> (f64, f64, f64, f64) {

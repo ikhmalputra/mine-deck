@@ -34,8 +34,11 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
 - `crates/platform`: provenance (`Known<T>`), revision hashes, seeded realisations.
 - `crates/engines`: E1 custody ledger, E2 desurvey and compositing, E16 comminution, E20 oxide
   to metal, E24 DCF and royalty.
-- `crates/engines` also holds E3 QA/QC, E5 prospectivity and the E7 screening rule, E9
-  volumetric Monte Carlo with an interim IDW block model, and E17 gold plant balance.
+- `crates/engines` also holds E3 QA/QC, E4 Malaysian datums (Cassini–Soldner, Pahang Grid),
+  E5 prospectivity and the E7 screening rule, E9 volumetric Monte Carlo, E10 variogram fitting
+  and ordinary block kriging, E17 gold plant balance and route selection (back-tested on the four
+  Pahang gold mines), E18 REE front end and E19 SX design (Fenske, Kremser, McCabe–Thiele).
+- `cargo run -p mine-deck-cli -- check` runs the 17 reference checks.
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program.
 

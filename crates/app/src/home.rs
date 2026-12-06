@@ -14,7 +14,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ("E1", "Custody ledger and lineage", "Data", "ref"),
     ("E2", "Drillhole desurvey and compositing", "Data", "ref"),
     ("E3", "QA/QC", "Data", "rule"),
-    ("E4", "Malaysian datums", "Data", "planned"),
+    ("E4", "Malaysian datums", "Data", "ref"),
     (
         "E5",
         "Prospectivity with uncertainty",
@@ -32,9 +32,9 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ("E9", "Volumetric Monte Carlo", "Exploration", "screen"),
     (
         "E10",
-        "Geostatistics (kriging, simulation)",
+        "Variogram and ordinary kriging",
         "Exploration",
-        "planned",
+        "rule",
     ),
     ("E11", "Block store", "Data", "planned"),
     ("E12", "Resource classification", "Exploration", "planned"),
@@ -47,14 +47,24 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ("E14", "Cut-off and ultimate pit", "Exploration", "planned"),
     ("E15", "Schedule", "Exploration", "planned"),
     ("E16", "Comminution", "Processing", "ref"),
-    ("E17", "Gold route and plant balance", "Processing", "rule"),
+    (
+        "E17",
+        "Gold route selection and plant balance",
+        "Processing",
+        "rule",
+    ),
     (
         "E18",
         "REE leach, purification and MREC",
         "Processing",
-        "planned",
+        "rule",
     ),
-    ("E19", "SX cascade", "Processing", "planned"),
+    (
+        "E19",
+        "SX design (Fenske, Kremser, McCabe–Thiele)",
+        "Processing",
+        "screen",
+    ),
     ("E20", "Oxide to metal to magnet", "Processing", "ref"),
     (
         "E21",

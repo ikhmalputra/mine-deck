@@ -1,0 +1,361 @@
+//! E17 gold route selection, back-tested on the four Pahang gold operations.
+//!
+//! Hard screens first (no cyanide on site, heap leach needs oxide, carbon
+//! loses gold to preg-robbing ore, recovery below 60%), then a score on net
+//! revenue per tonne less an annualised capital charge, with an optional
+//! weight for routes that keep cyanide off site (Pahang's social licence;
+//! PMC sets it).
+//!
+//! The recovery models are screening grade. The preg-robbing response
+//! follows the cited study (recovery falls from over 85% to under 40% as the
+//! preg-robbing index reaches 1.3–1.6). Unit costs are scenario inputs.
+//!
+//! The back-test: given ore profiles read from each mine's public
+//! description, the selector must choose the route that mine actually built.
+//! The profiles are our reading of those descriptions, not measured values.
+
+use crate::gold_plant::GRAMS_PER_TROY_OZ;
+
+/// Engine name, as recorded in artifacts.
+pub const ENGINE: &str = "E17 gold route selection";
+
+/// What the selector knows about the ore.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct OreProfile {
+    /// Name.
+    pub name: &'static str,
+    /// Share of the feed that is oxide (0–1).
+    pub oxide: f64,
+    /// Share of the gold locked in sulphides (0–1).
+    pub sulphide_hosted: f64,
+    /// Preg-robbing index.
+    pub pri: f64,
+    /// Gravity-recoverable gold share (0–1).
+    pub grg: f64,
+    /// Head grade, g/t.
+    pub grade: f64,
+    /// The owner or licence allows no cyanide on site.
+    pub no_cyanide: bool,
+}
+
+/// The processing routes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum RouteKey {
+    /// Heap leach.
+    Heap,
+    /// Grind and carbon-in-leach.
+    Cil,
+    /// Gravity, intensive leach and CIL.
+    Gcil,
+    /// Gravity, intensive leach and resin-in-leach.
+    Ril,
+    /// Flotation to a saleable concentrate.
+    Flot,
+    /// Flotation, oxidation and CIL.
+    FlotOx,
+}
+
+/// A route and its scenario costs.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Route {
+    /// Key.
+    pub key: RouteKey,
+    /// Full name.
+    pub name: &'static str,
+    /// Short name.
+    pub short: &'static str,
+    /// Uses cyanide on site.
+    pub cyanide: bool,
+    /// Capital, US$ per t/yr of capacity (scenario input).
+    pub capex_per_tpa: f64,
+    /// Operating cost, US$/t (scenario input).
+    pub opex: f64,
+    /// Share of the recovered gold that is paid for.
+    pub payability: f64,
+}
+
+/// The six routes. Unit costs are scenario inputs: replace them with PMC's
+/// or a study's numbers.
+pub const ROUTES: [Route; 6] = [
+    Route {
+        key: RouteKey::Heap,
+        name: "Heap leach (crush, stack, cyanide, ADR)",
+        short: "Heap leach",
+        cyanide: true,
+        capex_per_tpa: 45.0,
+        opex: 9.0,
+        payability: 0.999,
+    },
+    Route {
+        key: RouteKey::Cil,
+        name: "Grind + carbon-in-leach",
+        short: "CIL",
+        cyanide: true,
+        capex_per_tpa: 110.0,
+        opex: 17.0,
+        payability: 0.999,
+    },
+    Route {
+        key: RouteKey::Gcil,
+        name: "Gravity + intensive leach + CIL",
+        short: "Gravity + CIL",
+        cyanide: true,
+        capex_per_tpa: 125.0,
+        opex: 18.0,
+        payability: 0.999,
+    },
+    Route {
+        key: RouteKey::Ril,
+        name: "Gravity + intensive leach + resin-in-leach",
+        short: "Gravity + RIL",
+        cyanide: true,
+        capex_per_tpa: 140.0,
+        opex: 21.0,
+        payability: 0.999,
+    },
+    Route {
+        key: RouteKey::Flot,
+        name: "Flotation to a saleable concentrate",
+        short: "Flotation conc.",
+        cyanide: false,
+        capex_per_tpa: 85.0,
+        opex: 14.0,
+        payability: 0.9,
+    },
+    Route {
+        key: RouteKey::FlotOx,
+        name: "Flotation + oxidation (POX/BIOX) + CIL",
+        short: "Flot. + oxidation",
+        cyanide: true,
+        capex_per_tpa: 260.0,
+        opex: 34.0,
+        payability: 0.999,
+    },
+];
+
+/// Screening recovery of a route on an ore.
+pub fn recovery(key: RouteKey, o: &OreProfile) -> f64 {
+    let free = 1.0 - o.sulphide_hosted;
+    let pri_loss = ((o.pri - 0.3) * 0.46).clamp(0.0, 0.55);
+    let r = match key {
+        RouteKey::Heap => 0.72 * (o.oxide + 0.3 * (1.0 - o.oxide)) * free,
+        RouteKey::Cil => (0.93 * free + 0.25 * o.sulphide_hosted) * (1.0 - pri_loss),
+        RouteKey::Gcil => {
+            o.grg * 0.97
+                + (1.0 - o.grg) * (0.93 * free + 0.25 * o.sulphide_hosted) * (1.0 - pri_loss)
+        }
+        RouteKey::Ril => {
+            o.grg * 0.97
+                + (1.0 - o.grg) * (0.91 * free + 0.25 * o.sulphide_hosted) * (1.0 - 0.15 * pri_loss)
+        }
+        RouteKey::Flot => 0.93 * o.sulphide_hosted + 0.5 * free * (1.0 - 0.6 * o.oxide),
+        RouteKey::FlotOx => (0.92 * o.sulphide_hosted + 0.6 * free) * (1.0 - 0.3 * pri_loss),
+    };
+    r.max(0.0)
+}
+
+/// The selector's verdict on one route.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Verdict {
+    /// The route.
+    pub route: Route,
+    /// Screening recovery (0–1).
+    pub recovery: f64,
+    /// Why it was screened out, if it was.
+    pub excluded: Option<String>,
+    /// The reasoning, in order.
+    pub reasons: Vec<String>,
+    /// Score (higher is better).
+    pub score: f64,
+    /// Net revenue less operating cost, US$/t.
+    pub net_per_tonne: f64,
+}
+
+/// Rank every route for an ore at a gold price (US$/oz). Excluded routes sort last.
+pub fn select(o: &OreProfile, price: f64, social_bonus: f64) -> Vec<Verdict> {
+    let mut out: Vec<Verdict> = ROUTES
+        .iter()
+        .map(|route| {
+            let mut reasons = Vec::new();
+            let mut excluded: Option<String> = None;
+            let rec = recovery(route.key, o);
+            let mut exclude = |why: String| {
+                if excluded.is_none() {
+                    excluded = Some(why);
+                }
+            };
+            if route.cyanide && o.no_cyanide {
+                exclude("No cyanide allowed on site".into());
+            }
+            if route.key == RouteKey::Heap && o.oxide < 0.6 {
+                exclude("Heap leach needs mostly oxide ore".into());
+            }
+            if matches!(route.key, RouteKey::Cil | RouteKey::Gcil) && o.pri >= 1.0 {
+                exclude(format!(
+                    "PRI {:.2}: carbon loses gold to preg-robbing",
+                    o.pri
+                ));
+            }
+            if rec < 0.6 {
+                exclude(format!("Recovery only {:.0}%", rec * 100.0));
+            }
+            match route.key {
+                RouteKey::Heap if o.grade > 2.5 => {
+                    reasons.push("Grade is high enough to justify milling".into())
+                }
+                RouteKey::Gcil if o.grg < 0.3 => {
+                    reasons.push("GRG under 30%: gravity adds little".into())
+                }
+                RouteKey::Ril => reasons.push(if o.pri >= 0.8 {
+                    "Resin resists preg-robbing (Penjom since 1999)".into()
+                } else {
+                    "Resin not needed at this PRI".into()
+                }),
+                RouteKey::Flot => {
+                    reasons.push(if o.sulphide_hosted > 0.6 {
+                        "Gold is mostly in sulphides: flotation captures it".into()
+                    } else {
+                        "Free gold floats poorly".into()
+                    });
+                    if !o.no_cyanide {
+                        reasons.push(
+                            "Gives up refining margin; concentrate payability applies".into(),
+                        );
+                    }
+                }
+                RouteKey::FlotOx => reasons.push(
+                    "Oxidation plant rarely pays under 1 Mt/yr (inference; costs are placeholders)"
+                        .into(),
+                ),
+                _ => {}
+            }
+            let net = o.grade * rec * route.payability * price / GRAMS_PER_TROY_OZ - route.opex;
+            let bonus = if route.cyanide { 0.0 } else { social_bonus };
+            reasons.insert(
+                0,
+                format!("Recovery {:.0}%, net US${net:.0}/t", rec * 100.0),
+            );
+            if bonus > 0.0 {
+                reasons.push(format!(
+                    "No cyanide on site: social-licence weight +{:.0}% (PMC sets this)",
+                    bonus * 100.0
+                ));
+            }
+            Verdict {
+                route: *route,
+                recovery: rec,
+                excluded,
+                reasons,
+                score: net * (1.0 + bonus) - route.capex_per_tpa * 0.12,
+                net_per_tonne: net,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| {
+        a.excluded
+            .is_some()
+            .cmp(&b.excluded.is_some())
+            .then(b.score.total_cmp(&a.score))
+    });
+    out
+}
+
+/// A Pahang gold operation: the profile we read from its public description,
+/// and the route it built.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Case {
+    /// Ore profile (our reading, not measured values).
+    pub profile: OreProfile,
+    /// Routes that count as a match.
+    pub actual: &'static [RouteKey],
+    /// What the public record says.
+    pub described: &'static str,
+}
+
+/// The four Pahang gold operations.
+pub const PAHANG_CASES: [Case; 4] = [
+    Case {
+        profile: OreProfile {
+            name: "Selinsing",
+            oxide: 0.1,
+            sulphide_hosted: 0.85,
+            pri: 0.2,
+            grg: 0.1,
+            grade: 1.5,
+            no_cyanide: true,
+        },
+        actual: &[RouteKey::Flot],
+        described: "Sulphide flotation to a saleable concentrate; no cyanide on site",
+    },
+    Case {
+        profile: OreProfile {
+            name: "Penjom",
+            oxide: 0.2,
+            sulphide_hosted: 0.35,
+            pri: 1.4,
+            grg: 0.5,
+            grade: 2.5,
+            no_cyanide: false,
+        },
+        actual: &[RouteKey::Ril],
+        described:
+            "Carbonaceous, strongly preg-robbing; gravity + intensive leach + RIL since 1999",
+    },
+    Case {
+        profile: OreProfile {
+            name: "Raub (Bukit Koman)",
+            oxide: 0.5,
+            sulphide_hosted: 0.15,
+            pri: 0.1,
+            grg: 0.2,
+            grade: 1.2,
+            no_cyanide: false,
+        },
+        actual: &[RouteKey::Cil, RouteKey::Gcil],
+        described: "Conventional CIL plant from 2007",
+    },
+    Case {
+        profile: OreProfile {
+            name: "Bukit Ibam",
+            oxide: 0.6,
+            sulphide_hosted: 0.15,
+            pri: 0.1,
+            grg: 0.15,
+            grade: 1.6,
+            no_cyanide: false,
+        },
+        actual: &[RouteKey::Cil, RouteKey::Gcil],
+        described: "Pilot CIL complete; full-scale CIL approved",
+    },
+];
+
+/// The back-test: for each case, the top route and whether it matches.
+pub fn back_test(price: f64, social_bonus: f64) -> Vec<(Case, Verdict, bool)> {
+    PAHANG_CASES
+        .iter()
+        .map(|c| {
+            let top = select(&c.profile, price, social_bonus).remove(0);
+            let hit = c.actual.contains(&top.route.key);
+            (*c, top, hit)
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn picks_the_real_route_at_all_four_pahang_mines() {
+        for (c, top, hit) in back_test(3600.0, 0.15) {
+            assert!(hit, "{} picked {}", c.profile.name, top.route.short);
+        }
+    }
+
+    #[test]
+    fn excluded_routes_sort_last() {
+        let v = select(&PAHANG_CASES[0].profile, 3600.0, 0.15);
+        let first_excluded = v.iter().position(|x| x.excluded.is_some()).unwrap();
+        assert!(v[first_excluded..].iter().all(|x| x.excluded.is_some()));
+    }
+}

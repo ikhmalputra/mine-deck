@@ -168,6 +168,7 @@ table.t{width:100%;border-collapse:collapse;font-size:12.5px;font-variant-numeri
 table.t th{position:sticky;top:0;background:var(--panel2);text-align:left;color:var(--muted);font-weight:600;padding:5px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
 table.t td{padding:4px 8px;border-bottom:1px solid #1f2a3d;white-space:nowrap}
 table.t td.n,table.t th.n{text-align:right}
+table.t td.wrap{white-space:normal;min-width:220px}
 table.t tr:hover td{background:#18233a}
 .scroll{overflow:auto;max-height:560px;border:1px solid var(--line);border-radius:8px}
 .muted{color:var(--muted)}
