@@ -94,72 +94,179 @@
 
   Gold.prototype.build = function () {
     var d = this.d, n = d.train.tanks, st = this.st, self = this, tx = function (j) { return self.tx(j); }, xe = tx(n - 1);
-    var Tsteel = T0(), Tconc = T0(), Tdark = T0(), Tore = T0(), Twater = T0(), Tgrate = T0(), Tbuild = T0();
     // Ground: a cleared laterite platform cut into the forested hills.
     var X0 = -420, X1 = xe + 420, Y0 = -330, Y1 = 330, sx0 = -200, sx1 = xe + 210, sy0 = -95, sy1 = 90;
     var site = function (x, y) { return x > sx0 && x < sx1 && y > sy0 && y < sy1; };
-    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2 + 25, hy: (sy1 - sy0) / 2 + 25, z0: 0, margin: 1100, step: 8, feather: 420,
+    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2 + 25, hy: (sy1 - sy0) / 2 + 25, z0: 0, margin: 1100, step: 8, feather: 420, trees: { R: 700, s: 9 },
       siteZ: function () { return -0.05; },
       siteCol: function (x, y) {
-        if (site(x, y)) return M.scl([0.47, 0.36, 0.28], 0.85 + 0.3 * S.fbm(x / 40, y / 40));
+        if (site(x, y)) {
+          var n0 = S.fbm(x / 40, y / 40), road = Math.abs(y + 70) < 4.5 || (Math.abs(x + 150) < 4.5 && y < -27) || (Math.abs(x - 210) < 4 && y > -70);
+          if (road) return M.scl([0.4, 0.33, 0.27], 0.9 + 0.15 * S.fbm(x / 6, y / 6));
+          if (Math.hypot(x + 150, y) < 40) return M.scl([0.5, 0.33, 0.23], 0.85 + 0.3 * n0);
+          return M.scl([0.52, 0.4, 0.3], 0.82 + 0.3 * n0 + 0.08 * S.fbm(x / 7, y / 7));
+        }
         var dx = Math.max(sx0 - x, x - sx1, 0), dy = Math.max(sy0 - y, y - sy1, 0);
-        return Math.hypot(dx, dy) < 18 + 14 * S.fbm(x / 30, y / 30) ? M.scl(PAL.cleared, 0.85 + 0.3 * S.fbm(x / 25, y / 25)) : null;
+        return Math.hypot(dx, dy) < 34 + 22 * S.fbm(x / 30, y / 30) ? M.scl(PAL.cleared, 0.85 + 0.3 * S.fbm(x / 25, y / 25)) : null;
       } });
-    // Ore stockpile, feeder and crusher.
+    this.land.plant();
+    // Materials: painted tanks, galvanised steel, safety-yellow rails and
+    // machines, cladding, zincalume roofs, concrete, earth, water.
+    var Tpaint = T0(), Tsteel = T0(), Tyel = T0(), Twall = T0(), Troof = T0(), Tconc = T0(), Tdark = T0(), Tore = T0(), Tearth = T0(), Twater = T0(), Tglass = T0();
+    var PAINT = [0.78, 0.79, 0.76], RIB = [0.62, 0.64, 0.62], GALV = [0.6, 0.63, 0.65], YEL = [0.86, 0.66, 0.16], WALL = [0.66, 0.67, 0.62], ROOF = [0.55, 0.58, 0.6], BLUE = [0.22, 0.36, 0.5];
+    // A building with a gable roof along x, and a few doors.
+    var shed = function (x0, y0, x1, y1, ze, zr, wall, roof) {
+      box(Twall, x0, y0, 0, x1, y1, ze, wall || WALL, 0, true);
+      var ym = (y0 + y1) / 2, o = 0.7;
+      S.quad(roof ? Tglass : Troof, [x0 - o, y0 - o, ze - 0.3], [x1 + o, y0 - o, ze - 0.3], [x1 + o, ym, zr], [x0 - o, ym, zr], roof || ROOF);
+      S.quad(roof ? Tglass : Troof, [x1 + o, y1 + o, ze - 0.3], [x0 - o, y1 + o, ze - 0.3], [x0 - o, ym, zr], [x1 + o, ym, zr], roof || ROOF);
+      S.tri(Twall, [x0, y0, ze], [x0, ym, zr], [x0, y1, ze], wall || WALL); S.tri(Twall, [x1, y1, ze], [x1, ym, zr], [x1, y0, ze], wall || WALL);
+      for (var dx = x0 + 4; dx < x1 - 4; dx += 9) box(Tdark, dx, y0 - 0.15, 0, dx + 4, y0 + 0.1, Math.min(4.5, ze - 1), [0.32, 0.34, 0.36]);
+    };
+    // Handrail around a circle, at height z.
+    var railRing = function (c, r, z) {
+      var n = Math.max(12, Math.round(r * 3));
+      for (var k = 0; k < n; k++) {
+        var a0 = k / n * 2 * Math.PI, a1 = (k + 1) / n * 2 * Math.PI, p0 = [c[0] + Math.cos(a0) * r, c[1] + Math.sin(a0) * r], p1 = [c[0] + Math.cos(a1) * r, c[1] + Math.sin(a1) * r];
+        beam(Tyel, [p0[0], p0[1], z + 1.1], [p1[0], p1[1], z + 1.1], 0.07, 0.07, YEL);
+        beam(Tyel, [p0[0], p0[1], z], [p0[0], p0[1], z + 1.1], 0.07, 0.07, YEL);
+      }
+    };
+    var railLine = function (a, b, z) {
+      var L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.max(1, Math.round(L / 2));
+      beam(Tyel, [a[0], a[1], z + 1.1], [b[0], b[1], z + 1.1], 0.07, 0.07, YEL);
+      for (var k = 0; k <= n; k++) { var x = M.lerp(a[0], b[0], k / n), y = M.lerp(a[1], b[1], k / n); beam(Tyel, [x, y, z], [x, y, z + 1.1], 0.07, 0.07, YEL); }
+    };
+    // A rigid haul truck, a loader, a light vehicle.
+    var truck = function (x, y, yaw, sc) {
+      var c = Math.cos(yaw), sn = Math.sin(yaw), P = function (u, v, w) { return [x + (u * c - v * sn) * sc, y + (u * sn + v * c) * sc, w * sc]; };
+      var bx = function (u0, v0, w0, u1, v1, w1, col, T) {
+        var A = [P(u0, v0, w0), P(u1, v0, w0), P(u1, v1, w0), P(u0, v1, w0), P(u0, v0, w1), P(u1, v0, w1), P(u1, v1, w1), P(u0, v1, w1)];
+        S.quad(T, A[4], A[5], A[6], A[7], col); S.quad(T, A[0], A[1], A[5], A[4], col); S.quad(T, A[1], A[2], A[6], A[5], col); S.quad(T, A[2], A[3], A[7], A[6], col); S.quad(T, A[3], A[0], A[4], A[7], col);
+      };
+      bx(-4.5, -2.6, 2.4, 3.2, 2.6, 4.6, YEL, Tyel); bx(-4.8, -2.8, 4.6, 2.6, 2.8, 5.4, [0.5, 0.38, 0.28], Tore);
+      bx(3.2, -2.4, 2.2, 5.2, 2.4, 4.6, YEL, Tyel); bx(3.6, -1.6, 4.6, 5.0, 0.6, 6.0, [0.2, 0.24, 0.27], Tglass);
+      [[-3, -2.6], [-3, 2.6], [3.6, -2.4], [3.6, 2.4]].forEach(function (w) { cyl(Tdark, P(w[0], w[1] - 0.9 * Math.sign(w[1]), 1.5), P(w[0], w[1] + 0.2 * Math.sign(w[1]), 1.5), 1.5 * sc, PAL.rubber, 12); });
+    };
+    // Ore stockpile on the ROM pad, a loader feeding the crusher bin.
     cyl(Tore, [-150, 0, 0], [-150, 0, 17], 27, PAL.laterite, 28, 0, true, 0.6);
-    box(Tconc, -116, -10, 0, -94, 10, 1.2, PAL.concrete);
-    box(Tsteel, -112, -7, 1.2, -98, 7, 12, PAL.paint);
-    cyl(Tdark, [-105, 0, 12], [-105, 0, 19], 2.5, PAL.steel, 16, 0, true, 7.5);
-    // Conveyor up to the mill, on legs.
-    var c0 = [-98, 0, 11], c1 = [-44, 0, 21];
-    beam(Tdark, c0, c1, 2.6, 0.6, PAL.rubber);
-    for (var k = 1; k < 5; k++) { var p = M.add(c0, M.scl(M.sub(c1, c0), k / 5)); beam(Tsteel, [p[0], 0, 0], [p[0], 0, p[2] - 0.4], 0.5, 0.5, PAL.steel); }
-    // Mill on its plinths, motor beside it.
-    box(Tconc, -40, -6, 0, -36, 6, 4, PAL.concrete); box(Tconc, -20, -6, 0, -16, 6, 4, PAL.concrete);
-    box(Tsteel, -14, -11, 0, -6, -3, 5, PAL.paint);
-    cyl(Tsteel, [-41, 0, 10], [-37, 0, 10], 3.2, PAL.steel, 18); cyl(Tsteel, [-17, 0, 10], [-13, 0, 10], 3.2, PAL.steel, 18);
-    // Cyclones on a platform; gravity concentrator below.
-    box(Tgrate, -10, -5, 22, 2, 5, 23, PAL.steel);
-    [[-7, -2], [-7, 2], [-1, -2], [-1, 2]].forEach(function (c) { cyl(Tsteel, [c[0], c[1], 28], [c[0], c[1], 23], 1.3, PAL.paint, 12, 0, true, 0.35); });
-    for (k = 0; k < 4; k++) beam(Tsteel, [k < 2 ? -9.5 : 1.5, k % 2 ? 4.5 : -4.5, 0], [k < 2 ? -9.5 : 1.5, k % 2 ? 4.5 : -4.5, 22], 0.5, 0.5, PAL.steel);
-    cyl(Tsteel, [-4, 16, 0], [-4, 16, 4], 3, PAL.paint, 18); cyl(Tdark, [-4, 16, 4], [-4, 16, 6], 3, PAL.steel, 18, 0, true, 1.2);
-    // Cyanide dosing tank.
-    cyl(Tsteel, [tx(0) - 15, 14, 0], [tx(0) - 15, 14, 7], 3, [0.82, 0.84, 0.86], 18);
-    // CIL tanks with a walkway over them, motors, launders.
-    for (var j = 0; j < n; j++) {
-      cyl(Tconc, [tx(j), 0, 0], [tx(j), 0, 0.8], TR + 1, PAL.concrete, 32);
-      cyl(Tsteel, [tx(j), 0, 0.8], [tx(j), 0, TH], TR, PAL.paint, 40, 0, false);
-      box(Tsteel, tx(j) - 1.2, -1.2, TH + 0.4, tx(j) + 1.2, 1.2, TH + 3, [0.28, 0.42, 0.55]);
-      if (j + 1 < n) beam(Tdark, [tx(j) + TR, 3, TH - 1], [tx(j + 1) - TR, 3, TH - 1.4], 1.4, 1, PAL.steel);
+    truck(-150, -48, 1.57, 1); truck(-118, -24, 2.5, 0.8); truck(-60, -70, 0, 1);
+    // Crusher house and the ROM bin on top.
+    shed(-114, -9, -96, 9, 12, 14, [0.72, 0.7, 0.62]);
+    cyl(Tsteel, [-105, 0, 12], [-105, 0, 19], 2.5, GALV, 16, 0, true, 7.5);
+    railLine([-112, -8], [-98, -8], 19); railLine([-112, 8], [-98, 8], 19);
+    // A covered conveyor on a truss gantry, on A-frame legs.
+    var c0 = [-98, 0, 11], c1 = [-44, 0, 21], cd = M.norm(M.sub(c1, c0));
+    beam(Tdark, c0, c1, 2.2, 0.5, PAL.rubber);
+    for (var k = 0; k <= 18; k++) {
+      var cp = M.add(c0, M.scl(M.sub(c1, c0), k / 18));
+      for (var q = 0; q < 6; q++) { var a0 = Math.PI * q / 6, a1 = Math.PI * (q + 1) / 6; if (k < 18) { var cn = M.add(c0, M.scl(M.sub(c1, c0), (k + 1) / 18)); S.quad(Troof, [cp[0], Math.cos(a0) * 1.8, cp[2] + 0.4 + Math.sin(a0) * 1.8], [cn[0], Math.cos(a0) * 1.8, cn[2] + 0.4 + Math.sin(a0) * 1.8], [cn[0], Math.cos(a1) * 1.8, cn[2] + 0.4 + Math.sin(a1) * 1.8], [cp[0], Math.cos(a1) * 1.8, cp[2] + 0.4 + Math.sin(a1) * 1.8], ROOF); } }
+      [-1.9, 1.9].forEach(function (yy) { if (k < 18) { var cn2 = M.add(c0, M.scl(M.sub(c1, c0), (k + 1) / 18)); beam(Tsteel, [cp[0], yy, cp[2] - 1.6], [cn2[0], yy, cn2[2] - 1.6], 0.25, 0.25, GALV); beam(Tsteel, [cp[0], yy, cp[2] - 1.6], [cn2[0], yy, cn2[2] - 0.2], 0.15, 0.15, GALV); } });
+      if (k % 4 === 2) { beam(Tsteel, [cp[0], -3.2, 0], [cp[0], -1.9, cp[2] - 1.6], 0.4, 0.4, GALV); beam(Tsteel, [cp[0], 3.2, 0], [cp[0], 1.9, cp[2] - 1.6], 0.4, 0.4, GALV); box(Tconc, cp[0] - 0.8, -4, 0, cp[0] + 0.8, 4, 0.5, PAL.concrete); }
     }
-    beam(Tgrate, [tx(0) - TR - 2, 0, TH + 0.2], [xe + TR + 2, 0, TH + 0.2], 2.2, 0.3, PAL.steel);
-    // Carbon line, right to left, with legs into each tank.
+    void cd;
+    // The mill: plinths, trunnion bearings, girth gear, gearbox and motor,
+    // and the crane gantry over it.
+    box(Tconc, -41, -7, 0, -35, 7, 3.6, PAL.concrete); box(Tconc, -21, -7, 0, -15, 7, 3.6, PAL.concrete);
+    box(Tpaint, -40, -2.6, 3.6, -36, 2.6, 6.2, [0.3, 0.42, 0.5]); box(Tpaint, -20, -2.6, 3.6, -16, 2.6, 6.2, [0.3, 0.42, 0.5]);
+    cyl(Tsteel, [-41, 0, 10], [-37, 0, 10], 3.0, GALV, 18); cyl(Tsteel, [-17, 0, 10], [-13, 0, 10], 3.0, GALV, 18);
+    cyl(Tdark, [-24, 0, 10], [-22.8, 0, 10], 8.4, [0.24, 0.26, 0.28], 40);
+    box(Tconc, -27, -16, 0, -9, -9, 1.2, PAL.concrete); box(Tpaint, -26, -15, 1.2, -19, -10, 5, [0.3, 0.42, 0.5]); cyl(Tpaint, [-18.5, -12.5, 3.4], [-10, -12.5, 3.4], 2.2, BLUE, 18);
+    [[-46, -12], [-46, 12], [-8, -12], [-8, 12]].forEach(function (c) { beam(Tsteel, [c[0], c[1], 0], [c[0], c[1], 24], 0.8, 0.8, GALV); });
+    beam(Tyel, [-46, -12, 24], [-8, -12, 24], 0.9, 1.2, YEL); beam(Tyel, [-46, 12, 24], [-8, 12, 24], 0.9, 1.2, YEL); beam(Tyel, [-30, -12, 25], [-30, 12, 25], 1.2, 1.4, YEL);
+    // Cyclone tower: platform, handrails, the cluster; gravity concentrator below.
+    box(Tsteel, -10, -5, 22, 2, 5, 22.6, GALV);
+    railLine([-10, -5], [2, -5], 22.6); railLine([2, -5], [2, 5], 22.6); railLine([2, 5], [-10, 5], 22.6); railLine([-10, 5], [-10, -5], 22.6);
+    [[-7, -2], [-7, 2], [-1, -2], [-1, 2]].forEach(function (c) { cyl(Tpaint, [c[0], c[1], 28], [c[0], c[1], 23], 1.3, PAINT, 14, 0, true, 0.35); });
+    cyl(Tsteel, [-4, 0, 22.6], [-4, 0, 29], 0.9, GALV, 12);
+    for (k = 0; k < 4; k++) { var lx = k < 2 ? -9.5 : 1.5, ly = k % 2 ? 4.5 : -4.5; beam(Tsteel, [lx, ly, 0], [lx, ly, 22], 0.6, 0.6, GALV); }
+    beam(Tsteel, [-9.5, -4.5, 11], [1.5, -4.5, 11], 0.4, 0.4, GALV); beam(Tsteel, [-9.5, 4.5, 11], [1.5, 4.5, 11], 0.4, 0.4, GALV);
+    cyl(Tpaint, [-4, 16, 0], [-4, 16, 4], 3, PAINT, 18); cyl(Tsteel, [-4, 16, 4], [-4, 16, 6], 3, GALV, 18, 0, true, 1.2);
+    // Cyanide: a mixing tank inside a bunded, fenced area.
+    box(Tconc, tx(0) - 23, 7, 0, tx(0) - 7, 22, 1.2, PAL.concrete);
+    cyl(Tpaint, [tx(0) - 15, 14, 1.2], [tx(0) - 15, 14, 8], 3, [0.86, 0.87, 0.88], 20); railRing([tx(0) - 15, 14], 3, 8);
+    // Leach tanks: ribbed shells, a bridge and agitator drive on each,
+    // handrails round the top, launders between, a stair at the first.
+    for (var j = 0; j < n; j++) {
+      var X = tx(j);
+      cyl(Tconc, [X, 0, 0], [X, 0, 0.8], TR + 1, PAL.concrete, 36);
+      cyl(Tpaint, [X, 0, 0.8], [X, 0, TH], TR, PAINT, 40, 0, false);
+      for (var r = 0; r < 20; r++) { var ra = r / 20 * 2 * Math.PI; beam(Tpaint, [X + Math.cos(ra) * (TR + 0.12), Math.sin(ra) * (TR + 0.12), 0.8], [X + Math.cos(ra) * (TR + 0.12), Math.sin(ra) * (TR + 0.12), TH], 0.3, 0.25, RIB); }
+      cyl(Tpaint, [X, 0, TH - 0.4], [X, 0, TH], TR + 0.35, RIB, 40, 0, false);
+      beam(Tsteel, [X - TR, 0, TH + 0.6], [X + TR, 0, TH + 0.6], 1.6, 1.2, GALV);
+      box(Tpaint, X - 1.4, -1.2, TH + 1.2, X + 1.4, 1.2, TH + 3.2, BLUE); cyl(Tpaint, [X + 1.4, 0, TH + 2.2], [X + 4, 0, TH + 2.2], 0.9, BLUE, 12);
+      railRing([X, 0], TR + 0.1, TH);
+      if (j + 1 < n) { beam(Tdark, [X + TR, 3, TH - 1], [tx(j + 1) - TR, 3, TH - 1.4], 1.4, 1, GALV); beam(Tsteel, [X + TR, -1.5, TH + 0.4], [tx(j + 1) - TR, -1.5, TH + 0.4], 1.6, 0.2, GALV); railLine([X + TR, -2.3], [tx(j + 1) - TR, -2.3], TH + 0.5); }
+    }
+    for (k = 0; k < 6; k++) { var sz = k * 2.5; box(Tsteel, tx(0) - TR - 4, -6 - (k % 2) * 3, sz, tx(0) - TR - 1, -3 - (k % 2) * 3, sz + 0.3, GALV); }
+    beam(Tsteel, [tx(0) - TR - 4, -9, 0], [tx(0) - TR - 4, -9, TH], 0.3, 0.3, GALV); beam(Tsteel, [tx(0) - TR - 1, -3, 0], [tx(0) - TR - 1, -3, TH], 0.3, 0.3, GALV);
+    // Carbon line on a pipe rack; a pipe rack carrying water, air and reagents.
     beam(Tdark, [xe + 16, -11, TH + 3], [tx(0) - 6, -11, TH + 3], 0.9, 0.9, [0.2, 0.22, 0.25]);
     for (j = 0; j < n; j++) beam(Tdark, [tx(j), -11, TH + 3], [tx(j), -6, TH + 0.5], 0.6, 0.6, [0.2, 0.22, 0.25]);
-    box(Tsteel, xe + 14, -14, 0, xe + 19, -8, 5, PAL.paint);
-    // Elution column and the gold room.
+    for (var px = tx(0) - 6; px <= xe + 16; px += 10.5) { beam(Tsteel, [px, -11, 0], [px, -11, TH + 2.5], 0.4, 0.4, GALV); }
+    box(Tpaint, xe + 14, -14, 0, xe + 19, -8, 5, PAINT);
+    for (px = -10; px <= xe; px += 12) { beam(Tsteel, [px, 22, 0], [px, 22, 6], 0.4, 0.4, GALV); beam(Tsteel, [px, 26, 0], [px, 26, 6], 0.4, 0.4, GALV); beam(Tsteel, [px, 22, 6], [px, 26, 6], 0.4, 0.4, GALV); }
+    [[22.8, [0.25, 0.42, 0.6]], [24, [0.3, 0.55, 0.3]], [25.2, [0.85, 0.85, 0.85]]].forEach(function (pp) { cyl(Tpaint, [-10, pp[0], 6.6], [xe, pp[0], 6.6], 0.4, pp[1], 10); });
+    // Elution, regeneration kiln and the gold room behind a security fence.
     var ex = tx(0) - 22;
-    cyl(Tsteel, [ex, -30, 0], [ex, -30, 30], 2.4, PAL.steel, 20); cyl(Tsteel, [ex + 7, -30, 0], [ex + 7, -30, 12], 2, PAL.paint, 16);
-    box(Tbuild, ex + 14, -52, 0, ex + 44, -38, 8, [0.62, 0.6, 0.56]); box(Tdark, ex + 13.5, -52.5, 8, ex + 44.5, -37.5, 8.6, [0.33, 0.36, 0.4]);
+    cyl(Tpaint, [ex, -30, 0], [ex, -30, 26], 2.4, PAINT, 20); cyl(Tsteel, [ex, -30, 26], [ex, -30, 28], 2.4, GALV, 20, 0, true, 0.6);
+    for (k = 1; k < 5; k++) { box(Tsteel, ex - 4, -34, k * 6, ex + 4, -26, k * 6 + 0.3, GALV); }
+    cyl(Tpaint, [ex + 7, -30, 0], [ex + 7, -30, 12], 2, PAINT, 16); cyl(Tpaint, [ex - 12, -26, 3], [ex - 2, -26, 5], 1.3, [0.4, 0.42, 0.44], 14);
+    shed(ex + 14, -52, ex + 44, -38, 7, 9, [0.74, 0.73, 0.68]);
     box(Tconc, ex + 18, -64, 0, ex + 40, -55, 0.9, PAL.concrete);
-    // Tailings: a pipe out to a dam with water on it.
-    var dam = [xe + 120, 30];
-    beam(Tdark, [xe + TR, 4, 2], [dam[0] - 55, dam[1], 2], 0.8, 0.8, [0.2, 0.22, 0.25]);
-    [[-60, -45, 60, -40], [-60, 40, 60, 45], [-65, -45, -60, 45], [60, -45, 65, 45]].forEach(function (w) { box(Tore, dam[0] + w[0], dam[1] + w[1], 0, dam[0] + w[2], dam[1] + w[3], 5, PAL.saprolite); });
-    box(Twater, dam[0] - 60, dam[1] - 40, 0, dam[0] + 60, dam[1] + 40, 3.6, PAL.water);
-    st.mesh('steel', Tsteel, null, { metal: 0.55, rough: 0.45 });
+    for (var fx = ex + 10; fx <= ex + 48; fx += 3) { beam(Tsteel, [fx, -67, 0], [fx, -67, 2.6], 0.1, 0.1, GALV); beam(Tsteel, [fx, -34, 0], [fx, -34, 2.6], 0.1, 0.1, GALV); }
+    beam(Tglass, [ex + 10, -67, 1.3], [ex + 48, -67, 1.3], 0.05, 2.6, [0.5, 0.52, 0.5]); beam(Tglass, [ex + 10, -34, 1.3], [ex + 48, -34, 1.3], 0.05, 2.6, [0.5, 0.52, 0.5]);
+    // Workshop, warehouse, offices, power station, reagents, water.
+    shed(64, -93, 104, -76, 10, 13); shed(108, -93, 132, -80, 7, 9);
+    shed(140, -92, 158, -82, 3.6, 5, [0.86, 0.84, 0.78], [0.3, 0.42, 0.56]); shed(162, -92, 180, -82, 3.6, 5, [0.86, 0.84, 0.78], [0.3, 0.42, 0.56]);
+    for (k = 0; k < 5; k++) { var gy = -46 + k * 4.4; box(Tpaint, 176, gy, 0.4, 189, gy + 2.6, 3.3, [0.86, 0.86, 0.84]); cyl(Tsteel, [186, gy + 1.3, 3.3], [186, gy + 1.3, 7.5], 0.35, [0.3, 0.3, 0.3], 8); }
+    box(Tconc, 172, -50, 0, 193, -22, 0.4, PAL.concrete);
+    cyl(Tpaint, [202, -38, 0], [202, -38, 7], 4, PAINT, 22); cyl(Tpaint, [202, -27, 0], [202, -27, 7], 4, PAINT, 22);
+    cyl(Tpaint, [70, 52, 0], [70, 52, 18], 3.2, [0.85, 0.85, 0.83], 20); cyl(Tpaint, [70, 52, 18], [70, 52, 21], 3.2, [0.85, 0.85, 0.83], 20, 0, true, 0.6);
+    shed(78, 44, 100, 62, 7, 9);
+    cyl(Tpaint, [118, 52, 0], [118, 52, 8], 6, [0.5, 0.58, 0.55], 28); cyl(Tpaint, [134, 52, 0], [134, 52, 8], 6, [0.5, 0.58, 0.55], 28);
+    // Light towers around the plant.
+    [[-80, -30], [20, -40], [160, 10], [-60, 40], [60, -60]].forEach(function (lp) { beam(Tsteel, [lp[0], lp[1], 0], [lp[0], lp[1], 18], 0.4, 0.4, GALV); box(Tyel, lp[0] - 1.2, lp[1] - 0.4, 17.5, lp[0] + 1.2, lp[1] + 0.4, 18.6, YEL); });
+    // Tailings storage: an earth embankment (grassed outside, laterite crest),
+    // a grey beach sloping from the spigots, a murky pond, a decant tower.
+    var dam = [xe + 120, 30], DX = 60, DY = 42, crest = 9;
+    var ring = function (ox, oy, ix, iy, z0, z1, col) {
+      var A = [[-ox, -oy], [ox, -oy], [ox, oy], [-ox, oy]], B = [[-ix, -iy], [ix, -iy], [ix, iy], [-ix, iy]];
+      for (var e = 0; e < 4; e++) { var f = (e + 1) % 4; S.quad(Tearth, [dam[0] + A[e][0], dam[1] + A[e][1], z0], [dam[0] + A[f][0], dam[1] + A[f][1], z0], [dam[0] + B[f][0], dam[1] + B[f][1], z1], [dam[0] + B[e][0], dam[1] + B[e][1], z1], col); }
+    };
+    ring(DX + 14, DY + 14, DX + 2, DY + 2, 0, crest, [0.34, 0.42, 0.22]);
+    ring(DX + 2, DY + 2, DX - 2, DY - 2, crest, crest, [0.55, 0.36, 0.24]);
+    ring(DX - 2, DY - 2, DX - 10, DY - 10, crest, 4, [0.5, 0.36, 0.26]);
+    var bn = 24;
+    for (var bi = 0; bi < bn; bi++) for (var bj = 0; bj < bn; bj++) {
+      var bz = function (i, jj) { var x = dam[0] - DX + 10 + (2 * DX - 20) * i / bn; return 4 + 4.2 * Math.max(0, 1 - (x - dam[0] + DX - 10) / (1.3 * DX)) + 0.25 * S.fbm(i * 0.7, jj * 0.7); };
+      var X0 = dam[0] - DX + 10 + (2 * DX - 20) * bi / bn, X1 = dam[0] - DX + 10 + (2 * DX - 20) * (bi + 1) / bn, Y0 = dam[1] - DY + 10 + (2 * DY - 20) * bj / bn, Y1 = dam[1] - DY + 10 + (2 * DY - 20) * (bj + 1) / bn;
+      var wet = Math.min(1, Math.max(0, (X0 - dam[0]) / DX + 0.3));
+      S.quad(Tearth, [X0, Y0, bz(bi, bj)], [X1, Y0, bz(bi + 1, bj)], [X1, Y1, bz(bi + 1, bj + 1)], [X0, Y1, bz(bi, bj + 1)], S.mix([0.62, 0.6, 0.56], [0.4, 0.39, 0.37], wet));
+    }
+    S.quad(Twater, [dam[0] - DX + 4, dam[1] - DY + 4, 5.1], [dam[0] + DX - 4, dam[1] - DY + 4, 5.1], [dam[0] + DX - 4, dam[1] + DY - 4, 5.1], [dam[0] - DX + 4, dam[1] + DY - 4, 5.1], [0.24, 0.29, 0.27]);
+    cyl(Tconc, [dam[0] + 34, dam[1], 2], [dam[0] + 34, dam[1], 9], 2.2, PAL.concrete, 16);
+    beam(Tsteel, [dam[0] + 34, dam[1], 9], [dam[0] + DX, dam[1], crest + 0.5], 1.2, 0.3, GALV);
+    // Tailings pipe along the crest, spigots onto the beach.
+    beam(Tdark, [xe + TR, 4, 2], [dam[0] - DX - 6, dam[1], crest + 0.6], 0.8, 0.8, [0.2, 0.22, 0.25]);
+    beam(Tdark, [dam[0] - DX - 1, dam[1] - DY, crest + 0.6], [dam[0] - DX - 1, dam[1] + DY, crest + 0.6], 0.8, 0.8, [0.2, 0.22, 0.25]);
+    st.mesh('paint', Tpaint, null, { metal: 0.15, rough: 0.5 });
+    st.mesh('steel', Tsteel, null, { metal: 0.75, rough: 0.42 });
+    st.mesh('yellow', Tyel, null, { metal: 0.2, rough: 0.45 });
+    st.mesh('walls', Twall, null, { rough: 0.62, metal: 0.25, tex: 5 });
+    st.mesh('roofs', Troof, null, { metal: 0.7, rough: 0.34, tex: 5 });
+    st.mesh('glass', Tglass, null, { metal: 0.3, rough: 0.3 });
     st.mesh('dark', Tdark, null, { metal: 0.4, rough: 0.6 });
-    st.mesh('grate', Tgrate, null, { metal: 0.7, rough: 0.5 });
     st.mesh('conc', Tconc, null, { rough: 0.9 });
     st.mesh('ore', Tore, null, { rough: 1, tex: 2 });
-    st.mesh('building', Tbuild, null, { rough: 0.8 });
-    st.mesh('water', Twater, null, { rough: 0.06, metal: 0 });
+    st.mesh('earth', Tearth, null, { rough: 0.95, tex: 2 });
+    st.mesh('water', Twater, null, { rough: 0.12 });
     this.dam = dam; this.ex = ex;
     // Flow paths.
     var tz = TH - 1.2;
     this.paths = {
       ore: [[-150, 0, 17], [-105, 0, 19], [-105, 0, 12.5], c0, c1, [-40, 0, 13]],
-      slurry: [[-16, 0, 8], [-4, 0, 26], [-4, 0, 22], [-4, 10, 8], [tx(0) - 15, 12, 7], [tx(0) - TR + 1, 3, tz]].concat(Array.apply(null, Array(n)).map(function (_, j) { return [tx(j) + TR - 1, 3, tz]; })).concat([[xe + TR, 4, 2], [dam[0] - 55, dam[1], 2], [dam[0] - 30, dam[1], 3.8]]),
+      slurry: [[-16, 0, 8], [-4, 0, 26], [-4, 0, 22], [-4, 10, 8], [tx(0) - 15, 12, 7], [tx(0) - TR + 1, 3, tz]].concat(Array.apply(null, Array(n)).map(function (_, j) { return [tx(j) + TR - 1, 3, tz]; })).concat([[xe + TR, 4, 2], [dam[0] - 66, dam[1], 9.6], [dam[0] - 61, dam[1], 9.6], [dam[0] - 45, dam[1], 8]]),
       carbon: [[xe + 16, -11, TH + 3], [tx(0) - 6, -11, TH + 3], [ex, -30, 30], [ex, -30, 2]],
       gold: [[ex + 7, -30, 12], [ex + 14, -45, 4], [ex + 29, -58, 1.5]],
       grav: [[-4, 16, 6], [ex + 14, -45, 4], [ex + 29, -58, 1.5]]
@@ -168,7 +275,8 @@
     this.spots = []; for (k = 0; k < 18; k++) { var r = Math.sqrt((k * 0.618) % 1) * (TR - 1.2), a = k * 2.4; this.spots.push([Math.cos(a) * r, Math.sin(a) * r]); }
     st.clearLabels();
     [['Ore stockpile', [-150, 0, 22]], ['Mill', [-28, 0, 22]], ['Leach tanks', [tx(Math.floor(n / 2)), 0, TH + 6]], ['Gold room', [ex + 29, -45, 12]], ['Tailings', [dam[0], dam[1], 8]]].forEach(function (l) { st.label(l[0], l[1], 'dim'); });
-    st.frameBox([-185, -60, 0], [dam[0] + 40, 75, 30], { yaw: -0.38, pitch: 0.4, zoom: 0.5 });
+    st.cutaway = 0.72; // hide trees between the low camera and the plant
+    st.frameBox([-185, -60, 0], [dam[0] + 40, 75, 30], { yaw: -0.42, pitch: 0.46, zoom: 0.5 });
     st.bounds = [[X0, Y0, -10], [X1, Y1, 60]];
     st.fog = 0.00016; st.shOff = 0.4;
     // Hover: live numbers for each unit.

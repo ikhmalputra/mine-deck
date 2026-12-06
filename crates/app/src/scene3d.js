@@ -50,10 +50,11 @@
       st.fog = 0.00011;
       var W = g.nx * g.dx + 2 * PAD, H = g.ny * g.dy + 2 * PAD, zmin = Math.min.apply(null, s.ground);
       this.ras = { x0: g.x0 - PAD, y0: g.y0 - PAD, d: 5, nx: Math.round(W / 5) + 1, ny: Math.round(H / 5) + 1 };
-      this.land = new S.Landscape(st, { cx: g.x0 + g.nx * g.dx / 2, cy: g.y0 + g.ny * g.dy / 2, hx: W / 2, hy: H / 2, z0: zmin, hole: true, margin: 1300,
+      this.land = new S.Landscape(st, { cx: g.x0 + g.nx * g.dx / 2, cy: g.y0 + g.ny * g.dy / 2, hx: W / 2, hy: H / 2, z0: zmin, hole: true, margin: 1300, trees: { R: 950, s: 11 },
         siteZ: function (x, y) { return self.zGround(x, y); } });
       this.land.o.siteZ = function (x, y) { return self.siteZ(x, y); };
       this.land.o.siteCol = function (x, y, z) { return self.inSite(x, y) ? self.siteCol(x, y, z) : null; };
+      this.land.plant();
     }
     var stk = s.ellipsoid.strike * Math.PI / 180;
     this.along = [Math.sin(stk), Math.cos(stk)];
@@ -254,7 +255,8 @@
     if (showH && mode === 'drill' && drilled > 0) { var hc = s.holes[drilled - 1].trace[0]; gl.p.push(hc[0], hc[1], hc[2] + 16); gl.c.push(1, 0.85, 0.55); gl.s.push(60); }
     st.glow('rig', gl, { gain: 1.4 });
     var lg = ui.val('l_ground');
-    if (lg) { this.dig(dug, drilled); this.siteMesh(); }
+    if (lg) { this.dig(dug, drilled); this.siteMesh(); this.land.replant(); }
+    st.forests.forest && (st.forests.forest.visible = lg);
     ['land_site', 'land', 'land_far', 'river', 'sump'].forEach(function (k) { st.show(k, lg); });
     st.show('ellipsoid', ui.val('l_ellipsoid'));
     st.dirty = true; st.shDirty = true;

@@ -45,6 +45,7 @@
     var box = [[lo(xs) - 60, lo(ys) - 60, lo(zs)], [hi(xs) + 60, hi(ys) + 60, hi(zs)]];
     this.pad = box;
     st.ex = this.ui.val('ex');
+    st.cutaway = 0.72; // hide trees between the low camera and the pit
     st.frameBox(box[0], box[1], { yaw: -0.5, pitch: 0.36, zoom: 0.86 });
     st.bounds = [[box[0][0] - 300, box[0][1] - 300, box[0][2]], [box[1][0] + 300, box[1][1] + 300, box[1][2] + 80]];
     st.fog = 0.00012;
@@ -57,7 +58,9 @@
       return z / w;
     };
     var x0 = box[0][0], y0 = box[0][1], x1 = x0 + Math.ceil((box[1][0] - x0) / CELL) * CELL, y1 = y0 + Math.ceil((box[1][1] - y0) / CELL) * CELL;
-    var land = new S.Landscape(st, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, z0: Math.min.apply(null, col.map(function (c) { return c[2]; })), hole: true, margin: 1200, siteZ: zs });
+    var land = new S.Landscape(st, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, z0: Math.min.apply(null, col.map(function (c) { return c[2]; })), hole: true, margin: 1200, siteZ: zs, trees: { R: 650, s: 10 } });
+    land.o.clear = function (x, y) { return Math.abs(x - land.o.cx) < land.o.hx + 8 && Math.abs(y - land.o.cy) < land.o.hy + 8; };
+    land.plant();
     var zg = function (x, y) { return land.inSite(x, y) ? zs(x, y) : land.height(x, y); };
     this.zg = zg;
     var P = land.grid(x0, y0, Math.round((x1 - x0) / 10) + 1, Math.round((y1 - y0) / 10) + 1, 10, zs, null, 0);

@@ -140,14 +140,15 @@
     st.light('golden');
     var Tc = T0(), Ts = T0(), Tp = T0(), Tf = T0(), Gl = { p: [], c: [], s: [] };
     var sx0 = -46, sx1 = xe + 34, sy0 = -LEN / 2 - 26, sy1 = LEN / 2 + GAP + LEN + 30;
-    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2, hy: (sy1 - sy0) / 2, z0: 0, margin: 900, step: 6, feather: 380,
+    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2, hy: (sy1 - sy0) / 2, z0: 0, margin: 900, step: 6, feather: 380, trees: { R: 560, s: 9 },
       siteZ: function () { return -0.05; },
       siteCol: function (x, y) {
         var n = S.fbm(x / 22, y / 22);
         if (x > sx0 + 4 && x < sx1 - 4 && y > sy0 + 4 && y < sy1 - 4) return M.scl(PAL.concrete, 0.72 + 0.2 * n);
         var dx = Math.max(sx0 - x, x - sx1, 0), dy = Math.max(sy0 - y, y - sy1, 0);
-        return Math.hypot(dx, dy) < 8 + 10 * n ? M.scl(PAL.cleared, 0.6 + 0.25 * n) : null;
+        return Math.hypot(dx, dy) < 30 + 18 * n ? M.scl(PAL.cleared, 0.6 + 0.25 * n) : null;
       } });
+    this.land.plant();
     // Settlers: a slab, partitions and back walls; the front left open.
     var wall = [0.36, 0.4, 0.42];
     for (var j = 0; j < N; j++) {
@@ -210,7 +211,8 @@
     st.label('La–' + d.light + ' product', [this.prodL[0], this.prodL[1], 10], 'dim');
     st.label(d.heavy + '+ product', [this.prodR[0], this.prodR[1], 10], 'dim');
     var bx0 = -20, bx1 = xe + 8, by0 = -LEN / 2 - 6, by1 = LEN / 2 + GAP + LEN + 6;
-    st.frameBox([bx0, by0, 0], [bx1, by1, fh], { yaw: 0.5, pitch: 0.17, zoom: 0.9, target: [4, -6, 9] });
+    st.cutaway = 0.72; // hide trees between the low camera and the plant
+    st.frameBox([bx0, by0, 0], [bx1, by1, fh], { yaw: 0.5, pitch: 0.22, zoom: 0.9, target: [4, -6, 9] });
     st.bounds = [[bx0 - 40, by0 - 40, -2], [bx1 + 40, by1 + 40, 25]];
     st.fog = 0.00013; st.shOff = 0.3;
     var anchors = [];

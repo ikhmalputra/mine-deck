@@ -95,7 +95,7 @@
     'vec3 outc(vec3 c){return pow(aces(c),vec3(1.0/2.2));}';
 
   var VS = 'attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float e;' +
-    'uniform mat4 mvp;uniform mat4 lmvp;uniform float ex;uniform vec3 o;uniform float shOff;' +
+    'uniform mat4 mvp;uniform mat4 lmvp;uniform float ex;uniform vec3 o;uniform float shOff;uniform vec3 eye;' +
     'varying vec3 vc;varying vec3 vn;varying vec3 vw;varying vec3 vq;varying vec4 vl;varying float ve;' +
     'void main(){vec3 q=p-o;q.z*=ex;vec3 nn=n;nn.z/=max(ex,0.0001);vw=p;vq=q;vc=c;ve=e;vn=nn;vl=lmvp*vec4(q+normalize(nn+vec3(0.0,0.0,1e-5))*shOff,1.0);gl_Position=mvp*vec4(q,1.0);}';
 
@@ -106,7 +106,7 @@
     'float unpack(vec4 r){return dot(r,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}' +
     'float shadow(){if(shOn<0.5)return 1.0;vec3 s=vl.xyz/vl.w*0.5+0.5;if(s.x<0.0||s.x>1.0||s.y<0.0||s.y>1.0||s.z>1.0)return 1.0;' +
     'float t=0.0;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){float d=unpack(texture2D(sh,s.xy+vec2(float(i),float(j))/shTex));t+=s.z-0.0006>d?0.0:1.0;}return t/9.0;}' +
-    'uniform float tex;' +
+    'uniform float tex;bool e0(vec3 c){return c.g>c.r*1.02;}' +
     'float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
     'float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}' +
     'vec2 h22(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}' +
@@ -120,10 +120,14 @@
     'if(b>0.0){float l2=layer(w/24.0+5.3,i2);h+=(l2*0.3-0.13+(i2-0.5)*0.2)*b*a*smoothstep(0.35,0.7,vn2(p/60.0+2.0));}' +
     'id=mix(0.5,i1,a);return h+(vn2(p/140.0)-0.5)*0.4*c+(vn2(p/45.0)-0.5)*0.25*b;}' +
     'void main(){if(clip.w>0.5&&abs(dot(vw.xy,clip.xy)-clip.z)>clip.w)discard;' +
-    'vec3 alb=pow(vc,vec3(2.2));vec3 bump=vec3(0.0);float gr=tex>2.5?smoothstep(0.008,0.045,vc.g-max(vc.r,vc.b)):(tex>0.5&&tex<1.5?1.0:0.0);' +
+    'vec3 alb=pow(vc,vec3(2.2));vec3 bump=vec3(0.0);float gr=tex>2.5&&tex<4.5?smoothstep(0.008,0.045,vc.g-max(vc.r,vc.b)):(tex>0.5&&tex<1.5?1.0:0.0);' +
     'float dd=length(eye-vq);if(gr>0.0){vec2 p=vw.xy;float id,id2;float c=crowns(p,dd,id);float gx=crowns(p+vec2(1.0,0.0),dd,id2)-c,gy=crowns(p+vec2(0.0,1.0),dd,id2)-c;' +
     'float hue=vn2(p/150.0+7.0)*0.6+id*0.4;vec3 ca=alb*(0.28+1.2*c*c)*mix(vec3(0.82,1.0,0.86),vec3(1.16,1.06,0.74),hue);alb=mix(alb,ca,gr);bump=vec3(-gx,-gy,0.0)*1.3*gr*clamp(1.0-dd/1500.0,0.15,1.0);}' +
-    'if(tex>1.5&&gr<1.0){float fa=clamp(1.0-dd/1500.0,0.0,1.0);float b=vn2(vec2((vw.x+vw.y)/11.0,vw.z/1.7))*0.6+vn2(vw.xy/3.0+vw.z)*0.4*fa;alb*=mix(0.72+0.5*mix(0.5,b,fa*0.7+0.3),1.0,gr);}' +
+    'if(tex>4.5){vec2 t=vec2(vn.y,-vn.x);float tl=length(t);vec2 d=tl>0.2?t/tl:vec2(1.0,0.0);float u=dot(vw.xy,d)*8.27;float fa=clamp(1.0-dd/140.0,0.0,1.0);' +
+    'alb*=(1.0-0.13*fa*smoothstep(0.2,0.9,sin(u)))*(0.95+0.08*vn2(vw.xy/9.0+vw.z/5.0))*(1.0-0.1*smoothstep(0.6,0.95,vn2(vec2(dot(vw.xy,d)/1.5,vw.z/9.0))));bump+=vec3(d*cos(u)*0.25*fa,0.0);}' +
+    'if(tex>1.5&&tex<4.5&&gr<1.0){float fa=clamp(1.0-dd/1500.0,0.0,1.0);float b=vn2(vec2((vw.x+vw.y)/11.0,vw.z/1.7))*0.6+vn2(vw.xy/3.0+vw.z)*0.4*fa;alb*=mix(0.72+0.5*mix(0.5,b,fa*0.7+0.3),1.0,gr);}' +
+    'if(tex>3.5&&tex<4.5&&e0(vc)){float fa=clamp(1.0-dd/700.0,0.0,1.0);float l=vn2(vw.xy/0.9+vw.z*0.7)*0.55+vn2(vec2(vw.x-vw.z,vw.y+vw.z)/2.3)*0.45;' +
+    'alb*=mix(1.0,0.3+1.25*l*l,fa)*mix(1.0,0.75+0.5*vn2(vw.xy/6.0+vw.z/4.0),fa);bump=(vec3(vn2(vw.xy/1.6),vn2(vw.yz/1.6+3.0),vn2(vw.zx/1.6+7.0))-0.5)*1.4*fa;}' +
     'vec3 V=normalize(eye-vq);float dist=length(eye-vq);vec3 col;' +
     'if(ghost>0.5){gl_FragColor=vec4(outc(alb*(0.7+ve*emis)*exposure),alpha);return;}' +
     'if(lit>0.5){vec3 N=normalize(normalize(vn)+bump);if(dot(N,V)<0.0)N=-N;vec3 L=uSun;vec3 H=normalize(L+V);' +
@@ -143,6 +147,21 @@
   var SVS = 'attribute vec3 p;uniform mat4 lmvp;uniform float ex;uniform vec3 o;void main(){vec3 q=p-o;q.z*=ex;gl_Position=lmvp*vec4(q,1.0);}';
   var SFS = 'precision highp float;vec4 pack(float d){vec4 r=fract(vec4(1.0,255.0,65025.0,16581375.0)*d);r-=r.yzww*vec4(1.0/255.0,1.0/255.0,1.0/255.0,0.0);return r;}' +
     'void main(){gl_FragColor=pack(gl_FragCoord.z);}';
+
+  // Trees, instanced: a unit tree placed, turned and sized per instance.
+  // ia = (x, y, ground z, turn), ib = (crown radius, height), ic = leaf colour.
+  var TVS = 'attribute vec3 p;attribute vec3 n;attribute vec3 c;attribute float e;attribute vec4 ia;attribute vec4 ib;attribute vec3 ic;' +
+    'uniform mat4 mvp;uniform mat4 lmvp;uniform float ex;uniform vec3 o;uniform float shOff;uniform vec3 eye;uniform vec3 tgt;uniform float cut;' +
+    'varying vec3 vc;varying vec3 vn;varying vec3 vw;varying vec3 vq;varying vec4 vl;varying float ve;' +
+    'void main(){float cs=cos(ia.w),sn=sin(ia.w);vec2 xy=vec2(cs*p.x-sn*p.y,sn*p.x+cs*p.y);vec2 nxy=vec2(cs*n.x-sn*n.y,sn*n.x+cs*n.y);' +
+    'vec3 w=vec3(ia.xy+xy*ib.x,ia.z+p.z*ib.y);vec3 q=vec3(w.xy-o.xy,(ia.z-o.z)*ex+p.z*ib.y);vec3 nn=normalize(vec3(nxy/ib.x,n.z/ib.y));' +
+    'vw=w;vq=q;vn=nn;ve=0.0;vc=e>0.5?ic*mix(0.5,1.15,clamp((p.z-0.5)/0.48,0.0,1.0)):c;vl=lmvp*vec4(q+nn*shOff,1.0);gl_Position=mvp*vec4(q,1.0);' +
+    'vec3 qb=vec3(ia.xy-o.xy,(ia.z-o.z)*ex);vec4 tp=mvp*vec4(qb+vec3(0.0,0.0,ib.y),1.0);vec4 tg=mvp*vec4(tgt,1.0);' +
+    // Cut away trees that stand right in front of the lens, or between it
+    // and what it looks at (a tree whose top rises into the view of the target).
+    'if(length(qb+vec3(0.0,0.0,ib.y*0.7)-eye)<ib.y*2.6+40.0||(tp.w<tg.w*cut&&tp.y/tp.w>tg.y/tg.w-0.4))gl_Position=vec4(0.0,0.0,2.0,1.0);}';
+  var TSVS = 'attribute vec3 p;attribute vec4 ia;attribute vec4 ib;uniform mat4 lmvp;uniform float ex;uniform vec3 o;' +
+    'void main(){float cs=cos(ia.w),sn=sin(ia.w);vec2 xy=vec2(cs*p.x-sn*p.y,sn*p.x+cs*p.y);gl_Position=lmvp*vec4(ia.xy+xy*ib.x-o.xy,(ia.z-o.z)*ex+p.z*ib.y,1.0);}';
 
   var BVS = 'attribute vec2 p;varying vec2 v;void main(){v=p;gl_Position=vec4(p,0.9999,1.0);}';
   var BFS = 'precision highp float;' + COMMON + 'varying vec2 v;uniform mat4 ivp;uniform vec3 eye;uniform float exposure;' +
@@ -174,7 +193,9 @@
     if (!gl) return;
     gl.getExtension('OES_element_index_uint'); gl.getExtension('OES_standard_derivatives');
     this.gl = gl; this.canvas = canvas;
-    this.P = program(gl, VS, FS); this.S = program(gl, SVS, SFS); this.B = program(gl, BVS, BFS); this.G = program(gl, PVS, PFS);
+    this.P = program(gl, VS, FS); this.S = program(gl, SVS, SFS);
+    this.inst = gl.getExtension('ANGLE_instanced_arrays'); this.forests = {};
+    if (this.inst) { this.T = program(gl, TVS, FS); this.TS = program(gl, TSVS, SFS); this.unitTree(); } this.B = program(gl, BVS, BFS); this.G = program(gl, PVS, PFS);
     this.quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, this.quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
     this.zero = gl.createBuffer();
     // Shadow map.
@@ -310,6 +331,42 @@
     this._en = {}; gl.useProgram(P.p);
   };
 
+  // One unit tree: a trunk and a lumpy umbrella crown with two side lobes.
+  Stage.prototype.unitTree = function () {
+    var T = T0(), bark = [0.34, 0.3, 0.26];
+    cylinder(T, [0, 0, 0], [0, 0, 0.66], 0.05, bark, 7, 0, false, 0.028);
+    var blob = function (cx, cy, cz, rx, rz, lev) {
+      icosphere(lev).forEach(function (t) {
+        var V = t.map(function (d) { var k = 1 + 0.2 * (vnoise(d[0] * 2.3 + cx * 5 + 3, d[1] * 2.3 + d[2] * 1.7) - 0.5); return [cx + d[0] * rx * k, cy + d[1] * rx * k, cz + d[2] * rz * k]; });
+        t.forEach(function (d, i) { var nn = norm([d[0] / rx, d[1] / rx, d[2] / rz]); T.p.push(V[i][0], V[i][1], V[i][2]); T.n.push(nn[0], nn[1], nn[2]); T.c.push(1, 1, 1); T.e.push(1); });
+      });
+    };
+    blob(0, 0, 0.76, 1, 0.27, 1); blob(0.5, 0.25, 0.66, 0.6, 0.2, 0); blob(-0.35, -0.45, 0.68, 0.55, 0.2, 0); blob(-0.2, 0.5, 0.6, 0.5, 0.18, 0);
+    var gl = this.gl;
+    this.tree = { p: this.buf(T.p), n: this.buf(T.n), c: this.buf(T.c), e: this.buf(T.e), count: T.p.length / 3 };
+  };
+  // Upload a forest: list of {x, y, z, yaw, r, h, c}.
+  Stage.prototype.trees = function (name, list) {
+    if (!this.inst) return;
+    var gl = this.gl, f = this.forests[name] || {}, n = list.length, A = new Float32Array(n * 4), B = new Float32Array(n * 4), C = new Float32Array(n * 3);
+    (f.bufs || []).forEach(function (b) { gl.deleteBuffer(b); });
+    list.forEach(function (t, i) { A[i * 4] = t.x; A[i * 4 + 1] = t.y; A[i * 4 + 2] = t.z; A[i * 4 + 3] = t.yaw; B[i * 4] = t.r; B[i * 4 + 1] = t.h; C[i * 3] = t.c[0]; C[i * 3 + 1] = t.c[1]; C[i * 3 + 2] = t.c[2]; });
+    f.a = this.buf(A); f.b = this.buf(B); f.c = this.buf(C); f.bufs = [f.a, f.b, f.c]; f.n = n;
+    if (f.visible === undefined) f.visible = true;
+    this.forests[name] = f; this.shDirty = true; this.dirty = true;
+  };
+  Stage.prototype.drawForests = function (P, shadow) {
+    var gl = this.gl, X = this.inst, self = this, t = this.tree;
+    Object.keys(this.forests).forEach(function (k) {
+      var f = self.forests[k]; if (!f.visible || !f.n) return;
+      self.attr(t.p, P.a.p);
+      if (!shadow) { self.attr(t.n, P.a.n); self.attr(t.c, P.a.c); self.attr(t.e, P.a.e, 1); self.attr(f.c, P.a.ic); X.vertexAttribDivisorANGLE(P.a.ic, 1); }
+      self.attr(f.a, P.a.ia, 4); self.attr(f.b, P.a.ib, 4); X.vertexAttribDivisorANGLE(P.a.ia, 1); X.vertexAttribDivisorANGLE(P.a.ib, 1);
+      X.drawArraysInstancedANGLE(gl.TRIANGLES, 0, t.count, f.n);
+      X.vertexAttribDivisorANGLE(P.a.ia, 0); X.vertexAttribDivisorANGLE(P.a.ib, 0); if (!shadow) X.vertexAttribDivisorANGLE(P.a.ic, 0);
+    });
+  };
+
   Stage.prototype.drawTri = function (m) {
     var gl = this.gl;
     if (m.ib) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.icount, gl.UNSIGNED_INT, 0); } else gl.drawArrays(gl.TRIANGLES, 0, m.count);
@@ -328,6 +385,7 @@
       gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       self.use(S); gl.uniformMatrix4fv(S.u.lmvp, false, new Float32Array(this.L)); gl.uniform1f(S.u.ex, this.ex); gl.uniform3fv(S.u.o, this.origin);
       names.forEach(function (k) { var m = self.meshes[k]; if (!m.visible || !m.count || !m.opts.shadow || m.opts.alpha < 1) return; self.attr(m.p, S.a.p); self.drawTri(m); });
+      if (this.inst && Object.keys(this.forests).length) { var TS = this.TS; self.use(TS); gl.uniformMatrix4fv(TS.u.lmvp, false, new Float32Array(this.L)); gl.uniform1f(TS.u.ex, this.ex); gl.uniform3fv(TS.u.o, this.origin); this.drawForests(TS, true); }
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.shDirty = false;
     }
@@ -338,6 +396,18 @@
     this.uniformsSky(B.u); gl.uniformMatrix4fv(B.u.ivp, false, new Float32Array(inv(this.M))); gl.uniform3fv(B.u.eye, sub(this.eye, [0, 0, 0])); gl.uniform1f(B.u.exposure, this.exposure);
     this.attr(this.quad, B.a.p, 2); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
     gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+    var common = function (u) {
+      self.uniformsSky(u);
+      gl.uniformMatrix4fv(u.mvp, false, new Float32Array(self.M)); gl.uniformMatrix4fv(u.lmvp, false, new Float32Array(self.L));
+      gl.uniform1f(u.ex, self.ex); gl.uniform3fv(u.o, self.origin); gl.uniform4fv(u.clip, self.clip); gl.uniform3fv(u.eye, self.eye); if (u.tgt) { gl.uniform3fv(u.tgt, self.cam.target); gl.uniform1f(u.cut, self.cutaway || 0); }
+      gl.uniform1f(u.fogd, self.fog); gl.uniform4fv(u.mist, self.mist); gl.uniform1f(u.ghost, 0); gl.uniform1f(u.shOff, self.shOff); gl.uniform1f(u.exposure, self.exposure); gl.uniform1f(u.shTex, self.shSize);
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, self.shTex); gl.uniform1i(u.sh, 0);
+    };
+    if (this.inst && Object.keys(this.forests).length) {
+      var TP = this.T; this.use(TP); common(TP.u); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE);
+      gl.uniform1f(TP.u.alpha, 1); gl.uniform1f(TP.u.tex, 4); gl.uniform1f(TP.u.metal, 0); gl.uniform1f(TP.u.rough, 0.8); gl.uniform1f(TP.u.emis, 0); gl.uniform1f(TP.u.shOn, 1); gl.uniform1f(TP.u.lit, 1);
+      this.drawForests(TP, false);
+    }
     // Meshes: opaque first, then transparent far to near (by alpha as a proxy).
     var P = this.P, u = P.u; this.use(P);
     this.uniformsSky(u);
@@ -544,6 +614,19 @@
   }
   function mixv(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
 
+  // Unit-sphere triangles: an icosahedron, subdivided lev times.
+  function icosphere(lev) {
+    var t = (1 + Math.sqrt(5)) / 2, V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+    var F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+    var tris = F.map(function (f) { return [V[f[0]], V[f[1]], V[f[2]]]; });
+    for (var l = 0; l < lev; l++) {
+      var out = [];
+      tris.forEach(function (q) { var a = norm(add(q[0], q[1])), b = norm(add(q[1], q[2])), c = norm(add(q[2], q[0])); out.push([q[0], a, c], [a, q[1], b], [c, b, q[2]], [a, b, c]); });
+      tris = out;
+    }
+    return tris;
+  }
+
   // ---------- landscape ----------
   // The country around a site: forested ridges and valleys, a muddy river
   // in the valley below and a mountain range on the far side, in the haze.
@@ -592,6 +675,8 @@
     var o = this.o, c = o.siteCol ? o.siteCol(x, y, z, slope) : null;
     if (c) return c;
     if (o.river && z < this.zw + 1.2) return scl(MUD, 0.9 + 0.2 * vnoise(x / 30, y / 30));
+    // Under real trees the ground is shaded understorey, not lit canopy.
+    if (o.trees) { var dr = Math.hypot(x - o.cx, y - o.cy) / o.trees.R; if (dr < 1) return scl(forestTone(x, y), 0.42 + 0.58 * smoothstep(0.7, 1, dr)); }
     return forestTone(x, y);
   };
   // A grid mesh, indexed: heights, smooth normals, ambient occlusion, skirt.
@@ -650,6 +735,41 @@
     }
     this.st.mesh('river', T, null, { rough: 0.55, shadow: false });
   };
+  // Real trees in the forest near the site, shrinking into the canopy
+  // texture toward the edge of the radius. Only where the ground is forest.
+  Landscape.prototype.plant = function (opts) {
+    opts = Object.assign({ R: 600, s: 9 }, this.o.trees || {}, opts || {});
+    var o = this.o, list = [], R = opts.R, s = opts.s;
+    for (var y = o.cy - R; y < o.cy + R; y += s) for (var x = o.cx - R; x < o.cx + R; x += s) {
+      var jx = x + (hash(x * 0.13, y * 0.71) - 0.5) * s * 0.95, jy = y + (hash(y * 0.29 + 3.1, x * 0.17 - 7.7) - 0.5) * s * 0.95;
+      var dr = Math.hypot(jx - o.cx, jy - o.cy) / R; if (dr > 1) continue;
+      var z = this.height(jx, jy); if (o.river && z < this.zw + 2.5) continue;
+      var r0 = hash(jx * 0.37, jy * 0.61), em = r0 > 0.95, taper = 1 - smoothstep(0.65, 1, dr) * 0.8;
+      var h = (em ? 44 + 14 * hash(jx, 3) : 20 + 16 * fbm(jx / 90, jy / 90) + 7 * r0) * taper, cr = (em ? 10 + 4 * hash(jx, 1) : 0.55 * s + 0.4 * s * hash(1, jy)) * (0.6 + 0.4 * taper);
+      var col = forestTone(jx, jy), v = 0.75 + 0.5 * hash(jx + 1.3, jy + 2.1), hu = hash(jx + 5.7, jy - 3.3);
+      col = [col[0] * v * (hu > 0.93 ? 1.45 : 1), col[1] * v * (hu > 0.97 ? 0.85 : 1.02), col[2] * v * 0.95];
+      list.push({ x: jx, y: jy, z: z - 1.2, yaw: r0 * 6.2832, r: cr, h: h, c: col });
+    }
+    this.treeList = list; this.replant();
+  };
+  // Keep only trees standing on forest (call again when a clearing grows).
+  Landscape.prototype.replant = function () {
+    var o = this.o, open = function (x, y, z) { return !!(o.siteCol && o.siteCol(x, y, z, 0)) || !!(o.clear && o.clear(x, y)); }, out = [];
+    // Below the canopy: a mid storey here and there, and a wall of
+    // saplings and brush where the forest meets a clearing.
+    var self = this;
+    (this.treeList || []).forEach(function (t) {
+      // Inside the site the ground is the site's own surface, not the sunk hole.
+      if (self.inSite(t.x, t.y)) t = Object.assign({}, t, { z: o.siteZ(t.x, t.y) - 1.2 });
+      if (open(t.x, t.y, t.z + 1.2)) return;
+      out.push(t);
+      var d = 24, edge = open(t.x + d, t.y, t.z) || open(t.x - d, t.y, t.z) || open(t.x, t.y + d, t.z) || open(t.x, t.y - d, t.z), k = hash(t.x * 0.7 + 1.1, t.y * 0.3 - 2.2);
+      if (edge || k < 0.3) out.push({ x: t.x + 2.5, y: t.y - 2, z: t.z, yaw: t.yaw + 2, r: t.r * 0.85, h: t.h * 0.5, c: scl(t.c, 0.85) });
+      if (edge) out.push({ x: t.x - 2, y: t.y + 2.5, z: t.z, yaw: t.yaw + 4, r: 3.2 + 1.5 * k, h: 4.5 + 2 * k, c: scl(t.c, 0.95) });
+    });
+    this.st.trees('forest', out);
+  };
+
   // The fine ground around (and in) the site; call again when the site changes.
   Landscape.prototype.near = function () {
     var o = this.o, s = this.sn, self = this, nx = Math.round((this.X1 - this.X0) / s) + 1, ny = Math.round((this.Y1 - this.Y0) / s) + 1;
