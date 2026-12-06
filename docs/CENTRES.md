@@ -19,6 +19,27 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 
 ### Discovery centre (`/discovery`)
 
+The page opens on **Peninsular Malaysia, learned from real sites** (`peninsula.rs`, engine
+`learn.rs`). Unlike the demo tenement, every input is public and real: 32 known gold mines and
+prospects (USGS 2024 Indo-Pacific compilation and MRDS), Copernicus 90 m terrain and the world
+geology map, on 16,851 cells of 2.8 km (sources in `crates/app/data/SOURCES.md`, rebuilt by
+`tools/peninsula/`).
+
+- E5 learned: L2-regularised logistic regression (Newton/IRLS) with balanced weights, fitted
+  to where gold is known.
+- The honest test: nearby sites are grouped (25 km), each group is hidden in turn with a 25 km
+  buffer, and the hidden sites are ranked among all the ground. The page shows how many land in
+  the best 10% and 20% against guessing, the median rank, the capture curve and each site.
+- The spread: 40 refits on resampled site groups.
+- What it learned, as odds per feature; new leads (best ground 20 km from any listed site).
+- What limits it, said plainly: world-scale geology, gaps in the global magnetic grid over the
+  Central Belt (so magnetics is left out), no public geochemistry, and no open rare-earth
+  deposit list for Malaysia. JMG's 1:500,000 geology, airborne geophysics, stream-sediment
+  geochemistry and mineral occurrence records are what would lift it; the engine retrains on
+  them unchanged.
+
+Below it, the demo tenement:
+
 The page opens on the tenement in 3-D (`discover3d.js`, data from `/discovery/scene.json`):
 
 - **Evidence, layer by layer**: the five evidence layers float over the ground as sheets, brighter

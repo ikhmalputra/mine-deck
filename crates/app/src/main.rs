@@ -14,6 +14,7 @@ mod exploration;
 mod home;
 mod layout;
 mod live;
+mod peninsula;
 mod processing;
 mod project;
 mod ree_page;
@@ -119,6 +120,18 @@ fn js(src: &'static str) -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         src,
+    )
+        .into_response()
+}
+
+async fn peninsula_png(Query(q): Q) -> Response {
+    let v = q.get("v").map_or("rank", String::as_str);
+    (
+        [
+            (header::CONTENT_TYPE, "image/png"),
+            (header::CACHE_CONTROL, "public, max-age=3600"),
+        ],
+        peninsula::png(v),
     )
         .into_response()
 }
@@ -301,6 +314,7 @@ async fn main() {
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
         .route("/discovery/scene.json", get(discovery_json))
+        .route("/discovery/peninsula.png", get(peninsula_png))
         .route("/data/scene.json", get(data_json))
         .route("/processing/gold.json", get(gold_json))
         .route(

@@ -1,0 +1,23 @@
+# Peninsula data: sources
+
+`peninsula.csv` (one row per 0.025° land cell of Peninsular Malaysia) and
+`peninsula_sites.csv` (known gold sites) are built by
+`tools/peninsula/build.py` from the downloads of `tools/peninsula/fetch.sh`.
+Nothing in them is invented.
+
+| Layer | Source | Licence |
+| --- | --- | --- |
+| Gold sites | USGS, *Compilation of Geospatial Data (GIS) for the Mineral Industries of Select Countries in the Indo-Pacific* (2024), doi:10.5066/P13YRCDU; USGS Mineral Resources Data System (MRDS) | Public domain |
+| Elevation, slope, relief | Copernicus DEM GLO-90, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA | Copernicus DEM licence (free, with attribution) |
+| Magnetic anomaly | EMAG2v3 sea-level grid, NOAA NCEI | Public domain |
+| Geology, distance to granite | Chorlton, L.B. (2007), *Generalized Geology of the World*, GSC Open File 5529, through the Macrostrat API | CC-BY 4.0 |
+
+Choices made in the build:
+
+- Sites are gold records inside a hand-drawn mask of Malaysian ground (the
+  Strait of Malacca and the Thai border, to a few km). Refineries are left out,
+  and MRDS's Penjom, placed 140 km from the mine, is replaced by the 2024
+  record. Records within 3 km of each other count once.
+- Cells are land where more than half the 90 m pixels are above sea level.
+- The magnetic grid has no value over much of the Central Belt, so the model
+  leaves magnetics out (the column is kept, empty where EMAG2 is empty).

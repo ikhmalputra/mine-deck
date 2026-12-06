@@ -16,6 +16,7 @@ pub mod economics;
 pub mod estimate;
 pub mod gold_plant;
 pub mod kriging;
+pub mod learn;
 pub mod ledger;
 pub mod metal;
 pub mod pit;
