@@ -9,12 +9,23 @@ worth; and whether an operating mine delivers what it promised.
 First client: Pahang Mining Corporation. Minerals: gold and rare earths first, then iron ore,
 bauxite, tin, and sand and silica. Designed for every Malaysian state and for ASEAN.
 
-mine-deck is an independent application. It shares ideas, and some ported code, with
-subsurface-workbench, but has no build or run-time dependency on it.
+mine-deck is an independent application, written in Rust. It shares ideas with
+subsurface-workbench, but no code, and has no build or run-time dependency on it.
 
 ## Status
 
-Planning. No application code yet.
+Milestone 1 in progress: a Rust workspace with the platform core and the first engines. See
+[`docs/MILESTONE_1.md`](docs/MILESTONE_1.md).
+
+```sh
+cargo test                      # unit, property and reference tests
+cargo run -p mine-deck-cli -- check   # every engine against its published reference
+```
+
+- `crates/platform`: provenance (`Known<T>`), revision hashes, seeded realisations.
+- `crates/engines`: E1 custody ledger, E2 desurvey and compositing, E16 comminution, E20 oxide
+  to metal, E24 DCF and royalty.
+- `crates/cli`: the `mine-deck` command.
 
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
   reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,

@@ -1,0 +1,19 @@
+[package]
+name = "mine-deck-cli"
+description = "Command line for the mine deck: runs the reference checks."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mine-deck"
+path = "src/main.rs"
+
+[dependencies]
+mine-deck-platform.workspace = true
+mine-deck-engines.workspace = true
+
+[lints]
+workspace = true
