@@ -110,8 +110,8 @@ This extends the workbench's rule — same seed, same verdict — from one tile 
 The subsurface deck earned its standing on one fully reproduced public well. The mine deck needs
 the same: **public datasets with published answers that its engines reproduce.** Some of the
 benchmarks below are well known but were not opened during the research. They are marked *confirm
-in week 1*. Each confirmed benchmark gets a source record in this folder, shaped like
-[FORGE_SOURCE_RECORD.md](FORGE_SOURCE_RECORD.md): sources and licence, what is reported, how it is
+in week 1*. Each confirmed benchmark gets a source record in `docs/`, shaped like subsurface-workbench's
+[FORGE_SOURCE_RECORD.md](https://github.com/ikhmalputra/subsurface-workbench/blob/production/docs/FORGE_SOURCE_RECORD.md): sources and licence, what is reported, how it is
 imported, and the reproduction script.
 
 | Reference | What it is | What the deck reproduces | Tolerance | Status |

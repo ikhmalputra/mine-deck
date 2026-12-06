@@ -1,0 +1,27 @@
+# mine-deck
+
+One live deck that follows ore from the first auger hole to a refined gold bar or a separated
+rare earth oxide lot, then on to the royalty bill, the lot certificate and the closure bond.
+Built so that mining decisions are made on evidence: what is in the ground, with what range;
+whether it is worth sampling more, and where; how it should be mined and processed; what it is
+worth; and whether an operating mine delivers what it promised.
+
+First client: Pahang Mining Corporation. Minerals: gold and rare earths first, then iron ore,
+bauxite, tin, and sand and silica. Designed for every Malaysian state and for ASEAN.
+
+mine-deck is an independent application. It shares ideas, and some ported code, with
+subsurface-workbench, but has no build or run-time dependency on it.
+
+## Status
+
+Planning. No application code yet.
+
+- [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
+  reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,
+  the robot fleet, and the phases from the PMC demonstration to a 24-month roadmap.
+- [`reports/`](reports): five research reports behind the plan.
+- [`research_notes/`](research_notes): the source notes for each report.
+
+The reports and notes were written in subsurface-workbench between 6 and 7 December 2026. They
+moved here with their commit history. Links in them to subsurface-workbench files point at that
+repository on GitHub.

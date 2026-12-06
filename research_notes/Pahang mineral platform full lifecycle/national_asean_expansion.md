@@ -4,7 +4,7 @@ Research notes for the "Pahang mineral platform full lifecycle" report. Compiled
 
 **Method and reliability caveats (read first)**
 - Most findings come from web-search result summaries, not full-page reads. The session's network blocked direct fetches of asean.org, bernama.com, nst.com.my, malaymail.com, ekon.go.id, landadmin.trimble.com and worldbank.org. Facts below are tied to the URLs the search engine returned, but quotes and numbers were not checked against the full article text. Treat single-source numbers as "reported", not verified.
-- Topics already covered in `/home/user/subsurface-workbench/reports/Malaysia jungle discovery and mining app.md` and `Pahang Mining Corporation POC research.md` are not repeated. These include the MDA 1994 vs state mineral enactments, the NRES refusal of a central REE regulator in Aug 2025, Sarawak Minerals Ordinance licence sizes, the Kelantan JOGMEC and Lynas items, illegal-mining enforcement, MyGEMS and Borehole GeoHUB, and the secondary REE royalty figures for Perak, Pahang and Kedah. They are only cross-referenced here.
+- Topics already covered in `subsurface-workbench/reports/Malaysia jungle discovery and mining app.md` and `Pahang Mining Corporation POC research.md` are not repeated. These include the MDA 1994 vs state mineral enactments, the NRES refusal of a central REE regulator in Aug 2025, Sarawak Minerals Ordinance licence sizes, the Kelantan JOGMEC and Lynas items, illegal-mining enforcement, MyGEMS and Borehole GeoHUB, and the secondary REE royalty figures for Perak, Pahang and Kedah. They are only cross-referenced here.
 - Several sources carry inconsistent dates, for example 2025 URLs with 2026 events, or 2026 page banners on older stories. These are flagged where they matter.
 
 ---

@@ -1,6 +1,6 @@
 # Drone, Airborne and Satellite Sensing for Mineral Exploration Under Dense Tropical Canopy (Malaysia focus)
 
-Research date: 6 Dec 2026. Scope: drones (UAVs), crewed aircraft and satellites over 30-60 m+ tropical rainforest canopy. Earlier reports in `/home/user/subsurface-workbench/reports/` cover general airborne methods; these notes focus on drones and canopy-specific limits.
+Research date: 6 Dec 2026. Scope: drones (UAVs), crewed aircraft and satellites over 30-60 m+ tropical rainforest canopy. Earlier reports in `subsurface-workbench/reports/` cover general airborne methods; these notes focus on drones and canopy-specific limits.
 
 How sourced this is: about 18 web searches and fetches. Two primary pages could not be opened because the session's network blocks their hosts: the Sentinel Drones French Guiana LiDAR post and the EGU24-15904 abstract page (meetingorganizer.copernicus.org). For both, details come from search-result summaries only. A lot of the drone pricing and performance material comes from vendors and is marked as such. Anything without a source is in "Gaps" or flagged as an unverified inference.
 

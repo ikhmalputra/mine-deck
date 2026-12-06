@@ -139,8 +139,8 @@ The structural reuse is high. The domain maths (geostatistics, scheduling, SX) i
 - Geoscience Australia's resource classification appendix describes how it uses the classification systems. — [GA AECR 2025 Appendix 3](https://www.ga.gov.au/aecr2025/appendices/appendix-3-resource-classification)
 - Block-model estimates often give a single realisation of expected deposit characteristics. Geometallurgical parameters need to go into the block model for mine-to-mill integration. — [Kuz–Ram mine-to-mill review, Minerals 2024](https://www.mdpi.com/2075-163X/14/11/1162)
 - Repo facts:
-  - Minimum-curvature desurvey reproduces FORGE positions to 2.6 mm. — `/home/user/subsurface-workbench/README.md`
-  - Volumetrics: seeded mulberry32 sampler with triangular ranges; `inPlace(rock, ntg, porosity, sw, fvf)`; P90/P10 and tornado. — `/home/user/subsurface-workbench/apps/deck/src/data/volumetrics-model.ts`
+  - Minimum-curvature desurvey reproduces FORGE positions to 2.6 mm. — `subsurface-workbench/README.md`
+  - Volumetrics: seeded mulberry32 sampler with triangular ranges; `inPlace(rock, ntg, porosity, sw, fvf)`; P90/P10 and tornado. — `subsurface-workbench/apps/deck/src/data/volumetrics-model.ts`
   - Decline curves: `packages/core/src/decline.ts`, `apps/deck/src/data/dca.ts`.
   - Nodal analysis: `apps/deck/src/data/nodal-model.ts`, `modules/Nodal*.tsx`.
   - Time-dated well state: `wellAsOf`, TimeRail (`apps/deck/src/deck/TimeRail.tsx`, `timeline.ts`).
@@ -197,14 +197,14 @@ Each link must carry realisation IDs, versions and provenance, and plant twins r
 - REE SX needs element-interaction-aware models: METSIM stage-by-stage convergence, and SysCAD+PHREEQC for non-ideal solutions. The number of extraction, scrub and strip stages, the extractant concentration and the diluent govern performance. — [processengr.com IMPC paper](https://processengr.com/wp-content/uploads/2019/11/impcpaper533.pdf); [ALTA 2024 SysCAD](https://d3e2i5nuh73s15.cloudfront.net/wp-content/uploads/2024/05/ALTA-2024-LBR-Paper-SysCad.pdf)
 - GoldSim runs probabilistic closure and water models coupled to groundwater codes. — [IMWA 2018 Martin](https://imwa.info/docs/imwa_2018/IMWA2018_Martin_41.pdf); [SRK](https://www.kz.srk.com/sites/default/files/file/Closure_Water_Balance.pdf)
 - Repo facts:
-  - `Known<T>` = `reported` (with `Source{document, at, url, sha256}`) | `derived` (with `from`) | `absent` (with `why`), with `combine`, `all`, `fromAll`. — `/home/user/subsurface-workbench/packages/core/src/known.ts`
-  - `createEditHistory<T>` (what-if steps, apply, undo). — `/home/user/subsurface-workbench/packages/core/src/edit-history.ts`
-  - Review: `revisionOf` is a canonical-JSON FNV-1a-64 hash. Review stages: `draft | in-review | changes-requested | approved | approval-outdated`. Threads and merge exist. Reviews can be stored as OSDU records. — `/home/user/subsurface-workbench/packages/core/src/review/{revision,status,threads,merge,osdu-store}.ts`
-  - Job contract: `POST/GET/DELETE /jobs`, `/jobs/{id}/resume`. States `queued|running|succeeded|failed|stopped`, with checkpoints. Answers are read as hostile. `JOB_TYPES = ["seismic-store"]`. — `/home/user/subsurface-workbench/packages/core/src/storage/jobs.ts`
-  - In-browser compute worker. — `/home/user/subsurface-workbench/apps/deck/src/compute/` (`worker.ts`, `run.ts`, `jobs.ts`)
-  - Signal bus: `createSubsurfaceStore` with typed `StateEvent`s (asset, depth-hover/pick, spatial-pick, slices, camera, time, …) stamped with their source. — `/home/user/subsurface-workbench/packages/core/src/state.ts`
+  - `Known<T>` = `reported` (with `Source{document, at, url, sha256}`) | `derived` (with `from`) | `absent` (with `why`), with `combine`, `all`, `fromAll`. — `subsurface-workbench/packages/core/src/known.ts`
+  - `createEditHistory<T>` (what-if steps, apply, undo). — `subsurface-workbench/packages/core/src/edit-history.ts`
+  - Review: `revisionOf` is a canonical-JSON FNV-1a-64 hash. Review stages: `draft | in-review | changes-requested | approved | approval-outdated`. Threads and merge exist. Reviews can be stored as OSDU records. — `subsurface-workbench/packages/core/src/review/{revision,status,threads,merge,osdu-store}.ts`
+  - Job contract: `POST/GET/DELETE /jobs`, `/jobs/{id}/resume`. States `queued|running|succeeded|failed|stopped`, with checkpoints. Answers are read as hostile. `JOB_TYPES = ["seismic-store"]`. — `subsurface-workbench/packages/core/src/storage/jobs.ts`
+  - In-browser compute worker. — `subsurface-workbench/apps/deck/src/compute/` (`worker.ts`, `run.ts`, `jobs.ts`)
+  - Signal bus: `createSubsurfaceStore` with typed `StateEvent`s (asset, depth-hover/pick, spatial-pick, slices, camera, time, …) stamped with their source. — `subsurface-workbench/packages/core/src/state.ts`
   - Packages "store nothing and fetch nothing"; the host owns persistence. — `README.md`
-  - Deck config names sources (`samples`, `browser`, `contract-json`, `osdu`, `ppdm-api`) and auth issuers, and refuses secrets. — `/home/user/subsurface-workbench/packages/core/src/deck-config.ts`
+  - Deck config names sources (`samples`, `browser`, `contract-json`, `osdu`, `ppdm-api`) and auth issuers, and refuses secrets. — `subsurface-workbench/packages/core/src/deck-config.ts`
 
 ### Inferences
 **Reference twin pipeline (recommended design)**

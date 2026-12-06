@@ -190,13 +190,13 @@ Host in Malaysia, or offer on-prem for state agencies. The amended PDPA (2024–
 
 ### Cited Findings
 **Repo facts (read-only skim)**
-- Packages "store nothing and fetch nothing", and the host owns data and persistence. `@ikhmalputra/subsurface-core` holds minimum-curvature trajectory and a planner, LAS 2.0 and SEG-Y parsing, CRS/GIS (WGS84, Web Mercator, WGS84/NAD83 UTM) and validated contracts. `@ikhmalputra/subsurface-react` holds well section, log tracks, seismic, 3D scenes and the GIS map. Neither is published. — `/home/user/subsurface-workbench/README.md`
-- Minimum curvature reproduces published FORGE positions to 2.6 mm (checked October 2026). — `/home/user/subsurface-workbench/README.md`
-- The 3D stack is the three.js WebGPU renderer with WebGL 2 fallback, TSL shaders, a 26-view cube, a capped section plane, meshopt glTF and a compute worker for parsing. — `/home/user/subsurface-workbench/README.md`
-- `Known<T>` has three states (reported with a `Source {document, at, url, sha256}`, derived with `from`, and absent with `why`). Its rule is "nothing is invented". — `/home/user/subsurface-workbench/packages/core/src/known.ts`
+- Packages "store nothing and fetch nothing", and the host owns data and persistence. `@ikhmalputra/subsurface-core` holds minimum-curvature trajectory and a planner, LAS 2.0 and SEG-Y parsing, CRS/GIS (WGS84, Web Mercator, WGS84/NAD83 UTM) and validated contracts. `@ikhmalputra/subsurface-react` holds well section, log tracks, seismic, 3D scenes and the GIS map. Neither is published. — `subsurface-workbench/README.md`
+- Minimum curvature reproduces published FORGE positions to 2.6 mm (checked October 2026). — `subsurface-workbench/README.md`
+- The 3D stack is the three.js WebGPU renderer with WebGL 2 fallback, TSL shaders, a 26-view cube, a capped section plane, meshopt glTF and a compute worker for parsing. — `subsurface-workbench/README.md`
+- `Known<T>` has three states (reported with a `Source {document, at, url, sha256}`, derived with `from`, and absent with `why`). Its rule is "nothing is invented". — `subsurface-workbench/packages/core/src/known.ts`
 - File adapters live in `packages/core/src/files/` (classify, csv, csv-fields, csv-records, las-records, segy-volume, units, witsml-records). Storage helpers (`storage/`: broker, upload, ranges, jobs, http, azure-blocks) and the OSDU/PPDM/ETP adapters also exist. — repo listing
-- `apps/deck/src/data/volumetrics-model.ts` is a seeded (mulberry32) triangular-range Monte Carlo with industry P90/P10 convention. Its inputs are oil and gas (NTG, porosity, Sw, FVF). — `/home/user/subsurface-workbench/apps/deck/src/data/volumetrics-model.ts`
-- The data-integration UX decides first and groups faults by cause; "a guess is never applied by itself". — `/home/user/subsurface-workbench/docs/DATA_INTEGRATION.md`
+- `apps/deck/src/data/volumetrics-model.ts` is a seeded (mulberry32) triangular-range Monte Carlo with industry P90/P10 convention. Its inputs are oil and gas (NTG, porosity, Sw, FVF). — `subsurface-workbench/apps/deck/src/data/volumetrics-model.ts`
+- The data-integration UX decides first and groups faults by cause; "a guess is never applied by itself". — `subsurface-workbench/docs/DATA_INTEGRATION.md`
 
 **External facts**
 - PDPA (Amendment) Act 2024 came in in phases:

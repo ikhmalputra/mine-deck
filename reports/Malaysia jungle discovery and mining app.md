@@ -211,11 +211,11 @@ Connectivity decides the architecture. Malaysia reports **99.71%** internet cove
 
 ### What it is, and what it is not
 
-The product should be **"the honest project record from jungle to lab to report"** for Malaysian REE and gold projects. It is a new application, separate from the oil-and-gas deck. It reuses subsurface-workbench's pure core. Its job is to make every value traceable: who measured it, where, under which permit, with which instrument, and with what lab certificate. The repo already embodies this rule through `Known<T>`, which marks a value as *reported* (with a source and SHA-256 hash), *derived* (with its inputs) or *absent* (with a reason) ([known.ts](/home/user/subsurface-workbench/packages/core/src/known.ts)). The app is **not** an ore detector, a robot company or a resource-estimation engine that claims code compliance. It hands off to Leapfrog/Evo, Deswik or Whittle for heavy modelling, and to a Competent Person for sign-off. The wedge is the **permit-aware sample record**. No product was found that does this for Malaysian state workflows, in Bahasa Malaysia and English, offline.
+The product should be **"the honest project record from jungle to lab to report"** for Malaysian REE and gold projects. It is a new application, separate from the oil-and-gas deck. It reuses subsurface-workbench's pure core. Its job is to make every value traceable: who measured it, where, under which permit, with which instrument, and with what lab certificate. The repo already embodies this rule through `Known<T>`, which marks a value as *reported* (with a source and SHA-256 hash), *derived* (with its inputs) or *absent* (with a reason) ([known.ts](https://github.com/ikhmalputra/subsurface-workbench/blob/production/packages/core/src/known.ts)). The app is **not** an ore detector, a robot company or a resource-estimation engine that claims code compliance. It hands off to Leapfrog/Evo, Deswik or Whittle for heavy modelling, and to a Competent Person for sign-off. The wedge is the **permit-aware sample record**. No product was found that does this for Malaysian state workflows, in Bahasa Malaysia and English, offline.
 
 ### Module map tied to subsurface-workbench
 
-The earlier reports and a skim of the repo show what transfers. The repo's packages "store nothing and fetch nothing". The host app owns input, output and persistence ([README](/home/user/subsurface-workbench/README.md)), so the new app supplies its own server.
+The earlier reports and a skim of the repo show what transfers. The repo's packages "store nothing and fetch nothing". The host app owns input, output and persistence ([README](https://github.com/ikhmalputra/subsurface-workbench/blob/production/README.md)), so the new app supplies its own server.
 
 **Table 6. Proposed modules and reuse**
 
@@ -233,7 +233,7 @@ The earlier reports and a skim of the repo show what transfers. The repo's packa
 | M10 | Permits, ESG and community register | Per-state templates for licences, forest entry, EIA, OMS, SOP, royalty and rehab deposit; drone ATF and SUP vault; Orang Asli engagement and grievance log; evidence files | `review/` status and threads; `Known<T>` sources for each document | Permit templates as configuration, not code; reminders |
 | M11 | Operations and monitoring (later) | ISL solution balance, piezometers, well and stream chemistry, InSAR; gold grade control and reconciliation; closure data | — | SensorThings-style ingestion; LoRaWAN/MQTT gateway |
 
-Do not reuse the oil-and-gas modules: casing, hydraulics, torque-drag, well design, OSDU, PPDM and WITSML. The earlier report also warned that the current mapping module uses thin-plate splines, not kriging ([map-model.ts](/home/user/subsurface-workbench/apps/deck/src/data/map-model.ts)). It is fine for display but not for resources.
+Do not reuse the oil-and-gas modules: casing, hydraulics, torque-drag, well design, OSDU, PPDM and WITSML. The earlier report also warned that the current mapping module uses thin-plate splines, not kriging ([map-model.ts](https://github.com/ikhmalputra/subsurface-workbench/blob/production/apps/deck/src/data/map-model.ts)). It is fine for display but not for resources.
 
 ### Data model: every number carries its source
 
