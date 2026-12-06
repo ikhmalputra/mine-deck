@@ -20,9 +20,12 @@ use crate::svg::{self, Frame};
 
 /// The auger table the tab reads.
 pub const TABLE: &str = "ree_auger";
+/// Measured distribution ratios, when the lab has them: element, d.
+pub const D_TABLE: &str = "sx_distribution";
 const REALISATIONS: u32 = 500;
 const SEED: u64 = 20_261_207;
 
+#[derive(Clone)]
 pub struct Settings {
     pub from_data: bool,
     pub cutoff: f64,
@@ -48,6 +51,8 @@ pub struct Settings {
     pub closure_m: f64,
     pub royalty: f64,
     pub discount: f64,
+    /// Measured distribution ratios by element, from [`D_TABLE`].
+    pub measured: Option<[Option<f64>; 15]>,
 }
 
 impl Settings {
@@ -99,8 +104,58 @@ impl Settings {
             closure_m: g("rclosure", 8.0).max(0.0),
             royalty: g("rroyalty", 10.0).max(0.0) / 100.0,
             discount: g("rdisc", 8.0) / 100.0,
+            measured: None,
         }
     }
+
+    /// With measured distribution ratios: β of the key pair follows them
+    /// when both keys were measured.
+    fn with_measured(mut self, m: Option<[Option<f64>; 15]>) -> Self {
+        if let Some(m) = m {
+            let (l, h) = (
+                ELEMENTS.iter().position(|e| *e == SPLITS[self.split].light),
+                ELEMENTS.iter().position(|e| *e == SPLITS[self.split].heavy),
+            );
+            if let (Some(Some(dl)), Some(Some(dh))) = (l.map(|i| m[i]), h.map(|i| m[i])) {
+                if dl > 0.0 && dh > dl {
+                    self.beta = dh / dl;
+                }
+            }
+            self.measured = Some(m);
+        }
+        self
+    }
+
+    /// Whether both keys of the split were measured.
+    fn keys_measured(&self) -> bool {
+        self.measured.is_some_and(|m| {
+            [SPLITS[self.split].light, SPLITS[self.split].heavy]
+                .iter()
+                .all(|k| {
+                    ELEMENTS
+                        .iter()
+                        .position(|e| e == k)
+                        .is_some_and(|i| m[i].is_some())
+                })
+        })
+    }
+}
+
+/// Measured distribution ratios from the project's [`D_TABLE`].
+pub fn measured(p: &Project) -> Option<[Option<f64>; 15]> {
+    let t = p.table(D_TABLE)?;
+    let (e, d) = (t.col("element")?, t.col("d")?);
+    let mut out = [None; 15];
+    for r in &t.rows {
+        let el = r[e].trim();
+        if let (Some(i), Some(v)) = (
+            ELEMENTS.iter().position(|x| x.eq_ignore_ascii_case(el)),
+            num(&r[d]).filter(|v| *v > 0.0),
+        ) {
+            out[i] = Some(v);
+        }
+    }
+    out.iter().any(|v| v.is_some()).then_some(out)
 }
 
 /// The auger holes in the project, each as its intervals.
@@ -209,7 +264,7 @@ fn hand_clay(s: &Settings) -> Clay {
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let data = holes(p);
-    let s = Settings::from(q, data.is_some());
+    let s = Settings::from(q, data.is_some()).with_measured(measured(p));
     let f = s.fe;
     let (ne, ns) = stages(&s, data.as_deref());
     html! {
@@ -254,8 +309,12 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                                 label.pick { input type="radio" name="split" value=(i) checked[i == s.split]; span { (sp.pair) } }
                             }
                         }
-                        (slider(&format!("beta{}", s.split), "Separation factor β", s.beta, 1.05, 6.0, 0.01, ""))
-                        p.small.muted { (SPLITS[s.split].source) @if SPLITS[s.split].sourced { (badge("sourced")) } @else { (badge("assume")) } }
+                        @if s.keys_measured() {
+                            p.small { "Separation factor β " b { (format!("{:.3}", s.beta)) } ", from the measured D in " code { (D_TABLE) } (badge("sourced")) }
+                        } @else {
+                            (slider(&format!("beta{}", s.split), "Separation factor β", s.beta, 1.05, 6.0, 0.01, ""))
+                            p.small.muted { (SPLITS[s.split].source) @if SPLITS[s.split].sourced { (badge("sourced")) } @else { (badge("assume")) } }
+                        }
                         (slider("purity", "Purity of each product", s.purity * 100.0, 95.0, 99.99, 0.01, "%"))
                         (slider("reflux", "Reflux, multiple of minimum", s.reflux, 1.05, 4.0, 0.05, "× Rmin"))
                         (slider("ef", "Extraction factor E (Kremser)", s.e_factor, 1.05, 4.0, 0.05, ""))
@@ -441,7 +500,12 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
     let ns = s.n_scrub.unwrap_or(mt.scrub.max(1));
     let total: f64 = mrec.iter().sum::<f64>().max(1e-12);
     let feed: [f64; 15] = std::array::from_fn(|k| mrec[k] / total * s.feed_gl);
-    let d = cascade::ladder_d(cut, s.beta);
+    let d = s
+        .measured
+        .as_ref()
+        .and_then(|m| cascade::measured_d(m, cut))
+        .unwrap_or_else(|| cascade::ladder_d(cut, s.beta));
+    let n_measured = s.measured.map_or(0, |m| m.iter().flatten().count());
     let (e_scale, s_f) = cascade::best_flows(ne, ns, &feed, &d, cut);
     // The organic flow is the plant's choice; D follows from the acid
     // strength so that O/F × D gives the extraction level found above.
@@ -456,7 +520,57 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         feed,
         d,
     });
-    let sx = cascade::split(&prof, cut);
+    let ideal = cascade::split(&prof, cut);
+    // The same battery with D falling as the organic loads (mass action),
+    // the acid strength and scrub flow re-tuned for it as a plant would.
+    let loaded_at = |o: f64| {
+        let dl = e_scale / o;
+        cascade::tune_loaded(
+            &Battery {
+                extract: ne,
+                scrub: ns,
+                o_f: o,
+                s_f,
+                feed,
+                d: std::array::from_fn(|k| d[k] / d_level * dl),
+            },
+            s.capacity_gl,
+            cut,
+        )
+    };
+    let (tuned, loaded) = loaded_at(o_f);
+    let sx = cascade::split(&loaded.profile, cut);
+    let worse = |x: &cascade::Split| x.heavy_recovery.min(x.light_recovery);
+    // The least organic flow at which the loaded, re-tuned battery comes
+    // within 0.1 point of the ideal split.
+    // Each multiple is independent, so they run on their own threads.
+    let mults = [1.0, 1.25, 1.5, 2.0, 2.5, 3.0, 4.0, 6.0];
+    let reached: Vec<bool> = std::thread::scope(|sc| {
+        let hs: Vec<_> = mults
+            .iter()
+            .map(|&k| {
+                let f = &loaded_at;
+                sc.spawn(move || {
+                    let (_, l) = f(o_f * k);
+                    worse(&cascade::split(&l.profile, cut)) >= worse(&ideal) - 0.001
+                })
+            })
+            .collect();
+        hs.into_iter().map(|h| h.join().unwrap_or(false)).collect()
+    });
+    let needed = mults
+        .iter()
+        .zip(&reached)
+        .find(|(_, ok)| **ok)
+        .map(|(k, _)| o_f * k);
+    let prof = loaded.profile.clone();
+    let d_eff = tuned.d[cascade::LADDER[cut]]
+        * loaded
+            .free
+            .iter()
+            .map(|f| f.powi(cascade::FREE_EXTRACTANT_ORDER))
+            .sum::<f64>()
+        / loaded.free.len().max(1) as f64;
     let to_ext = prof.to_extract(&feed);
     let max_load = prof.loading().into_iter().fold(0.0, f64::max);
 
@@ -530,8 +644,23 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
                     (stat(&format!("{} to extract", if cut + 1 == 14 { hi_el.to_string() } else { format!("{hi_el}–Lu") }), &format!("{:.2}%", sx.heavy_recovery * 100.0), &format!("purity {:.2}%", sx.extract_purity * 100.0)))
                     div.stat { div.sl { "Peak organic loading" } div.sv { span class={"pill " (if max_load <= 0.8 * s.capacity_gl { "pass" } else { "fail" })} style="font-size:16px" { (format!("{:.0}%", max_load / s.capacity_gl * 100.0)) } } div.sn { (format!("{max_load:.1} of {:.0} g/L", s.capacity_gl)) } }
                 }
-                (PreEscaped(cascade_svg(&prof, cut)))
-                p.small.muted { (ne) " extraction + " (ns) " scrub stages at organic " (format!("{o_f:.2}")) " and scrub " (format!("{s_f:.2}")) " × feed flow. The extraction level (D of " (lo_el) " = " (format!("{d_level:.2}")) ", set by acid strength) and the scrub flow are chosen for the best worse-of-two group recovery, scrub kept within 0.05–5 × feed. Each element's feed leaves in the extract or the raffinate (largest imbalance " (format!("{:.1e}", prof.closure(&feed))) " g/L); with one element and no scrub the solver gives Kremser exactly. Distribution ratios follow the P507 ladder: sourced β for Ce/La and Nd/Pr, the rest assumptions until measured. D is held constant: above about 80% loading it would fall, so a red loading means more organic or a lower feed." }
+                table.t style="margin-bottom:8px" {
+                    thead { tr { th { "" } th.n { "Light to raffinate" } th.n { "Heavy to extract" } } }
+                    tbody {
+                        tr { td { "Ideal: D constant" } td.n { (format!("{:.2}%", ideal.light_recovery * 100.0)) } td.n { (format!("{:.2}%", ideal.heavy_recovery * 100.0)) } }
+                        tr { td { b { "With organic loading" } } td.n { b { (format!("{:.2}%", sx.light_recovery * 100.0)) } } td.n { b { (format!("{:.2}%", sx.heavy_recovery * 100.0)) } } }
+                    }
+                }
+                p.small {
+                    @match needed {
+                        Some(o) if o <= o_f * 1.0001 => { "The organic flow is enough: loading costs less than 0.1 point of recovery." }
+                        Some(o) => { "To recover the ideal split under loading, raise the organic to " b { (format!("O/F {o:.2}")) } " (" (format!("{:.0}%", (o / o_f - 1.0) * 100.0)) " more organic and extractant inventory), or lower the feed concentration." }
+                        None => { "Even 6 × the organic does not recover the ideal split: lower the feed concentration or add stages." }
+                    }
+                    @if !loaded.converged { " " span.pill.fail { "loading solution did not converge" } }
+                }
+                (PreEscaped(cascade_svg(&prof, &loaded.free, cut)))
+                p.small.muted { (ne) " extraction + " (ns) " scrub stages at organic " (format!("{o_f:.2}")) " and scrub " (format!("{s_f:.2}")) " × feed flow. The extraction level (D of " (lo_el) " = " (format!("{d_level:.2}")) ", set by acid strength) and the scrub flow are chosen for the best worse-of-two group recovery, scrub kept within 0.05–5 × feed. Each element's feed leaves in the extract or the raffinate (largest imbalance " (format!("{:.1e}", prof.closure(&feed))) " g/L); with one element and no scrub the solver gives Kremser exactly. " (if n_measured > 0 { format!("Distribution ratios: {n_measured} of 15 measured (table {D_TABLE}); the rest take the P507 ladder's ratio to the nearest measured element.") } else { format!("Distribution ratios follow the P507 ladder: sourced β for Ce/La and Nd/Pr, the rest assumptions until measured. Load a table {D_TABLE} (element, d) from shake-out tests to replace them.") }) " With loading, each stage's D falls with the cube of the free extractant (RE³⁺ takes three extractant dimers), solved with the stage balances by Newton's method; the acid strength (D of " (lo_el) " " (format!("{:.1}", tuned.d[cascade::LADDER[cut]])) " on barren organic, which loading brings down to " (format!("{:.2}", d_eff)) " on average in the battery) and the scrub flow (" (format!("{:.2}", tuned.s_f)) " × feed) are then re-tuned for the loaded battery. Acidity is held constant along the battery." }
                 details { summary { "Each element's split" }
                     table.t { thead { tr { th { "Element (extraction order)" } th.n { "D" } th.n { "Feed g/L" } th.n { "To extract" } } }
                         tbody { @for &el in &cascade::LADDER { tr { td { (ELEMENTS[el]) } td.n { (format!("{:.3}", d[el])) } td.n { (format!("{:.2}", feed[el])) } td.n { (format!("{:.2}%", to_ext[el] * 100.0)) } } } } }
@@ -561,7 +690,245 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
                 p.small.muted { "Every price and cost here is an input" (badge("assume")) ". The point is the shape: which of grade, leachable share, recovery and price moves the answer most." }
             }
         }
+        @let rows = tornado(s, &base);
+        div.grid.g2e style="margin-top:14px" {
+            div.card {
+                h2 { "What moves the NPV" }
+                (PreEscaped(tornado_svg(&rows, base_npv)))
+                p.small.muted { "Each input moved on its own, the rest held: red the worse side, green the better (price and grade ±25% and ±15%, shares ±10 points, costs and capital ±25–30%, discount ±2 points). The white line is the base case." }
+            }
+            div.card {
+                h2 { "What has to be true" }
+                table.t {
+                    thead { tr { th { "Input" } th.n { "Now" } th.n { "For NPV = 0, alone" } } }
+                    tbody {
+                        @for (d, _, _, now, be) in &rows {
+                            tr {
+                                td { (d.name) }
+                                td.n { ((d.show)(*now)) }
+                                td.n { @match be { Some(v) if base_npv < 0.0 => { b { ((d.show)(*v)) } } Some(v) => { ((d.show)(*v)) } None if base_npv < 0.0 => { span.muted { "not on its own" } } None => { span.muted { "–" } } } }
+                            }
+                        }
+                    }
+                }
+                p.small.muted { @if base_npv < 0.0 { "The value each input alone would need for the base case to break even. \"Not on its own\" means no reachable value of that input is enough: it takes several together. Use it to aim the testwork: measure first what the answer is most sensitive to and what sits closest to reach." } @else { "The base case is positive: each value is how far that input could fall, alone, before NPV reaches zero." } }
+            }
+        }
     }
+}
+
+/// One economic driver: how to read and set it, the swing tested, how it
+/// prints, and the range searched for its break-even.
+struct Driver {
+    name: &'static str,
+    get: fn(&Settings, &Clay) -> f64,
+    set: fn(&mut Settings, &mut Clay, f64),
+    low: fn(f64) -> f64,
+    high: fn(f64) -> f64,
+    show: fn(f64) -> String,
+    /// Bounds a plant could reach, for the break-even search.
+    limits: (f64, f64),
+}
+
+const DRIVERS: [Driver; 9] = [
+    Driver {
+        name: "Basket price",
+        get: |s, _| s.basket,
+        set: |s, _, v| s.basket = v,
+        low: |v| v * 0.75,
+        high: |v| v * 1.25,
+        show: |v| format!("US${v:.0}/kg"),
+        limits: (0.0, 2000.0),
+    },
+    Driver {
+        name: "MREC payability",
+        get: |s, _| s.payable,
+        set: |s, _, v| s.payable = v,
+        low: |v| (v - 0.1).max(0.0),
+        high: |v| (v + 0.1).min(1.0),
+        show: |v| format!("{:.0}%", v * 100.0),
+        limits: (0.0, 1.0),
+    },
+    Driver {
+        name: "Leachable share",
+        get: |_, c| c.leachable,
+        set: |_, c, v| c.leachable = v,
+        low: |v| (v - 0.1).max(0.0),
+        high: |v| (v + 0.1).min(1.0),
+        show: |v| format!("{:.0}%", v * 100.0),
+        limits: (0.0, 1.0),
+    },
+    Driver {
+        name: "REE lost at Al removal",
+        get: |s, _| s.fe.impurity_loss,
+        set: |s, _, v| s.fe.impurity_loss = v,
+        low: |v| (v + 0.1).min(1.0),
+        high: |v| (v - 0.1).max(0.0),
+        show: |v| format!("{:.0}%", v * 100.0),
+        limits: (0.0, 1.0),
+    },
+    Driver {
+        name: "Desorption leach efficiency",
+        get: |s, _| s.fe.leach_eff,
+        set: |s, _, v| s.fe.leach_eff = v,
+        low: |v| (v - 0.1).max(0.0),
+        high: |v| (v + 0.05).min(1.0),
+        show: |v| format!("{:.0}%", v * 100.0),
+        limits: (0.0, 1.0),
+    },
+    Driver {
+        name: "Mining and processing cost",
+        get: |s, _| s.opex_t,
+        set: |s, _, v| s.opex_t = v,
+        low: |v| v * 1.25,
+        high: |v| v * 0.75,
+        show: |v| format!("US${v:.2}/t"),
+        limits: (0.0, 200.0),
+    },
+    Driver {
+        name: "Initial capital",
+        get: |s, _| s.capex_m,
+        set: |s, _, v| s.capex_m = v,
+        low: |v| v * 1.3,
+        high: |v| v * 0.7,
+        show: |v| format!("US${v:.0}m"),
+        limits: (0.0, 2000.0),
+    },
+    Driver {
+        name: "TREO grade",
+        get: |_, c| c.treo_ppm,
+        set: |_, c, v| c.treo_ppm = v,
+        low: |v| v * 0.85,
+        high: |v| v * 1.15,
+        show: |v| format!("{v:.0} ppm"),
+        limits: (1.0, 20000.0),
+    },
+    Driver {
+        name: "Discount rate",
+        get: |s, _| s.discount,
+        set: |s, _, v| s.discount = v,
+        low: |v| v + 0.02,
+        high: |v| (v - 0.02).max(0.0),
+        show: |v| format!("{:.1}%", v * 100.0),
+        limits: (0.0, 0.3),
+    },
+];
+
+/// Base-case NPV with one driver set to `v`.
+fn npv_at(s: &Settings, c: &Clay, d: &Driver, v: f64) -> f64 {
+    let (mut s2, mut c2) = (s.clone(), *c);
+    (d.set)(&mut s2, &mut c2, v);
+    let basket = s2.basket;
+    npv_of(&s2, &c2, basket).0
+}
+
+/// The value of one driver, all else held, at which NPV is zero; `None`
+/// when no value within its limits gets there.
+fn driver_break_even(s: &Settings, c: &Clay, d: &Driver) -> Option<f64> {
+    let now = (d.get)(s, c);
+    let f = |v: f64| npv_at(s, c, d, v);
+    let better = if (d.high)(now) >= now {
+        d.limits.1
+    } else {
+        d.limits.0
+    };
+    let (f0, f1) = (f(now), f(better));
+    if (f0 >= 0.0) == (f1 >= 0.0) {
+        return (f0 >= 0.0).then_some(now).filter(|_| f0 == 0.0);
+    }
+    let (mut lo, mut hi) = (now, better);
+    for _ in 0..60 {
+        let mid = 0.5 * (lo + hi);
+        if (f(mid) >= 0.0) == (f1 >= 0.0) {
+            hi = mid;
+        } else {
+            lo = mid;
+        }
+    }
+    Some(hi)
+}
+
+/// Each driver's swing (low, high NPV), largest first, with its break-even.
+fn tornado(s: &Settings, c: &Clay) -> Vec<(&'static Driver, f64, f64, f64, Option<f64>)> {
+    let mut rows: Vec<_> = DRIVERS
+        .iter()
+        .map(|d| {
+            let now = (d.get)(s, c);
+            (
+                d,
+                now,
+                npv_at(s, c, d, (d.low)(now)),
+                npv_at(s, c, d, (d.high)(now)),
+                driver_break_even(s, c, d),
+            )
+        })
+        .map(|(d, now, lo, hi, be)| (d, lo, hi, now, be))
+        .collect();
+    rows.sort_by(|a, b| (b.2 - b.1).abs().total_cmp(&(a.2 - a.1).abs()));
+    rows
+}
+
+fn tornado_svg(rows: &[(&'static Driver, f64, f64, f64, Option<f64>)], base: f64) -> String {
+    let (w, row_h, left) = (600.0, 26.0, 250.0);
+    let h = rows.len() as f64 * row_h + 40.0;
+    let lo = rows
+        .iter()
+        .flat_map(|r| [r.1, r.2])
+        .fold(base, f64::min)
+        .min(0.0);
+    let hi = rows
+        .iter()
+        .flat_map(|r| [r.1, r.2])
+        .fold(base, f64::max)
+        .max(0.0);
+    let span = (hi - lo).max(1.0);
+    let px = |v: f64| left + (v - lo) / span * (w - left - 20.0);
+    let mut s = format!(
+        "<svg class=chart viewBox=\"0 0 {w:.0} {h:.0}\" xmlns=\"http://www.w3.org/2000/svg\">"
+    );
+    for (i, (d, a, b, now, _)) in rows.iter().enumerate() {
+        let y = 10.0 + i as f64 * row_h;
+        let _ = write!(
+            s,
+            "<text x=\"{:.0}\" y=\"{:.1}\" class=tl text-anchor=end>{} · {}</text>",
+            left - 8.0,
+            y + 15.0,
+            d.name,
+            (d.show)(*now)
+        );
+        for (v, colour) in [(*a, "#e0604f"), (*b, "#4fb3a9")] {
+            let (x0, x1) = (px(base.min(v)), px(base.max(v)));
+            let _ = write!(
+                s,
+                "<rect x=\"{x0:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"16\" fill=\"{colour}\" opacity=\"0.85\" />",
+                y + 3.0,
+                (x1 - x0).max(0.5)
+            );
+        }
+    }
+    let yb = 10.0 + rows.len() as f64 * row_h;
+    let _ = write!(
+        s,
+        "<line x1=\"{0:.1}\" y1=\"4\" x2=\"{0:.1}\" y2=\"{yb:.1}\" stroke=\"#c9d1d9\" stroke-width=\"1\" /><line x1=\"{1:.1}\" y1=\"4\" x2=\"{1:.1}\" y2=\"{yb:.1}\" stroke=\"#e2b44a\" stroke-dasharray=\"4 3\" />",
+        px(base),
+        px(0.0)
+    );
+    for v in svg::nice_ticks(lo / 1e6, hi / 1e6, 6) {
+        let _ = write!(
+            s,
+            "<text x=\"{:.1}\" y=\"{:.1}\" class=tl text-anchor=middle>{}</text>",
+            px(v * 1e6),
+            yb + 16.0,
+            svg::short(v)
+        );
+    }
+    let _ = write!(
+        s,
+        "<text x=\"{:.1}\" y=\"{:.1}\" class=al text-anchor=middle>base-case NPV, US$ millions (dashed: zero)</text></svg>",
+        (left + w) / 2.0,
+        h - 2.0
+    );
+    s
 }
 
 fn money(v: f64) -> String {
@@ -672,7 +1039,7 @@ fn element_bars(r: &ree::FrontEndResult, ia: usize, ib: usize) -> String {
 
 /// Share of the light and heavy groups in the aqueous, by stage, and the
 /// organic loading.
-fn cascade_svg(p: &cascade::Profile, cut: usize) -> String {
+fn cascade_svg(p: &cascade::Profile, free: &[f64], cut: usize) -> String {
     let n = p.x.len();
     let heavy_share: Vec<(f64, f64)> =
         p.x.iter()
@@ -699,7 +1066,17 @@ fn cascade_svg(p: &cascade::Profile, cut: usize) -> String {
             })
             .collect();
     let mut s = svg::lines_w(
-        &[("heavy group, % of REE in the stage", "#e2b44a", heavy_share)],
+        &[
+            ("heavy group, % of REE in the stage", "#e2b44a", heavy_share),
+            (
+                "free extractant, %",
+                "#4fb3a9",
+                free.iter()
+                    .enumerate()
+                    .map(|(j, f)| ((j + 1) as f64, f * 100.0))
+                    .collect(),
+            ),
+        ],
         "stage (1 = raffinate end, feed between extraction and scrub)",
         "%",
         false,

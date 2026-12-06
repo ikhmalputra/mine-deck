@@ -92,9 +92,24 @@ pub struct Model {
     /// Leave-one-hole-out cross-validation of each method.
     pub xval_ok: Option<CrossValidation>,
     pub xval_idw: Option<CrossValidation>,
-    /// Blocks kriging could not estimate (too few data in its ellipsoid),
-    /// which keep their inverse-distance grade.
-    pub fallback: usize,
+    /// Search pass that estimated each block: 1 = the fitted ellipsoid,
+    /// 2 = the wider second pass, 0 = kriging found too few data and the
+    /// block keeps its inverse-distance grade (or is not estimated).
+    pub pass: Vec<u8>,
+}
+
+impl Model {
+    /// Blocks estimated by each kriging pass, and those left to IDW.
+    #[cfg(test)]
+    pub fn pass_counts(&self) -> [usize; 3] {
+        let mut c = [0; 3];
+        for (p, g) in self.pass.iter().zip(&self.grades) {
+            if g.is_some() {
+                c[(*p as usize).min(2)] += 1;
+            }
+        }
+        c
+    }
 }
 
 /// Variogram lag, m, and number of lags.
@@ -383,9 +398,9 @@ fn build_model(d: &Drilling, method: Method) -> Model {
     let variogram = aniso.model;
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
-    let (grades, variance, fallback) = match method {
-        Method::Idw => (idw, vec![None; blocks.len()], 0),
-        Method::Kriging => krige(&blocks, &composites, &variogram, &idw, search),
+    let (grades, variance, pass) = match method {
+        Method::Idw => (idw, vec![None; blocks.len()], vec![0; blocks.len()]),
+        Method::Kriging => krige(&blocks, &composites, &hole_of, &variogram, &idw, search),
     };
     Model {
         method,
@@ -398,7 +413,7 @@ fn build_model(d: &Drilling, method: Method) -> Model {
         aniso,
         xval_ok,
         xval_idw,
-        fallback,
+        pass,
     }
 }
 
@@ -407,6 +422,59 @@ fn build_model(d: &Drilling, method: Method) -> Model {
 pub fn krige_search(m: &Variogram) -> f64 {
     IDW.radius / (m.minor_ratio * m.vert_ratio).cbrt()
 }
+
+/// The second search pass: twice the first, and never narrower than IDW's
+/// sphere along any axis, so every block IDW reaches is kriged.
+pub fn second_pass(m: &Variogram, first: f64) -> f64 {
+    (2.0 * first).max(IDW.radius / m.minor_ratio.min(m.vert_ratio).min(1.0))
+}
+
+/// Ordinary kriging in two passes: the fitted ellipsoid, then a wider one
+/// where the first finds fewer than two composites from at least two holes.
+fn krige_two_pass(
+    near: &[Point],
+    hole: &[usize],
+    (x, y, z): (f64, f64, f64),
+    m: &Variogram,
+    passes: [&kriging::Search; 2],
+) -> Option<(kriging::Krige, u8)> {
+    // Nearest first, at most MAX_PER_HOLE from any one hole, so the
+    // neighbourhood spans holes instead of one hole's down-hole string.
+    let mut order: Vec<(usize, f64)> = near
+        .iter()
+        .enumerate()
+        .map(|(i, p)| (i, m.dist(p.x - x, p.y - y, p.z - z)))
+        .collect();
+    order.sort_by(|a, b| a.1.total_cmp(&b.1));
+    for (k, s) in passes.iter().enumerate() {
+        let mut per: std::collections::HashMap<usize, usize> = Default::default();
+        let mut pick = Vec::new();
+        for &(i, d) in &order {
+            if d > s.radius || pick.len() == s.max {
+                break;
+            }
+            let c = per.entry(hole[i]).or_default();
+            if *c < MAX_PER_HOLE {
+                *c += 1;
+                pick.push(near[i]);
+            }
+        }
+        let holes = per.len();
+        if holes >= 2 || (k == 1 && pick.len() >= 2) {
+            let wide = kriging::Search {
+                radius: f64::INFINITY,
+                ..(*s).clone()
+            };
+            if let Some(r) = kriging::krige_at(&pick, x, y, z, m, &wide) {
+                return Some((r, k as u8 + 1));
+            }
+        }
+    }
+    None
+}
+
+/// Most composites taken from one hole for one estimate.
+pub const MAX_PER_HOLE: usize = 8;
 
 /// Composites bucketed on a plan grid of `cell` metres.
 struct Buckets {
@@ -475,23 +543,33 @@ fn cross_validate(
     m: &Variogram,
     radius: f64,
 ) -> (Option<CrossValidation>, Option<CrossValidation>) {
-    let b = Buckets::new(pts, radius.max(IDW.radius));
+    let wide = second_pass(m, radius);
+    let b = Buckets::new(pts, wide.max(IDW.radius));
     let search = kriging::Search {
         max: IDW.max_points,
         radius,
         disc: vec![(0.0, 0.0, 0.0)],
+    };
+    let search2 = kriging::Search {
+        radius: wide,
+        ..search.clone()
     };
     let mut idx = Vec::new();
     let mut ok = Vec::with_capacity(pts.len());
     let mut iw = Vec::with_capacity(pts.len());
     for (i, p) in pts.iter().enumerate() {
         b.near(p.x, p.y, &mut idx);
-        let others: Vec<Point> = idx
+        let keep: Vec<usize> = idx
             .iter()
-            .filter(|&&k| hole_of[k] != hole_of[i])
-            .map(|&k| pts[k])
+            .copied()
+            .filter(|&k| hole_of[k] != hole_of[i])
             .collect();
-        ok.push(kriging::krige_at(&others, p.x, p.y, p.z, m, &search).map(|k| k.est.max(0.0)));
+        let others: Vec<Point> = keep.iter().map(|&k| pts[k]).collect();
+        let holes: Vec<usize> = keep.iter().map(|&k| hole_of[k]).collect();
+        ok.push(
+            krige_two_pass(&others, &holes, (p.x, p.y, p.z), m, [&search, &search2])
+                .map(|(k, _)| k.est.max(0.0)),
+        );
         iw.push(idw_at(&others, p.x, p.y, p.z));
     }
     // Score both on the same data: those both methods could estimate.
@@ -507,46 +585,56 @@ fn cross_validate(
 }
 
 /// Krige the blocks IDW could estimate (the same footprint), so the two
-/// methods are compared on the same volume.
+/// methods are compared on the same volume. Returns grades, kriging
+/// variance and the pass that estimated each block.
 fn krige(
     blocks: &Blocks,
     pts: &[Point],
+    hole_of: &[usize],
     m: &Variogram,
     footprint: &[Option<f64>],
     radius: f64,
-) -> (Vec<Option<f64>>, Vec<Option<f64>>, usize) {
-    let b = Buckets::new(pts, radius.max(IDW.radius));
+) -> (Vec<Option<f64>>, Vec<Option<f64>>, Vec<u8>) {
+    let wide = second_pass(m, radius);
+    let b = Buckets::new(pts, wide.max(IDW.radius));
     let search = kriging::Search {
         max: IDW.max_points,
         radius,
         disc: kriging::discretise(blocks.dx, blocks.dy, blocks.dz, 2, 2, 2),
     };
+    let search2 = kriging::Search {
+        radius: wide,
+        ..search.clone()
+    };
     let mut idx = Vec::new();
     let mut grades = Vec::with_capacity(blocks.len());
     let mut variance = Vec::with_capacity(blocks.len());
-    let mut fallback = 0;
+    let mut pass = Vec::with_capacity(blocks.len());
     for (n, f) in footprint.iter().enumerate() {
         if f.is_none() {
             grades.push(None);
             variance.push(None);
+            pass.push(0);
             continue;
         }
         let (x, y, z) = blocks.centre(n);
         b.near(x, y, &mut idx);
         let near: Vec<Point> = idx.iter().map(|&k| pts[k]).collect();
-        match kriging::krige_at(&near, x, y, z, m, &search) {
-            Some(k) => {
+        let holes: Vec<usize> = idx.iter().map(|&k| hole_of[k]).collect();
+        match krige_two_pass(&near, &holes, (x, y, z), m, [&search, &search2]) {
+            Some((k, p)) => {
                 grades.push(Some(k.est.max(0.0)));
                 variance.push(Some(k.variance));
+                pass.push(p);
             }
             None => {
-                fallback += 1;
                 grades.push(*f);
                 variance.push(None);
+                pass.push(0);
             }
         }
     }
-    (grades, variance, fallback)
+    (grades, variance, pass)
 }
 
 /// Ground elevation from collar elevations: IDW of the six nearest collars.

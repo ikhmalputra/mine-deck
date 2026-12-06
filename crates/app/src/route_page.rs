@@ -4,7 +4,7 @@
 use std::collections::HashMap;
 
 use maud::{html, Markup};
-use mine_deck_engines::route::{self, OreProfile, PAHANG_CASES};
+use mine_deck_engines::route::{self, Diagnostic, OreProfile, PAHANG_CASES};
 
 use crate::layout::{badge, slider, stat};
 use crate::store::num;
@@ -13,6 +13,8 @@ pub struct Settings {
     pub ore: OreProfile,
     pub price: f64,
     pub social: f64,
+    /// A diagnostic leach, when one is entered.
+    pub diag: Option<Diagnostic>,
 }
 
 impl Settings {
@@ -30,6 +32,13 @@ impl Settings {
             },
             price: g("price", 3600.0),
             social: g("social", 15.0).max(0.0) / 100.0,
+            diag: q.contains_key("diag").then(|| Diagnostic {
+                direct: g("dl_direct", 85.0).max(0.0),
+                preg_robbed: g("dl_preg", 5.0).max(0.0),
+                carbonate: g("dl_carb", 3.0).max(0.0),
+                sulphide: g("dl_sulph", 5.0).max(0.0),
+                locked: g("dl_locked", 2.0).max(0.0),
+            }),
         }
     }
 }
@@ -68,6 +77,22 @@ pub fn page(q: &HashMap<String, String>) -> Markup {
                         label.ctl { span.cl { "No cyanide allowed on site" } input type="checkbox" name="nocn" checked[o.no_cyanide]; }
                     }
                     div.card style="margin-top:14px" {
+                        h2 { "Diagnostic leach" }
+                        label.ctl { span.cl { "Use a measured deportment" } input type="checkbox" name="diag" checked[s.diag.is_some()]; }
+                        @let d = s.diag.unwrap_or(Diagnostic { direct: 85.0, preg_robbed: 5.0, carbonate: 3.0, sulphide: 5.0, locked: 2.0 });
+                        @if s.diag.is_some() {
+                            (slider("dl_direct", "Direct cyanide (free gold)", d.direct, 0.0, 100.0, 0.5, "%"))
+                            (slider("dl_preg", "Only with carbon (preg-robbed)", d.preg_robbed, 0.0, 100.0, 0.5, "%"))
+                            (slider("dl_carb", "After HCl (in carbonates)", d.carbonate, 0.0, 100.0, 0.5, "%"))
+                            (slider("dl_sulph", "After HNO₃ (in sulphides)", d.sulphide, 0.0, 100.0, 0.5, "%"))
+                            (slider("dl_locked", "Residue (in silicates)", d.locked, 0.0, 100.0, 0.5, "%"))
+                            @let tot = d.direct + d.preg_robbed + d.carbonate + d.sulphide + d.locked;
+                            p.small.muted { "Stages sum to " (format!("{tot:.1}%")) @if (tot - 100.0).abs() > 0.5 { " and are scaled to 100%" } ". The measured sulphide and carbonate shares replace the sulphide slider, and no route may recover more than its stages can reach: cyanide alone the free gold, carbon also the preg-robbed, oxidation or a concentrate everything but the silicate-locked." }
+                        } @else {
+                            p.small.muted { "Tick to enter the lab's sequential leach (direct cyanide, CIL, HCl, HNO₃, residue). It replaces the reading of a public description with a measurement, and caps each route's recovery at what the deportment allows." }
+                        }
+                    }
+                    div.card style="margin-top:14px" {
                         h2 { "Money " (badge("assume")) }
                         (slider("price", "Gold price", s.price, 1000.0, 5000.0, 25.0, "US$/oz"))
                         (slider("social", "Weight for no cyanide on site", s.social * 100.0, 0.0, 50.0, 1.0, "%"))
@@ -81,7 +106,8 @@ pub fn page(q: &HashMap<String, String>) -> Markup {
 }
 
 fn results(s: &Settings) -> Markup {
-    let ranked = route::select(&s.ore, s.price, s.social);
+    let ranked = route::select_measured(&s.ore, s.diag.as_ref(), s.price, s.social);
+    let ore = s.diag.map_or(s.ore, |d| d.apply(&s.ore));
     let top = &ranked[0];
     let bt = route::back_test(s.price, s.social);
     let hits = bt.iter().filter(|b| b.2).count();
@@ -89,24 +115,25 @@ fn results(s: &Settings) -> Markup {
         .iter()
         .map(|(c, _, _)| route::robustness(c, s.price, s.social, 1000, 7))
         .collect();
-    let tips = route::tipping_points(&s.ore, s.price, s.social);
+    let tips = route::tipping_points(&ore, s.price, s.social);
     html! {
         div.stats {
             (stat("Recommended route", top.route.short, top.route.name))
-            (stat("Recovery", &format!("{:.0}%", top.recovery * 100.0), "screening model"))
+            (stat("Recovery", &format!("{:.0}%", top.recovery * 100.0), if s.diag.is_some() { "screening model, capped by the diagnostic leach" } else { "screening model" }))
             (stat("Net after opex", &format!("US${:.0}/t", top.net_per_tonne), &format!("at US${:.0}/oz", s.price)))
             (stat("Pahang back-test", &format!("{hits} of 4"), "mines where the selector picks the route they built"))
         }
         div.card {
             div.row style="justify-content:space-between" { h2 style="margin:0" { "All six routes, ranked" } span.small.muted { "E17 route selection" (badge("screen")) } }
             table.t {
-                thead { tr { th { "#" } th { "Route" } th.n { "Recovery" } th.n { "Net US$/t" } th.n { "Capex US$/t·yr" } th.n { "Score" } th { "Why" } } }
+                thead { tr { th { "#" } th { "Route" } th.n { "Recovery" } @if s.diag.is_some() { th.n { "Ceiling" } } th.n { "Net US$/t" } th.n { "Capex US$/t·yr" } th.n { "Score" } th { "Why" } } }
                 tbody {
                     @for (i, v) in ranked.iter().enumerate() {
                         tr style=[v.excluded.as_ref().map(|_| "opacity:.55")] {
                             td { (i + 1) }
                             td { b { (v.route.short) } div.small.muted { (v.route.name) } }
                             td.n { (format!("{:.0}%", v.recovery * 100.0)) }
+                            @if let Some(d) = &s.diag { td.n { (format!("{:.0}%", d.ceiling(v.route.key) * 100.0)) } }
                             td.n { (format!("{:.0}", v.net_per_tonne)) }
                             td.n { (format!("{:.0}", v.route.capex_per_tpa)) }
                             td.n { @if v.excluded.is_some() { "–" } @else { (format!("{:.0}", v.score)) } }
@@ -122,6 +149,7 @@ fn results(s: &Settings) -> Markup {
         }
         div.card style="margin-top:14px" {
             h2 { "How far this answer can move" }
+            @if s.diag.is_some() { p.small.muted { "Tipping points are for the model without the diagnostic caps, on the measured sulphide share." } }
             p.small.muted { "Each input swept across its range with the others held: the nearest value at which " b { (top.route.short) } " stops being the recommendation. A pick far from every tipping point is safe to act on; one close to a tipping point needs that input measured first." }
             table.t {
                 thead { tr { th { "Input" } th.n { "Now" } th.n { "Pick changes at" } th { "Becomes" } th.n { "Margin" } } }

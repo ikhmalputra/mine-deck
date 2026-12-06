@@ -348,7 +348,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (slider("density", "Dry bulk density", s.density, 1.6, 3.2, 0.05, "t/m³"))
                     (slider("density_sd", "± density", s.density_sd, 0.0, 0.4, 0.01, "t/m³"))
                     (slider("volume_sd", "± volume (share)", s.volume_sd, 0.0, 0.5, 0.01, ""))
-                    p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated within 55 m from up to 12 composites. E10 kriging" (badge("rule")) " uses 2 × 2 × 2 block discretisation on the variogram fitted below; inverse distance is kept for comparison. This is a screening estimate, not a reportable resource." }
+                    p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated from up to 12 composites. E10 kriging" (badge("ref")) " (it reproduces the Isaaks & Srivastava worked example) uses 2 × 2 × 2 block discretisation on the variogram fitted below, in two search passes; inverse distance searches 55 m and is kept for comparison. This is a screening estimate, not a reportable resource." }
                 }
             }
             div.grid.g2e.out #ex-vario style="margin-top:14px" {
@@ -379,7 +379,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                                 tr { td { "Slope, truth on estimate" } td.n { (format!("{:.2}", ok.slope)) } td.n { (format!("{:.2}", iw.slope)) } td.small.muted { "1 (no conditional bias)" } }
                             }
                         }
-                        p.small.muted { (ok.n) " composites that both methods could estimate from other holes. Leaving out a whole hole (not one sample) stops the down-hole neighbours from flattering either method. Inverse distance searches a 55 m sphere; kriging searches the fitted ellipsoid, so it follows the dipping zone." }
+                        p.small.muted { (ok.n) " composites that both methods could estimate from other holes. Leaving out a whole hole (not one sample) stops the down-hole neighbours from flattering either method. Inverse distance searches a 55 m sphere; kriging searches the fitted ellipsoid in two passes, at most 8 composites from one hole, so it follows the dipping zone." }
                     } @else {
                         p.muted { "Too few composites to cross-validate." }
                     }
@@ -387,7 +387,22 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @if let Some((mean_var, rel)) = kv {
                         p.small { "Mean kriging variance " b { (format!("{mean_var:.3}")) } " (" (format!("{:.0}%", rel * 100.0)) " of the composite variance): high-variance blocks are where the next holes add most." }
                     }
-                    p.small.muted { (ki) @if m.fallback > 0 { " " (m.fallback) " blocks inside IDW's 55 m but outside the kriging ellipsoid keep their inverse-distance grade." } }
+                    p.small.muted { (ki) }
+                    @if m.method == Method::Kriging {
+                        @let rows = by_pass(&m, s.cutoff, block_t);
+                        h4 { "By search pass" }
+                        table.t {
+                            thead { tr { th { "Pass" } th.n { "Blocks" } th.n { "Tonnes above cut-off" } th.n { "g/t" } th { "Search" } } }
+                            tbody {
+                                @for (label, blocks, t, g, how) in &rows {
+                                    @if *blocks > 0 {
+                                        tr { td { (label) } td.n { (blocks) } td.n { (svg::short(*t)) } td.n { (format!("{g:.2}")) } td.small.muted { (how) } }
+                                    }
+                                }
+                            }
+                        }
+                        p.small.muted { "Each estimate takes the 12 nearest composites, at most 8 from one hole. Pass 1 searches the fitted ellipsoid and needs composites from at least two holes. Pass 2 doubles it (and is never narrower than IDW's 55 m sphere), so every block IDW reaches is kriged. Tonnes from pass 2 rest on wider-spaced data: treat them as the least certain, and as the first place to drill." }
+                    }
                 }
             }
             div.grid.g2e.out #ex-est style="margin-top:14px" {
@@ -421,6 +436,43 @@ fn variance_of(v: &[f64]) -> f64 {
 }
 
 /// A sentence on the estimate's size by this method, and the mean kriging variance.
+/// Tonnes and grade above cut-off by kriging search pass.
+fn by_pass(m: &Model, cutoff: f64, block_t: f64) -> Vec<(&'static str, usize, f64, f64, String)> {
+    let first = crate::project::krige_search(&m.variogram);
+    let second = crate::project::second_pass(&m.variogram, first);
+    let axes = |r: f64| {
+        format!(
+            "{:.0} × {:.0} × {:.0} m",
+            r,
+            r * m.variogram.minor_ratio,
+            r * m.variogram.vert_ratio
+        )
+    };
+    let spec = [
+        ("1", 1u8, axes(first)),
+        ("2", 2, axes(second)),
+        ("IDW kept", 0, "too few data in either pass".to_string()),
+    ];
+    spec.into_iter()
+        .map(|(label, p, how)| {
+            let mut n = 0;
+            let (mut t, mut gt) = (0.0, 0.0);
+            for (g, q) in m.grades.iter().zip(&m.pass) {
+                if let Some(g) = g {
+                    if *q == p {
+                        n += 1;
+                        if *g >= cutoff {
+                            t += block_t;
+                            gt += block_t * g;
+                        }
+                    }
+                }
+            }
+            (label, n, t, if t > 0.0 { gt / t } else { 0.0 }, how)
+        })
+        .collect()
+}
+
 fn method_compare(m: &Model, cutoff: f64, block_t: f64) -> (String, Option<(f64, f64)>) {
     let above: Vec<f64> = m
         .grades

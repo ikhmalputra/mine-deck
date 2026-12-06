@@ -34,7 +34,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "E10",
         "Variogram and ordinary kriging",
         "Exploration",
-        "rule",
+        "ref",
     ),
     ("E11", "Block store", "Data", "planned"),
     ("E12", "Resource classification", "Exploration", "planned"),
@@ -61,7 +61,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     (
         "E19",
-        "SX design (McCabe–Thiele, 15-element cascade)",
+        "SX design (McCabe–Thiele, 15-element cascade with loading)",
         "Processing",
         "screen",
     ),

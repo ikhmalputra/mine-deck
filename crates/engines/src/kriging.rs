@@ -43,6 +43,20 @@ pub struct Variogram {
     pub dip: f64,
     /// Rake of the major axis in the plane, degrees from strike.
     pub rake: f64,
+    /// Shape of the structure.
+    pub shape: Shape,
+}
+
+/// The shape of the variogram's one structure (GSLIB conventions: `range`
+/// is the range of the spherical and the practical range, where 95% of the
+/// sill is reached, of the exponential).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shape {
+    /// 1.5 r − 0.5 r³ up to the range, then the sill.
+    #[default]
+    Spherical,
+    /// 1 − exp(−3h / range).
+    Exponential,
 }
 
 impl Default for Variogram {
@@ -56,6 +70,7 @@ impl Default for Variogram {
             vert_ratio: 1.0,
             dip: 0.0,
             rake: 0.0,
+            shape: Shape::Spherical,
         }
     }
 }
@@ -116,11 +131,12 @@ impl Variogram {
         if h <= 1e-12 {
             return 0.0;
         }
-        if h >= self.range {
-            return self.nugget + self.sill;
-        }
         let r = h / self.range;
-        self.nugget + self.sill * (1.5 * r - 0.5 * r * r * r)
+        match self.shape {
+            Shape::Spherical if r >= 1.0 => self.nugget + self.sill,
+            Shape::Spherical => self.nugget + self.sill * (1.5 * r - 0.5 * r * r * r),
+            Shape::Exponential => self.nugget + self.sill * (1.0 - (-3.0 * r).exp()),
+        }
     }
 
     /// C(h) = C(0) − γ(h).
@@ -714,6 +730,7 @@ mod tests {
             vert_ratio: 1.0,
             dip: 0.0,
             rake: 0.0,
+            shape: Shape::Spherical,
         }
     }
 

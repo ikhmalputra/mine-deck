@@ -126,6 +126,45 @@ pub fn checks() -> Vec<Check> {
             disc: vec![(0.0, 0.0, 0.0)],
         },
     );
+    // Isaaks & Srivastava (1989), An Introduction to Applied Geostatistics,
+    // ch. 12: seven V samples around (65 E, 137 N), covariance 10·e^(−0.3h).
+    let is_data: Vec<crate::estimate::Point> = [
+        (61.0, 139.0, 477.0),
+        (63.0, 140.0, 696.0),
+        (64.0, 129.0, 227.0),
+        (68.0, 128.0, 646.0),
+        (71.0, 140.0, 606.0),
+        (73.0, 141.0, 791.0),
+        (75.0, 128.0, 783.0),
+    ]
+    .iter()
+    .map(|&(x, y, grade)| crate::estimate::Point {
+        x,
+        y,
+        z: 0.0,
+        grade,
+    })
+    .collect();
+    let is_model = kriging::Variogram {
+        nugget: 0.0,
+        sill: 10.0,
+        // Practical range 10 m: e^(−3h/10) = e^(−0.3h).
+        range: 10.0,
+        shape: kriging::Shape::Exponential,
+        ..kriging::Variogram::default()
+    };
+    let is_ok = kriging::krige_at(
+        &is_data,
+        65.0,
+        137.0,
+        0.0,
+        &is_model,
+        &kriging::Search {
+            max: 7,
+            radius: 1e6,
+            disc: vec![(0.0, 0.0, 0.0)],
+        },
+    );
     let ok_var = 1.0 - vg.cov(30.0) - (vg.cov(30.0) - (1.0 + vg.cov(60.0)) / 2.0);
     let x = (-60.0 + 27_600f64.sqrt()) / 120.0;
 
@@ -214,6 +253,20 @@ pub fn checks() -> Vec<Check> {
             expected: ok_var,
             got: k.map(|k| k.variance).unwrap_or(f64::NAN),
             tolerance: Tolerance::Abs(1e-10),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Isaaks & Srivastava (1989) ch. 12: ordinary kriging of 7 samples, C(h) = 10e^(−0.3h) → 592.7 ppm",
+            expected: 592.7,
+            got: is_ok.as_ref().map(|k| k.est).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(0.05),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Isaaks & Srivastava (1989) ch. 12: the same estimate's kriging variance → 8.96 ppm²",
+            expected: 8.96,
+            got: is_ok.as_ref().map(|k| k.variance).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(0.005),
         },
         Check {
             engine: route::ENGINE,

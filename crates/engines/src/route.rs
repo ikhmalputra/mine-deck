@@ -171,14 +171,90 @@ pub struct Verdict {
     pub net_per_tonne: f64,
 }
 
+/// A diagnostic (sequential) leach: where the head gold sits, as shares
+/// that sum to 1. Each stage leaches what the one before could not.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Diagnostic {
+    /// Leached by direct cyanidation: free and exposed gold.
+    pub direct: f64,
+    /// Recovered only with carbon present (CIL minus direct): preg-robbed.
+    pub preg_robbed: f64,
+    /// Released by a hydrochloric acid leach: in carbonates.
+    pub carbonate: f64,
+    /// Released by a nitric acid leach: in sulphides.
+    pub sulphide: f64,
+    /// Left in the residue: locked in silicates.
+    pub locked: f64,
+}
+
+impl Diagnostic {
+    /// The same deportment scaled to sum to 1.
+    pub fn normalised(&self) -> Diagnostic {
+        let t = (self.direct + self.preg_robbed + self.carbonate + self.sulphide + self.locked)
+            .max(1e-12);
+        Diagnostic {
+            direct: self.direct / t,
+            preg_robbed: self.preg_robbed / t,
+            carbonate: self.carbonate / t,
+            sulphide: self.sulphide / t,
+            locked: self.locked / t,
+        }
+    }
+
+    /// The most a route can recover on this deportment: what its leach can
+    /// reach once the stages it has (carbon, oxidation) have released it.
+    pub fn ceiling(&self, key: RouteKey) -> f64 {
+        let d = self.normalised();
+        match key {
+            RouteKey::Heap => d.direct,
+            RouteKey::Cil | RouteKey::Gcil | RouteKey::Ril => d.direct + d.preg_robbed,
+            RouteKey::Flot | RouteKey::FlotOx => 1.0 - d.locked,
+        }
+    }
+
+    /// The ore profile with the gold deportment measured: sulphide- and
+    /// carbonate-hosted gold is what cyanide alone cannot reach.
+    pub fn apply(&self, o: &OreProfile) -> OreProfile {
+        let d = self.normalised();
+        OreProfile {
+            sulphide_hosted: d.sulphide + d.carbonate,
+            ..*o
+        }
+    }
+}
+
 /// Rank every route for an ore at a gold price (US$/oz). Excluded routes sort last.
 pub fn select(o: &OreProfile, price: f64, social_bonus: f64) -> Vec<Verdict> {
+    select_measured(o, None, price, social_bonus)
+}
+
+/// [`select`] with a diagnostic leach: the profile takes the measured
+/// deportment and no route's recovery may exceed its measured ceiling.
+pub fn select_measured(
+    o: &OreProfile,
+    diag: Option<&Diagnostic>,
+    price: f64,
+    social_bonus: f64,
+) -> Vec<Verdict> {
+    let measured = diag.map(|d| d.apply(o));
+    let o = measured.as_ref().unwrap_or(o);
     let mut out: Vec<Verdict> = ROUTES
         .iter()
         .map(|route| {
             let mut reasons = Vec::new();
             let mut excluded: Option<String> = None;
-            let rec = recovery(route.key, o);
+            let model = recovery(route.key, o);
+            let rec = match diag {
+                Some(d) => model.min(d.ceiling(route.key)),
+                None => model,
+            };
+            if rec < model {
+                reasons.push(format!(
+                    "Capped at the diagnostic leach ceiling {:.0}% (model {:.0}%)",
+                    rec * 100.0,
+                    model * 100.0
+                ));
+            }
             let mut exclude = |why: String| {
                 if excluded.is_none() {
                     excluded = Some(why);
@@ -454,6 +530,41 @@ pub fn tipping_points(o: &OreProfile, price: f64, social_bonus: f64) -> Vec<Tipp
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_diagnostic_leach_caps_recovery_and_can_change_the_pick() {
+        let o = PAHANG_CASES[2].profile; // Raub: free-milling, CIL
+                                         // Free-milling deportment: nothing changes much.
+        let free = Diagnostic {
+            direct: 0.9,
+            preg_robbed: 0.03,
+            carbonate: 0.02,
+            sulphide: 0.03,
+            locked: 0.02,
+        };
+        let v = select_measured(&o, Some(&free), 3600.0, 0.15);
+        assert!(v
+            .iter()
+            .all(|r| r.recovery <= free.ceiling(r.route.key) + 1e-12));
+        assert!(matches!(v[0].route.key, RouteKey::Cil | RouteKey::Gcil));
+        // The same ore measured as refractory: half the gold in sulphides.
+        let refr = Diagnostic {
+            direct: 0.35,
+            preg_robbed: 0.05,
+            carbonate: 0.05,
+            sulphide: 0.5,
+            locked: 0.05,
+        };
+        let w = select_measured(&o, Some(&refr), 3600.0, 0.15);
+        assert!(
+            !matches!(
+                w[0].route.key,
+                RouteKey::Cil | RouteKey::Gcil | RouteKey::Heap
+            ),
+            "{:?}",
+            w[0].route.key
+        );
+    }
 
     #[test]
     fn picks_the_real_route_at_all_four_pahang_mines() {

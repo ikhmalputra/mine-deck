@@ -289,6 +289,22 @@ mod tests {
         assert!(rt.contains("4 of 4") && rt.contains("Holds in"), "{rt}");
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
         assert!(re.contains("McCabe"), "{re}");
+        assert!(re.contains("With organic loading") && re.contains("What has to be true"));
+        assert!(ok.contains("By search pass"));
+        let dl = processing::page(
+            &p,
+            &q(&[
+                ("tab", "route"),
+                ("diag", "on"),
+                ("dl_direct", "30"),
+                ("dl_sulph", "60"),
+            ]),
+        )
+        .into_string();
+        assert!(
+            dl.contains("Ceiling") && dl.contains("diagnostic leach ceiling"),
+            "{dl}"
+        );
     }
 
     #[test]
@@ -324,6 +340,20 @@ mod tests {
     }
 
     #[test]
+    fn measured_distribution_ratios_replace_the_ladder() {
+        let mut p = Project::demo();
+        let mut t = store::Table::new(ree_page::D_TABLE, "test", &["element", "d"]);
+        t.push(vec!["Pr".into(), "0.80".into()]);
+        t.push(vec!["Nd".into(), "1.36".into()]);
+        p.tables.push(t);
+        let page = processing::page(&p, &q(&[("tab", "ree")])).into_string();
+        assert!(
+            page.contains("1.700") && page.contains("2 of 15 measured"),
+            "{page}"
+        );
+    }
+
+    #[test]
     fn kriging_and_idw_estimate_the_same_blocks() {
         let p = Project::demo();
         let ok = p.model_with(project::Method::Kriging);
@@ -332,6 +362,10 @@ mod tests {
         assert_eq!(n_ok, idw.grades.iter().flatten().count());
         assert!(ok.variance.iter().flatten().all(|v| *v >= 0.0));
         assert!(ok.variogram.range > 0.0);
+        // Two passes leave no block to inverse distance.
+        let [idw_kept, first, second] = ok.pass_counts();
+        assert_eq!(idw_kept, 0, "{first} {second}");
+        assert!(first > 0 && second > 0, "{first} {second}");
     }
 
     #[test]

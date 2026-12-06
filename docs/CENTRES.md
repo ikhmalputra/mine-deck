@@ -53,8 +53,11 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 - Significant intercepts for every hole at a chosen cut-off, ranked by gram-metres.
 - A block model: 2 m composites, 20 × 20 × 10 m blocks, up to 12 composites, by E10 ordinary
   block kriging (2 × 2 × 2 discretisation) or by inverse distance squared within 55 m for
-  comparison. Kriging searches the fitted 3-D ellipsoid (same volume as IDW's sphere); blocks
-  inside IDW's sphere but outside the ellipsoid keep their IDW grade and are counted on screen.
+  comparison. Kriging takes at most 8 composites from one hole and searches in two passes: the
+  fitted 3-D ellipsoid (same volume as IDW's sphere, composites from at least two holes), then
+  one twice as large and never narrower than IDW's sphere. Every block IDW reaches is kriged;
+  tonnes and grade are reported by pass, so the pass-2 tonnes (wider-spaced data) show where to
+  drill next.
 - Directional variograms and a 3-D anisotropic model. The plane of the mineralisation is found
   from the top-quartile composites (smallest principal component: strike and dip); the major axis
   is found by a rake rose in that plane. Experimental variograms along the major, semi-major and
@@ -62,7 +65,7 @@ Stages 8 to 10 become a fifth centre after the four are in use.
   from the omnidirectional fit (Cressie weights), ranges per axis.
 - Leave-one-hole-out cross-validation of kriging against IDW: correlation, RMSE, mean error and
   slope of truth on estimate. On the demo the fitted plane is 047°/61° (truth 048°/60°) and
-  kriging scores correlation 0.59, RMSE 0.98 g/t, slope 1.01 against IDW's −0.04 and 1.48 g/t.
+  kriging scores correlation 0.61, RMSE 0.95 g/t, slope 1.02 against IDW's −0.04 and 1.46 g/t.
 - Grade–tonnage table and curve.
 - E9 volumetric Monte Carlo: 500 realisations of density, volume and mean grade (bootstrap),
   giving tonnes, grade and ounces at P90, P50 and P10.
@@ -83,7 +86,11 @@ Selinsing, Penjom, Raub and Bukit Ibam actually built (4 of 4 at US$3,600/oz). B
 profiles are our reading of public descriptions, each pick is also tested on 1,000 plausible
 profiles around it (oxide, sulphide and GRG ±15 points, PRI ±30%, grade ±25%, costs ±30%): it
 holds in 94% (Penjom) to 100% (the other three). A tipping-point table sweeps each input with the
-others held and shows the value at which the recommendation changes, and to what.
+others held and shows the value at which the recommendation changes, and to what. A diagnostic
+(sequential) leach can be entered in place of the reading: direct cyanide, carbon (preg-robbed),
+HCl (carbonates), HNO₃ (sulphides) and residue. It sets the sulphide share and caps each route's
+recovery at what its stages can reach (cyanide the free gold, carbon also the preg-robbed,
+oxidation or a concentrate everything but the silicate-locked).
 
 **Rare earths: front end and SX.** The feed comes from the `ree_auger` table (every element,
 leachable share and thorium per 1 m interval) or is entered by hand. The clay resource is
@@ -93,15 +100,24 @@ aluminium removal (23.27% REE loss at pH 5.4 by default, Minerals 12(5):554) and
 precipitation, element by element, with a loss waterfall that closes to rounding. The thorium
 check against 1 Bq/g shows the share of the leach's thorium that may report to the MREC before it
 becomes regulated. The MREC is carried to an after-tax NPV per realisation (each with its own
-basket price), P90/P50/P10, CVaR and a break-even basket price.
+basket price), P90/P50/P10, CVaR and a break-even basket price. A tornado shows how far each
+input (price, payability, leachable share, Al-removal loss, leach efficiency, cost, capital,
+grade, discount rate) moves the NPV on its own, and a "what has to be true" table gives the value
+each would need, alone, for NPV = 0, or says that no reachable value is enough on its own.
 
 E19 designs a split (Nd/Pr, Ce/La, Pr/Ce, Sm/Nd, Dy/Tb, Ho/Y) by Fenske minimum stages and a
 McCabe–Thiele staircase at a chosen multiple of minimum reflux, then runs the full countercurrent
 battery stage by stage for all 15 elements (tridiagonal balance per element; with one element and
 no scrub it equals Kremser). Distribution ratios follow the P507 ladder; organic-to-feed flow is a
-plant input, the extraction level and scrub flow are chosen for the best group recovery, and the
-peak organic loading is checked against capacity. Ce/La and Nd/Pr β are sourced; the other
-adjacent β are assumptions until measured.
+plant input and the extraction level and scrub flow are chosen for the best group recovery. The
+battery is then solved again with organic loading: each stage's D falls with the cube of the free
+extractant (mass action for RE³⁺ and a dimeric acidic extractant), solved with the stage balances
+by Newton's method (Broyden updates, continuation from a large capacity when needed), and the acid
+strength and scrub flow are re-tuned for the loaded battery. The page shows the ideal and the
+loaded split side by side and the organic flow needed to recover the ideal. Ce/La and Nd/Pr β are
+sourced; the others are assumptions until measured: a table `sx_distribution` (element, d) of
+shake-out results replaces them (unmeasured elements keep the ladder's ratio to the nearest
+measured one, and the key pair's β follows the measured D).
 
 **Gold plant.**
 
@@ -121,12 +137,16 @@ adjacent β are assumptions until measured.
 Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
-  (E1, E2, E4, E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 18 checks).
+  (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
+  is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
-  full published regression is still to be added (E3 QA/QC, E10 kriging until the GSLIB data set
-  is in, E17 plant balance, E18 front-end balance).
+  full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
+  balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
-  E17 route recoveries, E19 SX with constant β and constant D along the battery).
+  E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
+  battery).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
@@ -154,8 +174,7 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 1. Save and open projects (a project file now; the Postgres store later).
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
-3. E10: a GSLIB `kt3d` regression; then E12 classification. Unfolding or a narrower domain
-   for the blocks that still fall back to IDW.
-4. E19: an organic-loading model (D falling as the organic fills) and measured β for the
-   heavier pairs; E18: the REE twin on a public Malaysian clay profile.
+3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
+4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE
+   twin on a public Malaysian clay profile.
 5. Real public data in place of the demo tenement.
