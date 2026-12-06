@@ -193,54 +193,42 @@ fn rng(name: &str, label: &str, v: f64, min: f64, max: f64, step: f64, unit: &st
     }
 }
 
-/// The 3-D / 4-D scene: canvas, controls and the running story.
+/// The 3-D / 4-D scene: the deposit under the ground, the drilling campaign
+/// and the pit, on the shared stage.
 pub fn explore_hero(q: &HashMap<String, String>) -> Markup {
     let i = pit_inputs(q);
-    html! {
-        section.scene data-scene="explore" {
-            div.view {
-                canvas {}
-                div.hud {}
-                div.tip style="display:none" {}
-                div.keys { "drag to turn · right-drag or shift-drag to move · wheel to zoom · click a block" }
+    crate::live::stage(crate::live::Stage {
+        view: "explore",
+        kicker: html! { "E7 block model · E14 pit shells · E15 schedule" (crate::layout::badge("screen")) },
+        title: "The deposit, drilled and mined",
+        seg: html! {
+            label { input type="radio" name="mode" value="drill" checked; span { "Drilling" } }
+            label { input type="radio" name="mode" value="mine"; span { "Mining" } }
+        },
+        timeline: true,
+        drawer: html! {
+            h4 { "Show" }
+            (rng("cut", "Grade cut-off", 0.5, 0.0, 5.0, 0.05, "g/t"))
+            div.pills {
+                label { input type="checkbox" name="l_blocks" checked; span { "ore blocks" } }
+                label { input type="checkbox" name="l_holes" checked; span { "drill holes" } }
+                label { input type="checkbox" name="l_ground" checked; span { "ground and pit" } }
+                label { input type="checkbox" name="l_ellipsoid"; span { "search ellipsoid" } }
+                label { input type="checkbox" name="l_section"; span { "slice across strike" } }
             }
-            div.ctl3d {
-                div.modes {
-                    label { input type="radio" name="mode" value="drill" checked; span { "Drilling, hole by hole" } }
-                    label { input type="radio" name="mode" value="mine"; span { "Mining, year by year" } }
-                }
-                div.time {
-                    button.play type="button" { "▶ Play" }
-                    label.c3 { span { "Step" } input type="range" name="t" min="0" max="23" step="1" value="23"; output { "23" } }
-                }
-                div.tchart {}
-                p.story {}
-                details open {
-                    summary { "What to show" }
-                    (rng("cut", "Grade cut-off", 0.5, 0.0, 5.0, 0.05, "g/t"))
-                    div.layers {
-                        label { input type="checkbox" name="l_blocks" checked; " blocks" }
-                        label { input type="checkbox" name="l_holes" checked; " holes" }
-                        label { input type="checkbox" name="l_ground" checked; " ground and pit" }
-                        label { input type="checkbox" name="l_ellipsoid"; " search ellipsoid" }
-                        label { input type="checkbox" name="l_section"; " slice across strike" }
-                    }
-                    (rng("secpos", "Slice position", 0.0, -800.0, 800.0, 10.0, "m"))
-                    (rng("secw", "Slice width", 40.0, 10.0, 200.0, 5.0, "m"))
-                    (rng("ex", "Vertical exaggeration", 1.0, 1.0, 3.0, 0.1, "×"))
-                }
-                details {
-                    summary { "Pit and money (redesigns the pit)" }
-                    (rng("price", "Gold price", i.price, 1500.0, 5000.0, 50.0, "US$/oz"))
-                    (rng("pcost", "Processing cost", i.process_cost, 5.0, 60.0, 0.5, "US$/t ore"))
-                    (rng("mcost", "Mining cost", i.mine_cost, 1.0, 10.0, 0.1, "US$/t"))
-                    (rng("prec", "Recovery", i.recovery * 100.0, 50.0, 98.0, 1.0, "%"))
-                    (rng("slope", "Pit slope", i.slope, 30.0, 60.0, 1.0, "°"))
-                    (rng("rate", "Material moved", i.mining_rate / 1e6, 1.0, 20.0, 0.5, "Mt/y"))
-                    p.small.muted { "E14 nested pit shells by floating cone at 50–100% of the price, mined shell by shell and bench by bench (E15). A screening pit: it can miss ore that only pays when two cones are taken together." }
-                }
-            }
-        }
-        script src="/assets/scene3d.js" defer {}
-    }
+            (rng("secpos", "Slice position", 0.0, -800.0, 800.0, 10.0, "m"))
+            (rng("secw", "Slice width", 40.0, 10.0, 200.0, 5.0, "m"))
+            (rng("ex", "Vertical exaggeration", 1.0, 1.0, 3.0, 0.1, "×"))
+            h4 { "Pit and money (redesigns the pit)" }
+            (rng("price", "Gold price", i.price, 1500.0, 5000.0, 50.0, "US$/oz"))
+            (rng("pcost", "Processing cost", i.process_cost, 5.0, 60.0, 0.5, "US$/t ore"))
+            (rng("mcost", "Mining cost", i.mine_cost, 1.0, 10.0, 0.1, "US$/t"))
+            (rng("prec", "Recovery", i.recovery * 100.0, 50.0, 98.0, 1.0, "%"))
+            (rng("slope", "Pit slope", i.slope, 30.0, 60.0, 1.0, "°"))
+            (rng("rate", "Material moved", i.mining_rate / 1e6, 1.0, 20.0, 0.5, "Mt/y"))
+            p.small.muted { "E14 nested pit shells by floating cone at 50–100% of the price, mined shell by shell and bench by bench (E15). A screening pit: it can miss ore that only pays when two cones are taken together. Ground outside the drilled area is drawn for context only." }
+        },
+        under: html! { div.tchart {} },
+        scripts: &["/assets/scene3d.js"],
+    })
 }

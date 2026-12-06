@@ -36,6 +36,70 @@ fn rng(name: &str, label: &str, v: f64, min: f64, max: f64, step: f64, unit: &st
     }
 }
 
+/// One layout for every live view: the scene fills the width; a short
+/// caption sits top left, three live figures top right, and a timeline along
+/// the bottom. The controls live in a drawer that opens on demand, and the
+/// running explanation and its chart sit below the picture, not on it.
+pub struct Stage<'a> {
+    /// `data-view` value the script looks for.
+    pub view: &'a str,
+    /// Small caps line above the title: which engines drive it.
+    pub kicker: Markup,
+    pub title: &'a str,
+    /// Mode buttons or event buttons beside the timeline.
+    pub seg: Markup,
+    /// Whether there is a time slider (`t`) to scrub.
+    pub timeline: bool,
+    /// Controls in the drawer.
+    pub drawer: Markup,
+    /// The chart under the story (an SVG holder or a canvas).
+    pub under: Markup,
+    pub scripts: &'a [&'a str],
+}
+
+pub fn stage(s: Stage) -> Markup {
+    html! {
+        section.stage data-view=(s.view) {
+            div.view {
+                canvas.gl {}
+                div.hud {}
+                div.cap { div.kick { (s.kicker) } h2 { (s.title) } p.sub {} }
+                div.kpis {}
+                div.key {}
+                div.tip {}
+                div.loading { span {} "Building the scene" }
+                div.bar {
+                    button.play type="button" aria-label="Play or pause" {}
+                    @if s.timeline {
+                        div.scrub { div.spark {} input type="range" name="t" min="0" max="1" step="1" value="0" aria-label="Time"; }
+                        output.tl {}
+                    } @else {
+                        div.clock {}
+                    }
+                    div.seg { (s.seg) }
+                    button.adj type="button" { "Adjust" }
+                }
+                aside.drawer {
+                    div.dh { b { "Adjust" } button.x type="button" aria-label="Close" { "×" } }
+                    (s.drawer)
+                    p.keys { "Drag to turn · right-drag to move · wheel to zoom · double-click to reset · hover for detail" }
+                }
+            }
+            div.under { p.story {} div.chart { (s.under) } }
+        }
+        script src="/assets/stage.js" defer {}
+        @for js in s.scripts { script src=(js) defer {} }
+    }
+}
+
+fn seg(name: &str, opts: &[(&str, &str)]) -> Markup {
+    html! {
+        @for (i, (v, l)) in opts.iter().enumerate() {
+            label { input type="radio" name=(name) value=(v) checked[i == 0]; span { (l) } }
+        }
+    }
+}
+
 // ------------------------------------------------------------- Discovery
 
 /// Realisations and seed, as the Discovery page runs them.
@@ -117,56 +181,43 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
 
 pub fn discovery_hero(q: &HashMap<String, String>) -> Markup {
     let s = discovery::Settings::from(q);
-    html! {
-        section.scene data-scene="discover" {
-            div.view {
-                canvas {}
-                div.hud {}
-                div.tip style="display:none" {}
-                div.keys { "drag to turn · right-drag or shift-drag to move · wheel to zoom · click the ground" }
+    stage(Stage {
+        view: "discover",
+        kicker: html! { "E5 prospectivity · " (DRAWS) " weight draws" (crate::layout::badge("screen")) },
+        title: "Where the gold is likely to be",
+        seg: seg(
+            "mode",
+            &[("stack", "Evidence"), ("draws", "Judgement calls")],
+        ),
+        timeline: true,
+        drawer: html! {
+            h4 { "Weights: how much each layer counts" }
+            @for ((key, label, _), w) in LAYERS.iter().zip(s.weights) {
+                (rng(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, ""))
             }
-            div.ctl3d {
-                div.modes {
-                    label { input type="radio" name="mode" value="stack" checked; span { "Evidence, layer by layer" } }
-                    label { input type="radio" name="mode" value="draws"; span { (DRAWS) " judgement calls" } }
-                }
-                div.time {
-                    button.play type="button" { "▶ Play" }
-                    label.c3 { span { "Step" } input type="range" name="t" min="0" max="100" step="1" value="0"; output { "0" } }
-                }
-                div.tchart {}
-                p.story {}
-                details open {
-                    summary { "Weights (how much each layer counts)" }
-                    @for ((key, label, _), w) in LAYERS.iter().zip(s.weights) {
-                        (rng(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, ""))
-                    }
-                    (rng("sd", "Doubt in the weights", s.sd, 0.0, 1.5, 0.1, "×"))
-                    (rng("top", "A target is the top", s.top_pct, 1.0, 20.0, 1.0, "%"))
-                }
-                details {
-                    summary { "What to show" }
-                    div.layers {
-                        label { input type="radio" name="colour" value="ptop" checked; " chance of a target" }
-                        label { input type="radio" name="colour" value="mean"; " score" }
-                        label { input type="radio" name="colour" value="sd"; " uncertainty" }
-                    }
-                    div.layers {
-                        label { input type="checkbox" name="l_targets" checked; " targets" }
-                        label { input type="checkbox" name="l_next" checked; " sample next" }
-                        label { input type="checkbox" name="l_collars" checked; " drill collars" }
-                        label { input type="checkbox" name="l_shears" checked; " shear zones" }
-                        label { input type="checkbox" name="l_soil"; " soil samples" }
-                        label { input type="checkbox" name="l_nogo" checked; " forest reserve" }
-                    }
-                    (rng("ex", "Vertical exaggeration", 4.0, 1.0, 10.0, 0.5, "×"))
-                    p.small.muted { "Ground relief is the demo tenement's surface. Layers and weights feed E5 prospectivity" (crate::layout::badge("screen")) "." }
-                }
+            (rng("sd", "Doubt in the weights", s.sd, 0.0, 1.5, 0.1, "×"))
+            (rng("top", "A target is the top", s.top_pct, 1.0, 20.0, 1.0, "%"))
+            h4 { "Colour the ground by" }
+            div.pills {
+                label { input type="radio" name="colour" value="ptop" checked; span { "chance of a target" } }
+                label { input type="radio" name="colour" value="mean"; span { "score" } }
+                label { input type="radio" name="colour" value="sd"; span { "uncertainty" } }
             }
-        }
-        script src="/assets/scene3d.js" defer {}
-        script src="/assets/discover3d.js" defer {}
-    }
+            h4 { "Show" }
+            div.pills {
+                label { input type="checkbox" name="l_targets" checked; span { "targets" } }
+                label { input type="checkbox" name="l_next" checked; span { "sample next" } }
+                label { input type="checkbox" name="l_collars" checked; span { "drill collars" } }
+                label { input type="checkbox" name="l_shears" checked; span { "shear zones" } }
+                label { input type="checkbox" name="l_soil"; span { "soil samples" } }
+                label { input type="checkbox" name="l_nogo" checked; span { "forest reserve" } }
+            }
+            (rng("ex", "Vertical exaggeration", 3.0, 1.0, 10.0, 0.5, "×"))
+            p.small.muted { "Ground relief is the demo tenement's surface; the land beyond it is drawn for context only." }
+        },
+        under: html! { div.tchart {} },
+        scripts: &["/assets/discover3d.js"],
+    })
 }
 
 // ------------------------------------------------------------------ Data
@@ -318,39 +369,24 @@ pub fn data_json(p: &Project, q: &HashMap<String, String>) -> Value {
 }
 
 pub fn data_hero() -> Markup {
-    html! {
-        section.scene data-scene="data" {
-            div.view {
-                canvas {}
-                div.hud {}
-                div.tip style="display:none" {}
-                div.keys { "drag to turn · right-drag or shift-drag to move · wheel to zoom · click a sample" }
+    stage(Stage {
+        view: "data",
+        kicker: html! { "E3 QA/QC · every assay, in lab order" },
+        title: "Which numbers can be trusted",
+        seg: seg("colour", &[("qa", "Lab check"), ("grade", "Grade")]),
+        timeline: true,
+        drawer: html! {
+            h4 { "Show" }
+            div.pills {
+                label { input type="checkbox" name="hold"; span { "hold back failed batches" } }
+                label { input type="checkbox" name="labels"; span { "hole names" } }
             }
-            div.ctl3d {
-                div.modes {
-                    label { input type="radio" name="colour" value="qa" checked; span { "Colour by lab check" } }
-                    label { input type="radio" name="colour" value="grade"; span { "Colour by grade" } }
-                }
-                div.time {
-                    button.play type="button" { "▶ Play" }
-                    label.c3 { span { "Batch" } input type="range" name="t" min="0" max="1" step="1" value="0"; output { "0" } }
-                }
-                div.qchart {}
-                p.story {}
-                details open {
-                    summary { "What to show" }
-                    div.layers {
-                        label { input type="checkbox" name="hold"; " hold back failed batches" }
-                        label { input type="checkbox" name="labels" checked; " hole names" }
-                    }
-                    (rng("ex", "Vertical exaggeration", 1.0, 1.0, 3.0, 0.1, "×"))
-                    p.small.muted { "A batch fails if a standard reads beyond the failure limit or a blank is contaminated; it warns on a standard beyond the warning limit or four in a row on one side. Limits are set in the Quality tab." }
-                }
-            }
-        }
-        script src="/assets/scene3d.js" defer {}
-        script src="/assets/data3d.js" defer {}
-    }
+            (rng("ex", "Vertical exaggeration", 1.0, 1.0, 3.0, 0.1, "×"))
+            p.small.muted { "A batch fails if a standard reads beyond the failure limit or a blank is contaminated; it warns on a standard beyond the warning limit or four in a row on one side. Limits are set in the Quality tab." }
+        },
+        under: html! { div.qchart {} },
+        scripts: &["/assets/data3d.js"],
+    })
 }
 
 // ------------------------------------------------------------- Gold plant
@@ -401,37 +437,28 @@ pub fn gold_json(p: &Project, q: &HashMap<String, String>) -> Value {
 }
 
 pub fn gold_hero() -> Markup {
-    html! {
-        section.sim data-sim="gold" {
-            div.simview {
-                div.row style="justify-content:space-between" {
-                    h2 style="margin:0" { "The gold plant, running" }
-                    span.small.muted { "E17 balance · E17 CIL kinetics" (crate::layout::badge("screen")) " · E16 grind" }
-                }
-                canvas.plant style="height:380px" {}
-                canvas.trend {}
-            }
-            div.ctlsx {
-                div.time {
-                    button.play type="button" { "❚❚ Pause" }
-                    button.restart type="button" { "↺ Empty and restart" }
-                }
-                p.story {}
-                (rng("g_speed", "Simulation speed", 6.0, 0.25, 300.0, 0.25, "× ⅙ h a frame"))
-                b.small style="margin-top:6px" { "Move the plant" }
-                (rng("g_tph", "Mill feed", 1.0, 0.5, 1.5, 0.05, "× design"))
-                (rng("g_head", "Head grade", 1.0, 0.3, 3.0, 0.05, "× plan"))
-                (rng("g_cn", "Cyanide strength (leach rate)", 1.0, 0.0, 2.0, 0.05, "× design"))
-                (rng("g_carbon", "Carbon in the tanks", 1.0, 0.1, 2.0, 0.05, "× design"))
-                (rng("g_adv", "Carbon advance", 1.0, 0.0, 3.0, 0.05, "× design"))
-                div.row style="gap:6px;flex-wrap:wrap" {
-                    button.ev type="button" data-ev="spike" { "Rich patch: 2× grade, 12 h" }
-                    button.ev type="button" data-ev="cn" { "Cyanide pump trips, 8 h" }
-                    button.ev type="button" data-ev="carbon" { "Carbon transfer stops, 24 h" }
-                }
-                p.small.muted { "Leach and adsorption rates, carbon loading constant and the leachable share are assumptions until testwork gives them. Plant settings (throughput, grade, gravity, grind) come from the controls below." }
-            }
-        }
-        script src="/assets/goldsim.js" defer {}
-    }
+    stage(Stage {
+        view: "gold",
+        kicker: html! { "E17 balance and CIL kinetics" (crate::layout::badge("screen")) " · E16 grind" },
+        title: "The gold plant, running",
+        seg: html! {
+            button.ev type="button" data-ev="spike" { "Rich patch" }
+            button.ev type="button" data-ev="cn" { "Cyanide pump trips" }
+            button.ev type="button" data-ev="carbon" { "Carbon transfer stops" }
+        },
+        timeline: false,
+        drawer: html! {
+            div.row style="gap:6px" { button.restart type="button" { "↺ Empty the plant and restart" } }
+            (rng("g_speed", "Simulation speed", 6.0, 0.25, 300.0, 0.25, "× ⅙ h a frame"))
+            h4 { "Move the plant" }
+            (rng("g_tph", "Mill feed", 1.0, 0.5, 1.5, 0.05, "× design"))
+            (rng("g_head", "Head grade", 1.0, 0.3, 3.0, 0.05, "× plan"))
+            (rng("g_cn", "Cyanide strength (leach rate)", 1.0, 0.0, 2.0, 0.05, "× design"))
+            (rng("g_carbon", "Carbon in the tanks", 1.0, 0.1, 2.0, 0.05, "× design"))
+            (rng("g_adv", "Carbon advance", 1.0, 0.0, 3.0, 0.05, "× design"))
+            p.small.muted { "Events: a rich patch doubles the grade for 12 h; the cyanide pump trip stops leaching for 8 h; the carbon transfer stops for 24 h. Leach and adsorption rates, the carbon loading constant and the leachable share are assumptions until testwork gives them. Plant settings (throughput, grade, gravity, grind) come from the controls further down." }
+        },
+        under: html! { canvas.trend {} },
+        scripts: &["/assets/goldsim.js"],
+    })
 }

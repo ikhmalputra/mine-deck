@@ -28,6 +28,9 @@ controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evide
 section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
 plant and the rare-earth SX plant running live; route selection, mass balance, power and
 reagents, cash flow and NPV range).
+Every live view is drawn by one small WebGL renderer written for the app (`stage.js`: sun and
+sky lighting, shadows, fog, canopy and rock texture, an x-ray pass for the orebody), with the
+same HUD: caption, KPI tiles, legend, timeline and a slide-in Adjust drawer.
 See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
 such on every screen, until you import real data.
 

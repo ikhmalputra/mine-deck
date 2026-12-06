@@ -919,35 +919,26 @@ fn sim_rng(name: &str, label: &str, v: f64, min: f64, max: f64, step: f64, unit:
 
 /// The live SX plant: a dynamic simulation drawn in the browser.
 fn sx_hero() -> Markup {
-    html! {
-        section.sim data-sim="sx" {
-            div.simview {
-                div.row style="justify-content:space-between;align-items:baseline" {
-                    h2 style="margin:0" { "The separation plant, running" }
-                    span.small.muted { "E19 dynamic cascade · each stage a mixer-settler" }
-                }
-                canvas.plant {}
-                canvas.trend {}
-            }
-            div.ctlsx {
-                div.time {
-                    button.play type="button" { "❚❚ Pause" }
-                    button.restart type="button" { "↺ Empty and restart" }
-                }
-                p.story {}
-                (sim_rng("sx_speed", "Simulation speed", 20.0, 1.0, 200.0, 1.0, "× ¼ h a frame"))
-                h4 { "Move the plant" }
-                (sim_rng("sx_o", "Organic flow", 1.0, 0.3, 3.0, 0.05, "× design"))
-                (sim_rng("sx_s", "Scrub acid flow", 1.0, 0.2, 3.0, 0.05, "× design"))
-                (sim_rng("sx_acid", "Extraction strength (lower acid)", 1.0, 0.3, 3.0, 0.05, "× design D"))
-                (sim_rng("sx_feed", "Feed concentration", 1.0, 0.3, 2.0, 0.05, "× design"))
-                (sim_rng("sx_h", "Stage holdup", 1.0, 0.25, 4.0, 0.25, "h of feed"))
-                button.upset type="button" { "Feed swing: +30% heavy key" }
-                p.small.muted { "Colour is what each phase carries: teal the light group, gold the heavy. The bar under each stage is its free extractant; red means nearly full. Dashed lines on the trend are the steady state the solver predicts; the simulation should settle onto them." }
-            }
-        }
-        script src="/assets/sxsim.js" defer {}
-    }
+    crate::live::stage(crate::live::Stage {
+        view: "sx",
+        kicker: html! { "E19 dynamic cascade · each stage a mixer-settler" },
+        title: "The separation plant, running",
+        seg: html! { button.upset.ev type="button" { "Feed swing: +30% heavy key" } },
+        timeline: false,
+        drawer: html! {
+            div.row style="gap:6px" { button.restart type="button" { "↺ Empty the battery and restart" } }
+            (sim_rng("sx_speed", "Simulation speed", 20.0, 1.0, 200.0, 1.0, "× ¼ h a frame"))
+            h4 { "Move the plant" }
+            (sim_rng("sx_o", "Organic flow", 1.0, 0.3, 3.0, 0.05, "× design"))
+            (sim_rng("sx_s", "Scrub acid flow", 1.0, 0.2, 3.0, 0.05, "× design"))
+            (sim_rng("sx_acid", "Extraction strength (lower acid)", 1.0, 0.3, 3.0, 0.05, "× design D"))
+            (sim_rng("sx_feed", "Feed concentration", 1.0, 0.3, 2.0, 0.05, "× design"))
+            (sim_rng("sx_h", "Stage holdup", 1.0, 0.25, 4.0, 0.25, "h of feed"))
+            p.small.muted { "Each liquid is tinted by the rare earths it carries, in the colours their solutions really have: praseodymium green, neodymium lilac, erbium pink, the rest nearly clear; the organic is a pale straw. The light strip on each settler is its free extractant, red when nearly full. Dashed lines on the trend are the steady state the solver predicts; the simulation should settle onto them." }
+        },
+        under: html! { canvas.trend {} },
+        scripts: &["/assets/sxsim.js"],
+    })
 }
 
 /// What the live SX simulator in the browser starts from: the designed,

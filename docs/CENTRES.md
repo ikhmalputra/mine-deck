@@ -72,7 +72,7 @@ The other tabs:
 
 ### Exploration centre (`/exploration`)
 
-The page opens on the deposit in 3-D (WebGL, no libraries; drawn in `scene3d.js` from
+The page opens on the deposit in 3-D (WebGL on the shared `stage.js`; drawn in `scene3d.js` from
 `/exploration/scene.json`, every number decided in Rust in `scene.rs`):
 
 - Turn, move and zoom the holes, their assays and the kriged blocks; slice across strike;
@@ -227,10 +227,17 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 - `crates/app`: one Rust binary (axum, maud). It draws pages and charts as HTML and SVG on the
   server. A few lines of script swap in new results when a control moves, and edit cells in place.
-  Five scripts run in the browser, all drawing from JSON the server computes: the WebGL viewer
-  and exploration scene (`scene3d.js`), the Discovery and Data scenes built on it
-  (`discover3d.js`, `data3d.js`), and the live gold and SX plants (`goldsim.js`, `sxsim.js`,
-  canvas).
+  Six scripts run in the browser, all drawing from JSON the server computes. `stage.js` is a
+  small shared WebGL renderer written for this app (no third-party libraries): sun and sky
+  lighting, soft shadows, fog, tone mapping, procedural canopy and rock texture, an x-ray pass
+  for what lies underground, glow for flows, and the HUD every live view shares (caption, KPI
+  tiles, legend, timeline with play, a slide-in Adjust drawer). Five scenes are built on it: the
+  exploration scene (`scene3d.js`), Discovery and Data (`discover3d.js`, `data3d.js`), and the
+  live gold and SX plants (`goldsim.js`, `sxsim.js`). The forest, terrain beyond the data and
+  the plant layouts are illustrative backdrops, not survey or engineering drawings; the
+  processes and every number on them come from the engines. The SX liquids are tinted with the
+  colours rare-earth solutions really have (praseodymium green, neodymium lilac, erbium pink),
+  deepened for legibility.
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
 - Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
   (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).

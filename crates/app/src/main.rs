@@ -312,6 +312,10 @@ async fn main() {
             get(|| async { js(include_str!("data3d.js")) }),
         )
         .route(
+            "/assets/stage.js",
+            get(|| async { js(include_str!("stage.js")) }),
+        )
+        .route(
             "/assets/goldsim.js",
             get(|| async { js(include_str!("goldsim.js")) }),
         )
@@ -553,9 +557,10 @@ mod tests {
         }
 
         let ex = exploration::page(&p, &empty).into_string();
-        assert!(ex.contains("data-scene=\"explore\"") && ex.contains("/assets/scene3d.js"));
+        assert!(ex.contains("data-view=\"explore\"") && ex.contains("/assets/scene3d.js"));
+        assert!(ex.contains("/assets/stage.js"));
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
-        assert!(re.contains("data-sim=\"sx\"") && re.contains("/assets/sxsim.js"));
+        assert!(re.contains("data-view=\"sx\"") && re.contains("/assets/sxsim.js"));
     }
 
     #[test]
@@ -644,12 +649,12 @@ mod tests {
 
         assert!(discovery::page(&p, &empty)
             .into_string()
-            .contains("data-scene=\"discover\""));
+            .contains("data-view=\"discover\""));
         assert!(data::page(&p, &empty)
             .into_string()
-            .contains("data-scene=\"data\""));
+            .contains("data-view=\"data\""));
         assert!(processing::page(&p, &empty)
             .into_string()
-            .contains("data-sim=\"gold\""));
+            .contains("data-view=\"gold\""));
     }
 }
