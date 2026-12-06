@@ -7,6 +7,7 @@
 //! centres add E3, E5 (with E7's screening rule), E9 and E17, each labelled with
 //! how far it can be trusted until its published reference is added.
 
+pub mod cascade;
 pub mod comminution;
 pub mod datums;
 pub mod drillhole;

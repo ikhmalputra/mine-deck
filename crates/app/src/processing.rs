@@ -244,7 +244,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
         @match tab {
             "route" => (crate::route_page::page(q)),
-            "ree" => (crate::ree_page::page(q)),
+            "ree" => (crate::ree_page::page(p, q)),
             _ => (gold(p, q)),
         }
     }

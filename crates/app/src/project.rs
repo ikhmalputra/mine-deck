@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
 use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
-use mine_deck_engines::kriging::{self, Lag, Variogram};
+use mine_deck_engines::kriging::{self, Anisotropic, CrossValidation, Variogram};
 
 use crate::demo;
 use crate::store::{num, ChangeLog, Table};
@@ -85,9 +85,16 @@ pub struct Model {
     pub variance: Vec<Option<f64>>,
     pub composites: Vec<Point>,
     pub composite_grades: Vec<f64>,
-    /// The experimental variogram of the composites and the fitted model.
-    pub lags: Vec<Lag>,
+    /// The fitted variogram model.
     pub variogram: Variogram,
+    /// Directional variograms and the anisotropy fitted from them.
+    pub aniso: Anisotropic,
+    /// Leave-one-hole-out cross-validation of each method.
+    pub xval_ok: Option<CrossValidation>,
+    pub xval_idw: Option<CrossValidation>,
+    /// Blocks kriging could not estimate (too few data in its ellipsoid),
+    /// which keep their inverse-distance grade.
+    pub fallback: usize,
 }
 
 /// Variogram lag, m, and number of lags.
@@ -300,10 +307,12 @@ impl Project {
 
 fn build_model(d: &Drilling, method: Method) -> Model {
     let mut composites = Vec::new();
-    for h in &d.holes {
+    let mut hole_of = Vec::new();
+    for (hi, h) in d.holes.iter().enumerate() {
         if let Ok(cs) = composite(&h.intervals, COMPOSITE_M) {
             for c in cs.iter().filter(|c| c.sampled > 0.5) {
                 let p = h.hole.at((c.from + c.to) / 2.0);
+                hole_of.push(hi);
                 composites.push(Point {
                     x: p.x,
                     y: p.y,
@@ -367,22 +376,16 @@ fn build_model(d: &Drilling, method: Method) -> Model {
     let surface = |x: f64, y: f64| collar_surface(&collars, x, y);
     let idw = estimate::idw(&blocks, &composites, &IDW, surface);
     let composite_grades = composites.iter().map(|p| p.grade).collect();
-    // E10: the experimental variogram of the composites, and a spherical
-    // model fitted to it. Isotropic in plan and depth: a domain's anisotropy
-    // is a geologist's call, set from the variogram map, not guessed here.
-    let base = Variogram {
-        nugget: 0.0,
-        sill: 1.0,
-        range: 60.0,
-        azimuth: 0.0,
-        minor_ratio: 1.0,
-        vert_ratio: 1.0,
-    };
-    let lags = kriging::experimental(&composites, LAG, N_LAGS, None);
-    let variogram = kriging::fit_spherical(&lags, &base);
-    let (grades, variance) = match method {
-        Method::Idw => (idw, vec![None; blocks.len()]),
-        Method::Kriging => krige(&blocks, &composites, &variogram, &idw),
+    // E10: directional variograms and the anisotropy fitted from them (major axis along the
+    // azimuth with the longest range). A geologist can still overrule it per
+    // domain; the deck shows every direction so they can.
+    let aniso = kriging::fit_anisotropic(&composites, LAG, N_LAGS);
+    let variogram = aniso.model;
+    let search = krige_search(&variogram);
+    let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
+    let (grades, variance, fallback) = match method {
+        Method::Idw => (idw, vec![None; blocks.len()], 0),
+        Method::Kriging => krige(&blocks, &composites, &variogram, &idw, search),
     };
     Model {
         method,
@@ -391,34 +394,137 @@ fn build_model(d: &Drilling, method: Method) -> Model {
         variance,
         composites,
         composite_grades,
-        lags,
         variogram,
+        aniso,
+        xval_ok,
+        xval_idw,
+        fallback,
     }
 }
 
-/// Krige the blocks IDW could estimate (the same footprint and search), so
-/// the two methods are compared on the same volume.
+/// Kriging search radius in anisotropic distance: the ellipsoid holds the
+/// same volume as IDW's 55 m sphere.
+pub fn krige_search(m: &Variogram) -> f64 {
+    IDW.radius / (m.minor_ratio * m.vert_ratio).cbrt()
+}
+
+/// Composites bucketed on a plan grid of `cell` metres.
+struct Buckets {
+    cell: f64,
+    map: std::collections::HashMap<(i64, i64), Vec<usize>>,
+}
+
+impl Buckets {
+    fn new(pts: &[Point], cell: f64) -> Self {
+        let mut map: std::collections::HashMap<(i64, i64), Vec<usize>> = Default::default();
+        for (i, p) in pts.iter().enumerate() {
+            map.entry(((p.x / cell).floor() as i64, (p.y / cell).floor() as i64))
+                .or_default()
+                .push(i);
+        }
+        Buckets { cell, map }
+    }
+
+    fn near(&self, x: f64, y: f64, out: &mut Vec<usize>) {
+        out.clear();
+        let (cx, cy) = (
+            (x / self.cell).floor() as i64,
+            (y / self.cell).floor() as i64,
+        );
+        for i in -1..=1 {
+            for j in -1..=1 {
+                if let Some(v) = self.map.get(&(cx + i, cy + j)) {
+                    out.extend_from_slice(v);
+                }
+            }
+        }
+    }
+}
+
+/// Inverse distance squared at a point from candidate composites.
+fn idw_at(pts: &[Point], x: f64, y: f64, z: f64) -> Option<f64> {
+    let mut near: Vec<(f64, f64)> = pts
+        .iter()
+        .map(|p| {
+            (
+                ((p.x - x).powi(2) + (p.y - y).powi(2) + ((p.z - z) * IDW.z_scale).powi(2)).sqrt(),
+                p.grade,
+            )
+        })
+        .filter(|(d, _)| *d <= IDW.radius)
+        .collect();
+    if near.len() < IDW.min_points {
+        return None;
+    }
+    near.sort_by(|a, b| a.0.total_cmp(&b.0));
+    near.truncate(IDW.max_points);
+    let (mut w, mut g) = (0.0, 0.0);
+    for (d, v) in near {
+        let k = d.max(1e-6).powf(-IDW.power);
+        w += k;
+        g += k * v;
+    }
+    Some(g / w)
+}
+
+/// Leave-one-hole-out cross-validation of kriging and IDW: every composite
+/// is estimated from the composites of the other holes only.
+fn cross_validate(
+    pts: &[Point],
+    hole_of: &[usize],
+    m: &Variogram,
+    radius: f64,
+) -> (Option<CrossValidation>, Option<CrossValidation>) {
+    let b = Buckets::new(pts, radius.max(IDW.radius));
+    let search = kriging::Search {
+        max: IDW.max_points,
+        radius,
+        disc: vec![(0.0, 0.0, 0.0)],
+    };
+    let mut idx = Vec::new();
+    let mut ok = Vec::with_capacity(pts.len());
+    let mut iw = Vec::with_capacity(pts.len());
+    for (i, p) in pts.iter().enumerate() {
+        b.near(p.x, p.y, &mut idx);
+        let others: Vec<Point> = idx
+            .iter()
+            .filter(|&&k| hole_of[k] != hole_of[i])
+            .map(|&k| pts[k])
+            .collect();
+        ok.push(kriging::krige_at(&others, p.x, p.y, p.z, m, &search).map(|k| k.est.max(0.0)));
+        iw.push(idw_at(&others, p.x, p.y, p.z));
+    }
+    // Score both on the same data: those both methods could estimate.
+    let both: Vec<usize> = (0..pts.len())
+        .filter(|&i| ok[i].is_some() && iw[i].is_some())
+        .collect();
+    let truth: Vec<f64> = both.iter().map(|&i| pts[i].grade).collect();
+    let pick = |v: &[Option<f64>]| both.iter().map(|&i| v[i]).collect::<Vec<_>>();
+    (
+        kriging::cross_validation(&truth, &pick(&ok)),
+        kriging::cross_validation(&truth, &pick(&iw)),
+    )
+}
+
+/// Krige the blocks IDW could estimate (the same footprint), so the two
+/// methods are compared on the same volume.
 fn krige(
     blocks: &Blocks,
     pts: &[Point],
     m: &Variogram,
     footprint: &[Option<f64>],
-) -> (Vec<Option<f64>>, Vec<Option<f64>>) {
-    // Bucket the composites on a coarse plan grid for the neighbour search.
-    let cell = IDW.radius;
-    let key = |x: f64, y: f64| ((x / cell).floor() as i64, (y / cell).floor() as i64);
-    let mut grid: std::collections::HashMap<(i64, i64), Vec<Point>> = Default::default();
-    for p in pts {
-        grid.entry(key(p.x, p.y)).or_default().push(*p);
-    }
+    radius: f64,
+) -> (Vec<Option<f64>>, Vec<Option<f64>>, usize) {
+    let b = Buckets::new(pts, radius.max(IDW.radius));
     let search = kriging::Search {
         max: IDW.max_points,
-        radius: IDW.radius,
+        radius,
         disc: kriging::discretise(blocks.dx, blocks.dy, blocks.dz, 2, 2, 2),
     };
-    let mut near = Vec::new();
+    let mut idx = Vec::new();
     let mut grades = Vec::with_capacity(blocks.len());
     let mut variance = Vec::with_capacity(blocks.len());
+    let mut fallback = 0;
     for (n, f) in footprint.iter().enumerate() {
         if f.is_none() {
             grades.push(None);
@@ -426,27 +532,21 @@ fn krige(
             continue;
         }
         let (x, y, z) = blocks.centre(n);
-        let (cx, cy) = key(x, y);
-        near.clear();
-        for i in -1..=1 {
-            for j in -1..=1 {
-                if let Some(v) = grid.get(&(cx + i, cy + j)) {
-                    near.extend_from_slice(v);
-                }
-            }
-        }
+        b.near(x, y, &mut idx);
+        let near: Vec<Point> = idx.iter().map(|&k| pts[k]).collect();
         match kriging::krige_at(&near, x, y, z, m, &search) {
             Some(k) => {
                 grades.push(Some(k.est.max(0.0)));
                 variance.push(Some(k.variance));
             }
             None => {
+                fallback += 1;
                 grades.push(*f);
                 variance.push(None);
             }
         }
     }
-    (grades, variance)
+    (grades, variance, fallback)
 }
 
 /// Ground elevation from collar elevations: IDW of the six nearest collars.

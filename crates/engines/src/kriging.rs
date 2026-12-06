@@ -17,6 +17,14 @@ use crate::estimate::{Blocks, Point};
 pub const ENGINE: &str = "E10 ordinary kriging";
 
 /// A nugget plus one anisotropic spherical structure.
+///
+/// The anisotropy is an ellipsoid in a plane: the plane strikes along
+/// `azimuth` and dips `dip` degrees to the right of strike (dip direction =
+/// azimuth + 90°); the major axis lies in the plane, `rake` degrees down
+/// from strike; the semi-major axis is in the plane at right angles to it,
+/// and the minor axis is normal to the plane. With dip and rake 0 the major
+/// axis is horizontal along `azimuth`, the semi-major horizontal across it
+/// and the minor vertical.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Variogram {
     /// Nugget.
@@ -25,21 +33,82 @@ pub struct Variogram {
     pub sill: f64,
     /// Range along the major axis, m.
     pub range: f64,
-    /// Major-axis azimuth, degrees from north.
+    /// Strike of the anisotropy plane, degrees from north.
     pub azimuth: f64,
-    /// Minor horizontal range ÷ major range.
+    /// Semi-major range ÷ major range.
     pub minor_ratio: f64,
-    /// Vertical range ÷ major range.
+    /// Minor range (normal to the plane) ÷ major range.
     pub vert_ratio: f64,
+    /// Dip of the plane, degrees.
+    pub dip: f64,
+    /// Rake of the major axis in the plane, degrees from strike.
+    pub rake: f64,
+}
+
+impl Default for Variogram {
+    fn default() -> Self {
+        Variogram {
+            nugget: 0.0,
+            sill: 1.0,
+            range: 60.0,
+            azimuth: 0.0,
+            minor_ratio: 1.0,
+            vert_ratio: 1.0,
+            dip: 0.0,
+            rake: 0.0,
+        }
+    }
+}
+
+/// A 3-vector (east, north, up).
+pub type V3 = (f64, f64, f64);
+
+fn dot(a: V3, b: V3) -> f64 {
+    a.0 * b.0 + a.1 * b.1 + a.2 * b.2
+}
+
+/// The plane's strike and down-dip unit vectors.
+pub fn plane_axes(azimuth: f64, dip: f64) -> (V3, V3) {
+    let (a, d) = (azimuth.to_radians(), dip.to_radians());
+    let strike = (a.sin(), a.cos(), 0.0);
+    // Dip direction is strike + 90°: (cos a, −sin a) horizontally.
+    let down = (d.cos() * a.cos(), -d.cos() * a.sin(), -d.sin());
+    (strike, down)
+}
+
+/// Major, semi-major and minor unit vectors for a plane and rake.
+pub fn axes(azimuth: f64, dip: f64, rake: f64) -> (V3, V3, V3) {
+    let (s, d) = plane_axes(azimuth, dip);
+    let r = rake.to_radians();
+    let (c, sn) = (r.cos(), r.sin());
+    let major = (c * s.0 + sn * d.0, c * s.1 + sn * d.1, c * s.2 + sn * d.2);
+    let semi = (
+        -sn * s.0 + c * d.0,
+        -sn * s.1 + c * d.1,
+        -sn * s.2 + c * d.2,
+    );
+    let n = (
+        s.1 * d.2 - s.2 * d.1,
+        s.2 * d.0 - s.0 * d.2,
+        s.0 * d.1 - s.1 * d.0,
+    );
+    (major, semi, n)
 }
 
 impl Variogram {
+    /// The major, semi-major and minor axes.
+    pub fn axes(&self) -> (V3, V3, V3) {
+        axes(self.azimuth, self.dip, self.rake)
+    }
+
     /// Anisotropic distance, scaled to the major axis.
     pub fn dist(&self, dx: f64, dy: f64, dz: f64) -> f64 {
-        let a = self.azimuth.to_radians();
-        let major = dx * a.sin() + dy * a.cos();
-        let minor = dx * a.cos() - dy * a.sin();
-        (major * major + (minor / self.minor_ratio).powi(2) + (dz / self.vert_ratio).powi(2)).sqrt()
+        let (a, b, c) = self.axes();
+        let v = (dx, dy, dz);
+        (dot(v, a).powi(2)
+            + (dot(v, b) / self.minor_ratio).powi(2)
+            + (dot(v, c) / self.vert_ratio).powi(2))
+        .sqrt()
     }
 
     /// γ(h).
@@ -144,6 +213,315 @@ pub fn fit_spherical(lags: &[Lag], base: &Variogram) -> Variogram {
         }
     }
     best
+}
+
+/// Which pairs a directional variogram uses.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Direction {
+    /// Near-horizontal pairs (plunge under 30°) whose azimuth is within
+    /// `tol` degrees of `azimuth` (either way along the line).
+    Horizontal {
+        /// Azimuth, degrees from north.
+        azimuth: f64,
+        /// Half-angle tolerance, degrees.
+        tol: f64,
+    },
+    /// Near-vertical pairs (plunge over 60°).
+    Vertical,
+    /// Pairs within `tol` degrees of a 3-D axis (either way along it).
+    Axis {
+        /// Unit vector.
+        u: V3,
+        /// Half-angle tolerance, degrees.
+        tol: f64,
+    },
+}
+
+/// A directional experimental semivariogram (Euclidean separations).
+pub fn directional(points: &[Point], lag: f64, n_lags: usize, dir: Direction) -> Vec<Lag> {
+    let mut sum = vec![0.0; n_lags];
+    let mut cnt = vec![0usize; n_lags];
+    let mut hs = vec![0.0; n_lags];
+    for (i, p) in points.iter().enumerate() {
+        for q in &points[i + 1..] {
+            let (dx, dy, dz) = (q.x - p.x, q.y - p.y, q.z - p.z);
+            let hh = (dx * dx + dy * dy).sqrt();
+            let h = (hh * hh + dz * dz).sqrt();
+            if h <= 0.0 {
+                continue;
+            }
+            let plunge = dz.abs().atan2(hh).to_degrees();
+            let keep = match dir {
+                Direction::Vertical => plunge > 60.0,
+                Direction::Axis { u, tol } => {
+                    dot((dx, dy, dz), u).abs() / h >= tol.to_radians().cos()
+                }
+                Direction::Horizontal { azimuth, tol } => {
+                    if plunge >= 30.0 {
+                        false
+                    } else {
+                        let az = dx.atan2(dy).to_degrees();
+                        let diff = (az - azimuth).rem_euclid(180.0);
+                        diff.min(180.0 - diff) <= tol
+                    }
+                }
+            };
+            if !keep {
+                continue;
+            }
+            let k = (h / lag + 0.5).floor() as usize;
+            if k < 1 || k > n_lags {
+                continue;
+            }
+            sum[k - 1] += 0.5 * (p.grade - q.grade).powi(2);
+            cnt[k - 1] += 1;
+            hs[k - 1] += h;
+        }
+    }
+    (0..n_lags)
+        .filter(|&k| cnt[k] > 0)
+        .map(|k| Lag {
+            h: hs[k] / cnt[k] as f64,
+            gamma: sum[k] / cnt[k] as f64,
+            pairs: cnt[k],
+        })
+        .collect()
+}
+
+/// Fit only the range of a spherical model with nugget and sill held,
+/// weighted by pairs ÷ γ². `None` with fewer than three lags.
+pub fn fit_range(lags: &[Lag], nugget: f64, sill: f64, max_range: f64) -> Option<f64> {
+    // Lags with few pairs are noise; a direction needs three good lags.
+    let lags: Vec<Lag> = lags.iter().copied().filter(|l| l.pairs >= 20).collect();
+    if lags.len() < 3 {
+        return None;
+    }
+    let min_range = lags[0].h * 0.5;
+    let mut best = None;
+    let mut best_err = f64::INFINITY;
+    for i in 0..=200 {
+        let range = min_range + (max_range - min_range) * i as f64 / 200.0;
+        let m = Variogram {
+            nugget,
+            sill,
+            range,
+            ..Variogram::default()
+        };
+        let err: f64 = lags
+            .iter()
+            .map(|l| {
+                let g = m.gamma(l.h);
+                l.pairs as f64 / (g * g).max(1e-12) * (l.gamma - g).powi(2)
+            })
+            .sum();
+        if err < best_err {
+            best_err = err;
+            best = Some(range);
+        }
+    }
+    best
+}
+
+/// An anisotropic fit and the directional variograms behind it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Anisotropic {
+    /// The fitted model.
+    pub model: Variogram,
+    /// Experimental variogram along the major axis.
+    pub major: Vec<Lag>,
+    /// Along the semi-major axis.
+    pub semi: Vec<Lag>,
+    /// Along the minor axis (normal to the plane).
+    pub minor: Vec<Lag>,
+    /// Fitted range along each rake tried in the plane (rake, range).
+    pub rose: Vec<(f64, f64)>,
+    /// Composites used to find the plane (those in the top quarter of grade).
+    pub plane_points: usize,
+}
+
+/// Eigenvector of the smallest eigenvalue of a symmetric 3×3 matrix (Jacobi).
+#[allow(clippy::needless_range_loop)] // index form mirrors the textbook rotation
+fn smallest_eigenvector(mut a: [[f64; 3]; 3]) -> V3 {
+    let mut v = [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0]];
+    for _ in 0..50 {
+        let (mut p, mut q, mut big) = (0, 1, 0.0);
+        for i in 0..3 {
+            for j in i + 1..3 {
+                if a[i][j].abs() > big {
+                    big = a[i][j].abs();
+                    p = i;
+                    q = j;
+                }
+            }
+        }
+        if big < 1e-12 {
+            break;
+        }
+        let theta = 0.5 * (2.0 * a[p][q]).atan2(a[q][q] - a[p][p]);
+        let (c, s) = (theta.cos(), theta.sin());
+        let mut b = a;
+        for k in 0..3 {
+            b[k][p] = c * a[k][p] - s * a[k][q];
+            b[k][q] = s * a[k][p] + c * a[k][q];
+        }
+        let mut cc = b;
+        for k in 0..3 {
+            cc[p][k] = c * b[p][k] - s * b[q][k];
+            cc[q][k] = s * b[p][k] + c * b[q][k];
+        }
+        a = cc;
+        for row in v.iter_mut() {
+            let (x, y) = (row[p], row[q]);
+            row[p] = c * x - s * y;
+            row[q] = s * x + c * y;
+        }
+    }
+    let k = (0..3)
+        .min_by(|&i, &j| a[i][i].total_cmp(&a[j][j]))
+        .unwrap_or(2);
+    (v[0][k], v[1][k], v[2][k])
+}
+
+/// Strike and dip of the best-fit plane through points (principal
+/// components: the plane is normal to the direction of least spread).
+pub fn plane_of(points: &[Point]) -> Option<(f64, f64)> {
+    if points.len() < 10 {
+        return None;
+    }
+    let n = points.len() as f64;
+    let m = (
+        points.iter().map(|p| p.x).sum::<f64>() / n,
+        points.iter().map(|p| p.y).sum::<f64>() / n,
+        points.iter().map(|p| p.z).sum::<f64>() / n,
+    );
+    let mut c = [[0.0; 3]; 3];
+    for p in points {
+        let d = [p.x - m.0, p.y - m.1, p.z - m.2];
+        for (row, di) in c.iter_mut().zip(d) {
+            for (cell, dj) in row.iter_mut().zip(d) {
+                *cell += di * dj / n;
+            }
+        }
+    }
+    let mut nrm = smallest_eigenvector(c);
+    if nrm.2 < 0.0 {
+        nrm = (-nrm.0, -nrm.1, -nrm.2);
+    }
+    let dip = nrm.2.clamp(-1.0, 1.0).acos().to_degrees();
+    // The upward normal leans toward the dip direction.
+    let dip_dir = nrm.0.atan2(nrm.1).to_degrees();
+    let strike = if dip < 1.0 {
+        0.0
+    } else {
+        (dip_dir - 90.0).rem_euclid(360.0)
+    };
+    Some((strike, dip))
+}
+
+/// Fit an anisotropic spherical model. Nugget and sill come from the
+/// omnidirectional variogram. The plane is the best-fit plane through the
+/// top quarter of the composites by grade (horizontal if there are too few).
+/// In that plane the range is fitted along rakes 0° to 165° (15° steps,
+/// ±22.5° cones); the longest is the major axis, the semi-major is at right
+/// angles to it in the plane, and the minor is normal to the plane.
+/// Directions with too few pairs take the omnidirectional range.
+pub fn fit_anisotropic(points: &[Point], lag: f64, n_lags: usize) -> Anisotropic {
+    let omni = fit_spherical(
+        &experimental(points, lag, n_lags, None),
+        &Variogram::default(),
+    );
+    let mut grades: Vec<f64> = points.iter().map(|p| p.grade).collect();
+    grades.sort_by(f64::total_cmp);
+    let q75 = grades.get(grades.len() * 3 / 4).copied().unwrap_or(0.0);
+    let high: Vec<Point> = points
+        .iter()
+        .copied()
+        .filter(|p| p.grade >= q75 && p.grade > 0.0)
+        .collect();
+    let (azimuth, dip) = plane_of(&high).unwrap_or((0.0, 0.0));
+    let max_range = lag * n_lags as f64 * 1.5;
+    let fit = |l: &[Lag]| fit_range(l, omni.nugget, omni.sill, max_range).unwrap_or(omni.range);
+    let along = |u: V3| directional(points, lag, n_lags, Direction::Axis { u, tol: 22.5 });
+    let rose: Vec<(f64, f64)> = (0..12)
+        .map(|k| {
+            let rake = k as f64 * 15.0;
+            (rake, fit(&along(axes(azimuth, dip, rake).0)))
+        })
+        .collect();
+    let (rake, major_range) = rose
+        .iter()
+        .copied()
+        .fold((0.0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
+    let (ma, se, mi) = axes(azimuth, dip, rake);
+    let (major, semi, minor) = (along(ma), along(se), along(mi));
+    let major_range = major_range.max(1e-6);
+    let model = Variogram {
+        range: major_range,
+        azimuth,
+        dip,
+        rake,
+        minor_ratio: (fit(&semi) / major_range).clamp(0.02, 1.0),
+        vert_ratio: (fit(&minor) / major_range).clamp(0.02, 1.0),
+        ..omni
+    };
+    Anisotropic {
+        model,
+        major,
+        semi,
+        minor,
+        rose,
+        plane_points: high.len(),
+    }
+}
+
+/// Cross-validation statistics: each datum estimated without its own hole.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct CrossValidation {
+    /// Data estimated.
+    pub n: usize,
+    /// Mean of estimate − truth (bias; 0 is unbiased).
+    pub mean_error: f64,
+    /// Root mean squared error.
+    pub rmse: f64,
+    /// Correlation of estimate and truth.
+    pub correlation: f64,
+    /// Slope of truth regressed on estimate (1 means no conditional bias;
+    /// under 1 means high estimates are too high).
+    pub slope: f64,
+}
+
+/// Summarise estimates against the truths they left out. `None` entries are skipped.
+pub fn cross_validation(truth: &[f64], est: &[Option<f64>]) -> Option<CrossValidation> {
+    let pairs: Vec<(f64, f64)> = truth
+        .iter()
+        .zip(est)
+        .filter_map(|(t, e)| e.map(|e| (*t, e)))
+        .collect();
+    let n = pairs.len();
+    if n < 3 {
+        return None;
+    }
+    let nf = n as f64;
+    let mt = pairs.iter().map(|p| p.0).sum::<f64>() / nf;
+    let me = pairs.iter().map(|p| p.1).sum::<f64>() / nf;
+    let (mut ste, mut see, mut stt, mut sq) = (0.0, 0.0, 0.0, 0.0);
+    for (t, e) in &pairs {
+        ste += (t - mt) * (e - me);
+        see += (e - me).powi(2);
+        stt += (t - mt).powi(2);
+        sq += (e - t).powi(2);
+    }
+    Some(CrossValidation {
+        n,
+        mean_error: me - mt,
+        rmse: (sq / nf).sqrt(),
+        correlation: if see > 0.0 && stt > 0.0 {
+            ste / (see * stt).sqrt()
+        } else {
+            0.0
+        },
+        slope: if see > 0.0 { ste / see } else { 0.0 },
+    })
 }
 
 /// Solve A x = b by Gaussian elimination with partial pivoting. `None` if singular.
@@ -334,6 +712,8 @@ mod tests {
             azimuth: 0.0,
             minor_ratio: 1.0,
             vert_ratio: 1.0,
+            dip: 0.0,
+            rake: 0.0,
         }
     }
 
@@ -414,6 +794,82 @@ mod tests {
         assert!(experimental(&pts, 10.0, 5, None)
             .iter()
             .all(|l| l.gamma == 0.0));
+    }
+
+    #[test]
+    fn anisotropy_is_found_along_the_long_axis() {
+        // A field that varies slowly north-east and fast north-west.
+        let mut pts = Vec::new();
+        for i in 0..30 {
+            for j in 0..30 {
+                let (x, y) = (i as f64 * 10.0, j as f64 * 10.0);
+                let u = (x + y) / 2f64.sqrt();
+                let v = (x - y) / 2f64.sqrt();
+                pts.push(Point {
+                    x,
+                    y,
+                    z: 0.0,
+                    grade: (u / 120.0).sin() + (v / 18.0).sin(),
+                });
+            }
+        }
+        let a = fit_anisotropic(&pts, 10.0, 12);
+        let (major, _, _) = a.model.axes();
+        let az = major.0.atan2(major.1).to_degrees().rem_euclid(180.0);
+        assert!((az - 45.0).abs() <= 15.0, "{az} {:?}", a.model);
+        assert!(a.model.minor_ratio < 0.8, "{:?}", a.model);
+    }
+
+    #[test]
+    fn finds_a_dipping_plane() {
+        // Points on a plane striking 040° and dipping 60° to the south-east.
+        let (s, d) = plane_axes(40.0, 60.0);
+        let mut pts = Vec::new();
+        for i in 0..20 {
+            for j in 0..10 {
+                let (u, v) = (i as f64 * 10.0, j as f64 * 10.0);
+                pts.push(Point {
+                    x: u * s.0 + v * d.0,
+                    y: u * s.1 + v * d.1,
+                    z: u * s.2 + v * d.2,
+                    grade: 1.0,
+                });
+            }
+        }
+        let (az, dip) = plane_of(&pts).unwrap();
+        let daz = (az - 40.0).rem_euclid(360.0);
+        assert!(
+            daz.min(360.0 - daz) < 1e-6 && (dip - 60.0).abs() < 1e-6,
+            "{az} {dip}"
+        );
+    }
+
+    #[test]
+    fn rotation_with_no_dip_matches_the_horizontal_case() {
+        let m = Variogram {
+            azimuth: 30.0,
+            minor_ratio: 0.5,
+            vert_ratio: 0.25,
+            ..Variogram::default()
+        };
+        let a = 30f64.to_radians();
+        let (dx, dy, dz): (f64, f64, f64) = (3.0, -7.0, 2.0);
+        let major = dx * a.sin() + dy * a.cos();
+        let minor = dx * a.cos() - dy * a.sin();
+        let want = (major * major + (minor / 0.5).powi(2) + (dz / 0.25).powi(2)).sqrt();
+        assert!((m.dist(dx, dy, dz) - want).abs() < 1e-12);
+    }
+
+    #[test]
+    fn cross_validation_of_a_perfect_estimate() {
+        let t = [1.0, 2.0, 3.0, 4.0];
+        let e: Vec<Option<f64>> = t.iter().map(|v| Some(*v)).collect();
+        let x = cross_validation(&t, &e).unwrap();
+        assert!(
+            x.rmse.abs() < 1e-12
+                && (x.slope - 1.0).abs() < 1e-12
+                && (x.correlation - 1.0).abs() < 1e-12
+        );
     }
 
     #[test]

@@ -61,7 +61,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     (
         "E19",
-        "SX design (Fenske, Kremser, McCabe–Thiele)",
+        "SX design (McCabe–Thiele, 15-element cascade)",
         "Processing",
         "screen",
     ),

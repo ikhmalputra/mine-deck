@@ -457,5 +457,92 @@ pub fn tables() -> Vec<Table> {
         line_y += 150.0;
     }
 
-    vec![collars, surveys, assays, qaqc, soil]
+    vec![collars, surveys, assays, qaqc, soil, ree_auger()]
+}
+
+/// Columns of each rare earth (as oxide, ppm) in the auger table.
+pub fn ree_columns() -> Vec<String> {
+    mine_deck_engines::ree::ELEMENTS
+        .iter()
+        .map(|e| format!("{e}_ppm"))
+        .collect()
+}
+
+/// A weathered-granite clay blanket in the north-west of the tenement,
+/// augered on a 100 m grid to the base of the clay. TREO peaks in the
+/// completely weathered zone; heavy rare earths and the leachable share rise
+/// with depth toward it, then fall into saprock. Invented, like the rest.
+fn ree_auger() -> Table {
+    let mut rng = SplitMix64::new(20_261_207);
+    let mut cols: Vec<String> = ["hole_id", "x", "y", "from", "to"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    cols.extend(ree_columns());
+    cols.push("leach_pct".into());
+    cols.push("th_ppm".into());
+    let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+    let mut t = Table::new(
+        "ree_auger",
+        "Clay auger samples: rare earths as oxide (ppm), ammonium-sulfate leachable share, thorium",
+        &refs,
+    );
+    let base = mine_deck_engines::ree::DEFAULT_DIST;
+    let heavy = |k: usize| k >= 6; // Gd onward, and Y (index 14)
+    let mut n = 0;
+    let mut y: f64 = 1900.0;
+    while y <= 2700.0 {
+        let mut x: f64 = 300.0;
+        while x <= 1300.0 {
+            n += 1;
+            let id = format!("AG{n:03}");
+            // A smooth richness field with a north-east-trending high.
+            let rich = 0.55
+                + 0.45 * (-(((x - 850.0) * 0.7 + (y - 2300.0) * 0.7) / 260.0).powi(2)).exp()
+                + 0.12 * ((x / 230.0).sin() * (y / 310.0).cos());
+            let thick = (8.0 + 7.0 * rich + 2.5 * rng.next_normal())
+                .clamp(4.0, 20.0)
+                .round();
+            let peak_depth = 0.6 * thick;
+            let mut d = 0.0;
+            while d < thick {
+                let mid = d + 0.5;
+                let f = mid / thick;
+                let shape = (-((mid - peak_depth) / (0.35 * thick)).powi(2)).exp();
+                let treo = (220.0 + 1500.0 * rich * shape) * lognormal(&mut rng, 0.25);
+                let mut row = vec![
+                    id.clone(),
+                    fmt_cell(x),
+                    fmt_cell(y),
+                    fmt_cell(d),
+                    fmt_cell(d + 1.0),
+                ];
+                let w: Vec<f64> = (0..15)
+                    .map(|k| {
+                        base[k]
+                            * if heavy(k) {
+                                0.7 + 0.8 * f
+                            } else {
+                                1.2 - 0.4 * f
+                            }
+                    })
+                    .collect();
+                let sw: f64 = w.iter().sum();
+                for wk in &w {
+                    row.push(format!("{:.1}", treo * wk / sw));
+                }
+                let leach = (0.25 + 0.45 * shape + 0.05 * rng.next_normal()).clamp(0.05, 0.9);
+                row.push(format!("{:.1}", leach * 100.0));
+                row.push(format!(
+                    "{:.1}",
+                    (32.0 - 12.0 * f) * lognormal(&mut rng, 0.2)
+                ));
+                t.push(row);
+                d += 1.0;
+            }
+            x += 100.0;
+        }
+        y += 100.0;
+    }
+    t
 }

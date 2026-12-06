@@ -85,6 +85,11 @@ fn results(s: &Settings) -> Markup {
     let top = &ranked[0];
     let bt = route::back_test(s.price, s.social);
     let hits = bt.iter().filter(|b| b.2).count();
+    let robust: Vec<f64> = bt
+        .iter()
+        .map(|(c, _, _)| route::robustness(c, s.price, s.social, 1000, 7))
+        .collect();
+    let tips = route::tipping_points(&s.ore, s.price, s.social);
     html! {
         div.stats {
             (stat("Recommended route", top.route.short, top.route.name))
@@ -116,22 +121,43 @@ fn results(s: &Settings) -> Markup {
             p.small.muted { "Hard screens first, then score = net US$/t × (1 + no-cyanide weight) − 12% of capital per annual tonne. Recovery models are screening grade; the preg-robbing response follows the cited study (recovery from over 85% to under 40% as PRI reaches 1.3–1.6). Unit costs are scenario inputs until PMC's or a study's replace them." }
         }
         div.card style="margin-top:14px" {
+            h2 { "How far this answer can move" }
+            p.small.muted { "Each input swept across its range with the others held: the nearest value at which " b { (top.route.short) } " stops being the recommendation. A pick far from every tipping point is safe to act on; one close to a tipping point needs that input measured first." }
+            table.t {
+                thead { tr { th { "Input" } th.n { "Now" } th.n { "Pick changes at" } th { "Becomes" } th.n { "Margin" } } }
+                tbody {
+                    @for t in &tips {
+                        @let pct = matches!(t.input, "Oxide share" | "Gold in sulphides" | "Gravity-recoverable gold");
+                        @let f = |v: f64| if pct { format!("{:.0}%", v * 100.0) } else { format!("{v:.2}") };
+                        tr {
+                            td { (t.input) }
+                            td.n { (f(t.now)) }
+                            td.n { @match t.at { Some(v) => (f(v)), None => span.muted { "never, across its range" } } }
+                            td { (t.becomes.unwrap_or("")) }
+                            td.n { @if let Some(v) = t.at { @let m = (v - t.now).abs(); @let close = if pct { m < 0.1 } else { m / t.now.abs().max(0.1) < 0.2 }; span class={"pill " (if close { "warn" } else { "pass" })} { @if pct { (format!("{:.0} pts", m * 100.0)) } @else { (format!("{m:.2}")) } } } }
+                        }
+                    }
+                }
+            }
+        }
+        div.card style="margin-top:14px" {
             div.row style="justify-content:space-between" { h2 style="margin:0" { "Back-test: the four Pahang gold mines" } span.small.muted { "proof test B" (badge("ref")) } }
             table.t {
-                thead { tr { th { "Mine" } th { "Public record" } th { "Built" } th { "Selector picks" } th { "" } } }
+                thead { tr { th { "Mine" } th { "Public record" } th { "Built" } th { "Selector picks" } th { "" } th.n { "Holds in" } } }
                 tbody {
-                    @for (c, v, hit) in &bt {
+                    @for ((c, v, hit), rb) in bt.iter().zip(&robust) {
                         tr {
                             td.wrap { b { (c.profile.name) } div.small.muted { (format!("oxide {:.0}% · sulphide {:.0}% · PRI {} · GRG {:.0}% · {} g/t{}", c.profile.oxide * 100.0, c.profile.sulphide_hosted * 100.0, c.profile.pri, c.profile.grg * 100.0, c.profile.grade, if c.profile.no_cyanide { " · no cyanide" } else { "" })) } }
                             td.small.wrap { (c.described) }
                             td { (c.actual.iter().map(|k| route::ROUTES.iter().find(|r| r.key == *k).map_or("", |r| r.short)).collect::<Vec<_>>().join(" or ")) }
                             td { (v.route.short) }
                             td { @if *hit { span.pill.pass { "match" } } @else { span.pill.fail { "miss" } } }
+                            td.n { span class={"pill " (if *rb >= 0.9 { "pass" } else if *rb >= 0.7 { "warn" } else { "fail" })} { (format!("{:.0}%", rb * 100.0)) } }
                         }
                     }
                 }
             }
-            p.small.muted { "The ore profiles are our reading of each mine's public description, not measured values; PMC's metallurgists should replace them with testwork. The test runs in CI at US$3,600/oz with a 15% no-cyanide weight; here it runs at the price and weight you set, so you can see where the answer would change." }
+            p.small.muted { b { "Holds in" } ": the share of 1,000 plausible profiles around each reading (" (route::PROFILE_SPREAD) ") for which the selector still picks the route the mine built. It answers the fair objection that the profiles are our reading: the picks do not hang on the exact numbers. " "The ore profiles are our reading of each mine's public description, not measured values; PMC's metallurgists should replace them with testwork. The test runs in CI at US$3,600/oz with a 15% no-cyanide weight; here it runs at the price and weight you set, so you can see where the answer would change." }
         }
     }
 }

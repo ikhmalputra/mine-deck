@@ -284,11 +284,43 @@ mod tests {
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
         let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();
-        assert!(ok.contains("Variogram of the composites"));
+        assert!(ok.contains("Directional variograms") && ok.contains("Cross-validation"));
         let rt = processing::page(&p, &q(&[("tab", "route")])).into_string();
-        assert!(rt.contains("4 of 4"), "{rt}");
+        assert!(rt.contains("4 of 4") && rt.contains("Holds in"), "{rt}");
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
         assert!(re.contains("McCabe"), "{re}");
+    }
+
+    #[test]
+    fn the_demo_plane_and_kriging_beat_idw_on_held_out_holes() {
+        let p = Project::demo();
+        let m = p.model_with(project::Method::Kriging);
+        // Shear A strikes from (500, 250) to (3300, 2800) and dips 60°.
+        let strike = 2800f64.atan2(2550.0).to_degrees();
+        let v = m.variogram;
+        let daz = (v.azimuth - strike).rem_euclid(180.0);
+        assert!(daz.min(180.0 - daz) < 3.0, "{v:?}");
+        assert!((v.dip - 60.0).abs() < 3.0, "{v:?}");
+        let (ok, iw) = (m.xval_ok.unwrap(), m.xval_idw.unwrap());
+        assert!(
+            ok.rmse < iw.rmse && ok.correlation > iw.correlation,
+            "{ok:?} {iw:?}"
+        );
+        assert!((ok.slope - 1.0).abs() < 0.3, "{ok:?}");
+    }
+
+    #[test]
+    fn the_rare_earth_tab_works_from_the_auger_data() {
+        let p = Project::demo();
+        let h = ree_page::holes(&p).expect("demo auger table");
+        assert!(h.len() > 50);
+        let page = processing::page(&p, &q(&[("tab", "ree")])).into_string();
+        assert!(
+            page.contains("The clay blanket") && page.contains("Cascade, stage by stage"),
+            "{page}"
+        );
+        let hand = processing::page(&p, &q(&[("tab", "ree"), ("feed", "hand")])).into_string();
+        assert!(!hand.contains("The clay blanket"));
     }
 
     #[test]

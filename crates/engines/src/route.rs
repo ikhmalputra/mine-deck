@@ -341,6 +341,116 @@ pub fn back_test(price: f64, social_bonus: f64) -> Vec<(Case, Verdict, bool)> {
         .collect()
 }
 
+/// How much each profile input may be off, for the robustness test: oxide,
+/// sulphide share and GRG ± 0.15 absolute, PRI ± 30%, grade ± 25%, and
+/// operating and capital costs ± 30%. Uniform, independent.
+pub const PROFILE_SPREAD: &str =
+    "oxide, sulphide share and GRG ±15 points; PRI ±30%; grade ±25%; costs ±30%";
+
+/// Share of plausible profiles around a case for which the selector still
+/// picks a route the mine actually built.
+pub fn robustness(c: &Case, price: f64, social_bonus: f64, draws: u32, seed: u64) -> f64 {
+    let mut rng = mine_deck_platform::SplitMix64::new(seed);
+    let mut hits = 0u32;
+    for _ in 0..draws {
+        let mut u = |w: f64| (2.0 * rng.next_f64() - 1.0) * w;
+        let p = c.profile;
+        let o = OreProfile {
+            oxide: (p.oxide + u(0.15)).clamp(0.0, 1.0),
+            sulphide_hosted: (p.sulphide_hosted + u(0.15)).clamp(0.0, 1.0),
+            pri: (p.pri * (1.0 + u(0.3))).max(0.0),
+            grg: (p.grg + u(0.15)).clamp(0.0, 1.0),
+            grade: (p.grade * (1.0 + u(0.25))).max(0.05),
+            ..p
+        };
+        let cost = 1.0 + u(0.3);
+        let top = select_with_costs(&o, price, social_bonus, cost, cost).remove(0);
+        if c.actual.contains(&top.route.key) {
+            hits += 1;
+        }
+    }
+    f64::from(hits) / f64::from(draws.max(1))
+}
+
+/// [`select`] with operating and capital costs scaled.
+pub fn select_with_costs(
+    o: &OreProfile,
+    price: f64,
+    social_bonus: f64,
+    opex_x: f64,
+    capex_x: f64,
+) -> Vec<Verdict> {
+    let mut v = select(o, price, social_bonus);
+    for x in v.iter_mut() {
+        let bonus = if x.route.cyanide { 0.0 } else { social_bonus };
+        let net = x.net_per_tonne + x.route.opex * (1.0 - opex_x);
+        x.net_per_tonne = net;
+        x.score = net * (1.0 + bonus) - x.route.capex_per_tpa * capex_x * 0.12;
+    }
+    v.sort_by(|a, b| {
+        a.excluded
+            .is_some()
+            .cmp(&b.excluded.is_some())
+            .then(b.score.total_cmp(&a.score))
+    });
+    v
+}
+
+/// One input's tipping point.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Tipping {
+    /// Input name.
+    pub input: &'static str,
+    /// Its current value.
+    pub now: f64,
+    /// The nearest value (within the input's range) at which the top route
+    /// changes, if any.
+    pub at: Option<f64>,
+    /// The route chosen beyond it.
+    pub becomes: Option<&'static str>,
+}
+
+/// For each input, the nearest value at which the recommended route changes,
+/// scanning the input across its range with the others held.
+pub fn tipping_points(o: &OreProfile, price: f64, social_bonus: f64) -> Vec<Tipping> {
+    let base = select(o, price, social_bonus)[0].route.key;
+    type Set = fn(&mut OreProfile, f64);
+    let inputs: [(&'static str, f64, f64, f64, Set); 5] = [
+        ("Oxide share", o.oxide, 0.0, 1.0, |p, v| p.oxide = v),
+        ("Gold in sulphides", o.sulphide_hosted, 0.0, 1.0, |p, v| {
+            p.sulphide_hosted = v
+        }),
+        ("Preg-robbing index", o.pri, 0.0, 2.0, |p, v| p.pri = v),
+        ("Gravity-recoverable gold", o.grg, 0.0, 0.8, |p, v| {
+            p.grg = v
+        }),
+        ("Head grade, g/t", o.grade, 0.3, 8.0, |p, v| p.grade = v),
+    ];
+    inputs
+        .iter()
+        .map(|&(name, now, lo, hi, set)| {
+            let mut best: Option<(f64, &'static str)> = None;
+            for i in 0..=400 {
+                let v = lo + (hi - lo) * i as f64 / 400.0;
+                let mut p = *o;
+                set(&mut p, v);
+                let top = select(&p, price, social_bonus).remove(0);
+                if top.route.key != base
+                    && best.is_none_or(|(b, _)| (v - now).abs() < (b - now).abs())
+                {
+                    best = Some((v, top.route.short));
+                }
+            }
+            Tipping {
+                input: name,
+                now,
+                at: best.map(|b| b.0),
+                becomes: best.map(|b| b.1),
+            }
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -350,6 +460,30 @@ mod tests {
         for (c, top, hit) in back_test(3600.0, 0.15) {
             assert!(hit, "{} picked {}", c.profile.name, top.route.short);
         }
+    }
+
+    #[test]
+    fn picks_hold_for_most_plausible_profiles() {
+        for c in &PAHANG_CASES {
+            let r = robustness(c, 3600.0, 0.15, 400, 7);
+            assert!(r > 0.6, "{}: {r}", c.profile.name);
+        }
+    }
+
+    #[test]
+    fn unit_cost_scaling_is_neutral() {
+        let o = PAHANG_CASES[2].profile;
+        let a = select(&o, 3600.0, 0.15);
+        let b = select_with_costs(&o, 3600.0, 0.15, 1.0, 1.0);
+        assert_eq!(a[0].route.key, b[0].route.key);
+        assert!((a[0].score - b[0].score).abs() < 1e-9);
+    }
+
+    #[test]
+    fn penjom_tips_away_from_resin_when_preg_robbing_falls() {
+        let t = tipping_points(&PAHANG_CASES[1].profile, 3600.0, 0.15);
+        let pri = t.iter().find(|t| t.input == "Preg-robbing index").unwrap();
+        assert!(pri.at.is_some_and(|v| v < 1.4), "{pri:?}");
     }
 
     #[test]

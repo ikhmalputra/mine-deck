@@ -353,24 +353,41 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             }
             div.grid.g2e.out #ex-vario style="margin-top:14px" {
                 div.card {
-                    h2 { "Variogram of the composites" }
+                    h2 { "Directional variograms" }
                     (PreEscaped(variogram_svg(&m)))
-                    p.small.muted { "Points: experimental semivariogram, " (crate::project::LAG) " m lags, sized by pairs. Line: spherical model fitted by weighted least squares (Cressie weights). Omnidirectional: set anisotropy per domain once the geologists have read the variogram map." }
+                    p.small.muted { "Points: experimental semivariograms along the three axes of the fitted ellipsoid (±22.5° cones, " (crate::project::LAG) " m lags, sized by pairs). Lines: the spherical model along each axis. Nugget and sill come from the omnidirectional variogram; ranges are fitted per axis by weighted least squares (Cressie weights)." }
                 }
                 div.card {
-                    h2 { "Model and method" }
+                    h2 { "Model, orientation and proof" }
+                    @let v = m.variogram;
                     table.t { tbody {
-                        tr { td { "Nugget" } td.n { (format!("{:.3}", m.variogram.nugget)) } td.n.muted { (format!("{:.0}% of sill", m.variogram.nugget / (m.variogram.nugget + m.variogram.sill).max(1e-12) * 100.0)) } }
-                        tr { td { "Spherical partial sill" } td.n { (format!("{:.3}", m.variogram.sill)) } td {} }
-                        tr { td { "Range" } td.n { (format!("{:.0} m", m.variogram.range)) } td.n.muted { "the distance beyond which grades are unrelated" } }
-                        tr { td { "Composite variance" } td.n { (format!("{:.3}", variance_of(&m.composite_grades))) } td {} }
+                        tr { td { "Plane through the mineralised composites" } td.n { (format!("strike {:03.0}°, dip {:.0}°", v.azimuth, v.dip)) } td.n.muted { (m.aniso.plane_points) " composites in the top quarter by grade" } }
+                        tr { td { "Major axis" } td.n { (format!("{:.0} m", v.range)) } td.n.muted { (format!("rake {:.0}° from strike, in the plane", v.rake)) } }
+                        tr { td { "Semi-major axis" } td.n { (format!("{:.0} m", v.range * v.minor_ratio)) } td.n.muted { "in the plane, at right angles" } }
+                        tr { td { "Minor axis" } td.n { (format!("{:.0} m", v.range * v.vert_ratio)) } td.n.muted { "across the plane (thickness direction)" } }
+                        tr { td { "Nugget" } td.n { (format!("{:.3}", v.nugget)) } td.n.muted { (format!("{:.0}% of the sill", v.nugget / (v.nugget + v.sill).max(1e-12) * 100.0)) } }
+                        tr { td { "Sill (nugget + spherical)" } td.n { (format!("{:.3}", v.nugget + v.sill)) } td.n.muted { (format!("composite variance {:.3}", variance_of(&m.composite_grades))) } }
                     } }
+                    h3 { "Cross-validation: each hole estimated without itself" }
+                    @if let (Some(ok), Some(iw)) = (m.xval_ok, m.xval_idw) {
+                        table.t {
+                            thead { tr { th { "" } th.n { "Kriging" } th.n { "Inverse distance" } th { "Best" } } }
+                            tbody {
+                                tr { td { "Correlation, estimate to truth" } td.n { b { (format!("{:.2}", ok.correlation)) } } td.n { (format!("{:.2}", iw.correlation)) } td.small.muted { "1" } }
+                                tr { td { "RMSE, g/t" } td.n { b { (format!("{:.2}", ok.rmse)) } } td.n { (format!("{:.2}", iw.rmse)) } td.small.muted { "low" } }
+                                tr { td { "Mean error (bias), g/t" } td.n { (signed3(ok.mean_error)) } td.n { (signed3(iw.mean_error)) } td.small.muted { "0" } }
+                                tr { td { "Slope, truth on estimate" } td.n { (format!("{:.2}", ok.slope)) } td.n { (format!("{:.2}", iw.slope)) } td.small.muted { "1 (no conditional bias)" } }
+                            }
+                        }
+                        p.small.muted { (ok.n) " composites that both methods could estimate from other holes. Leaving out a whole hole (not one sample) stops the down-hole neighbours from flattering either method. Inverse distance searches a 55 m sphere; kriging searches the fitted ellipsoid, so it follows the dipping zone." }
+                    } @else {
+                        p.muted { "Too few composites to cross-validate." }
+                    }
                     @let (ki, kv) = method_compare(&m, s.cutoff, block_t);
                     @if let Some((mean_var, rel)) = kv {
-                        p { "Mean kriging variance over estimated blocks " b { (format!("{mean_var:.3}")) } ", " (format!("{:.0}%", rel * 100.0)) " of the composite variance. Blocks with high variance are where the next holes add most." }
+                        p.small { "Mean kriging variance " b { (format!("{mean_var:.3}")) } " (" (format!("{:.0}%", rel * 100.0)) " of the composite variance): high-variance blocks are where the next holes add most." }
                     }
-                    p.small.muted { (ki) }
-                    p.small.muted { "Kriging reference checks: weights sum to one, exact at a datum without nugget, the symmetric two-point textbook variance, and the fit recovering a known model (" a href="/engines" { "Engines" } ")." }
+                    p.small.muted { (ki) @if m.fallback > 0 { " " (m.fallback) " blocks inside IDW's 55 m but outside the kriging ellipsoid keep their inverse-distance grade." } }
                 }
             }
             div.grid.g2e.out #ex-est style="margin-top:14px" {
@@ -437,78 +454,73 @@ fn method_compare(m: &Model, cutoff: f64, block_t: f64) -> (String, Option<(f64,
 }
 
 fn variogram_svg(m: &Model) -> String {
-    if m.lags.is_empty() {
+    let dirs = [
+        ("major", "#e2b44a", &m.aniso.major, 1.0),
+        (
+            "semi-major",
+            "#4fb3a9",
+            &m.aniso.semi,
+            m.variogram.minor_ratio,
+        ),
+        (
+            "minor (across)",
+            "#e0604f",
+            &m.aniso.minor,
+            m.variogram.vert_ratio,
+        ),
+    ];
+    if dirs.iter().all(|d| d.2.is_empty()) {
         return "<p class=muted>Too few composites for a variogram.</p>".into();
     }
-    let hmax = m.lags.iter().map(|l| l.h).fold(0.0, f64::max) * 1.05;
-    let gmax = m
-        .lags
+    let hmax = dirs
         .iter()
-        .map(|l| l.gamma)
-        .fold(m.variogram.nugget + m.variogram.sill, f64::max)
-        * 1.15;
+        .flat_map(|d| d.2.iter().map(|l| l.h))
+        .fold(0.0, f64::max)
+        * 1.05;
+    let sill = m.variogram.nugget + m.variogram.sill;
+    let gmax = dirs
+        .iter()
+        .flat_map(|d| d.2.iter().map(|l| l.gamma))
+        .fold(sill, f64::max)
+        * 1.1;
     let f = Frame {
         x0: 0.0,
         x1: hmax,
         y0: 0.0,
         y1: gmax,
         w: 520.0,
-        h: 240.0,
+        h: 260.0,
         pad: 40.0,
     };
     let mut s = f.open("chart");
     s.push_str(&f.axes("separation, m", "γ(h)"));
-    let pmax = m.lags.iter().map(|l| l.pairs).max().unwrap_or(1) as f64;
-    for l in &m.lags {
-        let _ = write!(
-            s,
-            "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{:.1}\" fill=\"#e2b44a\" fill-opacity=0.8><title>{:.0} m: γ {:.3}, {} pairs</title></circle>",
-            f.px(l.h),
-            f.py(l.gamma),
-            2.0 + 4.0 * (l.pairs as f64 / pmax).sqrt(),
-            l.h,
-            l.gamma,
-            l.pairs
-        );
+    let pmax = dirs
+        .iter()
+        .flat_map(|d| d.2.iter().map(|l| l.pairs))
+        .max()
+        .unwrap_or(1) as f64;
+    for (k, (name, col, lags, ratio)) in dirs.iter().enumerate() {
+        for l in lags.iter() {
+            let _ = write!(s, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"{:.1}\" fill=\"{col}\" fill-opacity=0.75><title>{name}, {:.0} m: γ {:.3}, {} pairs</title></circle>", f.px(l.h), f.py(l.gamma), 1.5 + 4.0 * (l.pairs as f64 / pmax).sqrt(), l.h, l.gamma, l.pairs);
+        }
+        let model = mine_deck_engines::kriging::Variogram {
+            range: m.variogram.range * ratio,
+            ..m.variogram
+        };
+        let mut d = String::new();
+        for i in 0..=80 {
+            let h = hmax * i as f64 / 80.0;
+            let _ = write!(
+                d,
+                "{}{:.1} {:.1}",
+                if i == 0 { "M" } else { "L" },
+                f.px(h),
+                f.py(model.gamma(h))
+            );
+        }
+        let _ = write!(s, "<path d=\"{d}\" fill=none stroke=\"{col}\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" class=tl style=\"fill:{col}\">{name}: {:.0} m</text>", f.px(hmax) - 130.0, f.py(gmax) + 14.0 + 13.0 * k as f64, model.range);
     }
-    let mut d = String::new();
-    for i in 0..=80 {
-        let h = hmax * i as f64 / 80.0;
-        let _ = write!(
-            d,
-            "{}{:.1} {:.1}",
-            if i == 0 { "M" } else { "L" },
-            f.px(h),
-            f.py(m.variogram.gamma(h))
-        );
-    }
-    let _ = write!(
-        s,
-        "<path d=\"{d}\" fill=none stroke=\"#4fb3a9\" stroke-width=2 />"
-    );
-    let sill = m.variogram.nugget + m.variogram.sill;
-    let _ = write!(
-        s,
-        "<line x1=\"{:.1}\" x2=\"{:.1}\" y1=\"{:.1}\" y2=\"{:.1}\" stroke=\"#8fa3bf\" stroke-dasharray=\"4 4\" /><text x=\"{:.1}\" y=\"{:.1}\" class=tl>sill</text>",
-        f.px(0.0),
-        f.px(hmax),
-        f.py(sill),
-        f.py(sill),
-        f.px(hmax) - 24.0,
-        f.py(sill) - 4.0
-    );
-    if m.variogram.range < hmax {
-        let x = f.px(m.variogram.range);
-        let _ = write!(
-            s,
-            "<line x1=\"{x:.1}\" x2=\"{x:.1}\" y1=\"{:.1}\" y2=\"{:.1}\" stroke=\"#8fa3bf\" stroke-dasharray=\"4 4\" /><text x=\"{:.1}\" y=\"{:.1}\" class=tl>range {:.0} m</text>",
-            f.py(0.0),
-            f.py(sill),
-            x + 4.0,
-            f.py(sill * 0.2),
-            m.variogram.range
-        );
-    }
+    let _ = write!(s, "<line x1=\"{:.1}\" x2=\"{:.1}\" y1=\"{:.1}\" y2=\"{:.1}\" stroke=\"#8fa3bf\" stroke-dasharray=\"4 4\" />", f.px(0.0), f.px(hmax), f.py(sill), f.py(sill));
     s.push_str("</svg>");
     s
 }
@@ -743,4 +755,14 @@ fn section_svg(
     }
     o.push_str("</svg>");
     o
+}
+
+/// Signed to three decimals, without a "-0.000" for values that round to zero.
+fn signed3(v: f64) -> String {
+    let r = (v * 1000.0).round() / 1000.0;
+    if r == 0.0 {
+        "0.000".into()
+    } else {
+        format!("{r:+.3}")
+    }
 }

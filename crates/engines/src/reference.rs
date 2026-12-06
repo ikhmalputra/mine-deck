@@ -3,7 +3,9 @@
 //! The same list runs in `cargo test` (`tests/reference.rs`) and from the
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
-use crate::{comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty};
+use crate::{
+    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty,
+};
 
 /// How a result is compared with its reference.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -110,6 +112,7 @@ pub fn checks() -> Vec<Check> {
         azimuth: 0.0,
         minor_ratio: 1.0,
         vert_ratio: 1.0,
+        ..kriging::Variogram::default()
     };
     let k = kriging::krige_at(
         &two,
@@ -231,6 +234,18 @@ pub fn checks() -> Vec<Check> {
             reference: "Kremser: E 2, N 3 leaves 1/15 unextracted",
             expected: 1.0 / 15.0,
             got: ree::kremser_unextracted(2.0, 3.0),
+            tolerance: Tolerance::Abs(1e-12),
+        },
+        Check {
+            engine: cascade::ENGINE,
+            reference: "Stage-by-stage solver, one element, extraction only: E 2, N 3 → Kremser 1/15",
+            expected: 1.0 / 15.0,
+            got: {
+                let mut feed = [0.0; 15];
+                feed[0] = 1.0;
+                let b = cascade::Battery { extract: 3, scrub: 0, o_f: 1.0, s_f: 0.0, feed, d: [2.0; 15] };
+                cascade::solve(&b).raffinate[0]
+            },
             tolerance: Tolerance::Abs(1e-12),
         },
         Check {

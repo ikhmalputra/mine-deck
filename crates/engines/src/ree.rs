@@ -186,6 +186,123 @@ pub fn front_end(p: &FrontEnd) -> FrontEndResult {
     }
 }
 
+/// The share of the clay's thorium that may report to the MREC before the
+/// MREC reaches 1 Bq/g, holding everything else.
+pub fn th_share_at_limit(p: &FrontEnd) -> Option<f64> {
+    let r = front_end(&FrontEnd {
+        th_to_mrec: 1.0,
+        ..*p
+    });
+    if r.th_ppm_mrec <= 0.0 {
+        return None;
+    }
+    Some(TH_PPM_PER_BQ_G / r.th_ppm_mrec)
+}
+
+/// One auger or drill interval of clay.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct ClayInterval {
+    /// Top, m below surface.
+    pub from: f64,
+    /// Bottom, m.
+    pub to: f64,
+    /// Each element as oxide, ppm, in [`ELEMENTS`] order.
+    pub reo_ppm: [f64; 15],
+    /// Share of the TREO that ammonium-sulfate desorption leaches (0–1).
+    pub leachable: f64,
+    /// Thorium, ppm.
+    pub th_ppm: f64,
+}
+
+impl ClayInterval {
+    /// Total rare-earth oxide, ppm.
+    pub fn treo(&self) -> f64 {
+        self.reo_ppm.iter().sum()
+    }
+}
+
+/// An in-situ clay resource above a TREO cut-off.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Clay {
+    /// Holes with at least one interval above cut-off.
+    pub holes: usize,
+    /// Tonnes of clay.
+    pub tonnes: f64,
+    /// Mean TREO, ppm (length-weighted).
+    pub treo_ppm: f64,
+    /// Mean leachable share (TREO-weighted).
+    pub leachable: f64,
+    /// Distribution, % of TREO.
+    pub dist: [f64; 15],
+    /// Mean thorium, ppm.
+    pub th_ppm: f64,
+    /// Mean mineralised thickness per hole, m.
+    pub thickness: f64,
+}
+
+/// Summarise holes (each a list of intervals) above a TREO cut-off. Each hole
+/// stands for `area` m² of ground (its share of the auger grid).
+pub fn clay(holes: &[&[ClayInterval]], cutoff_ppm: f64, area: f64, density: f64) -> Clay {
+    let (mut len, mut treo_l, mut leach_t, mut th_l) = (0.0, 0.0, 0.0, 0.0);
+    let mut el = [0.0; 15];
+    let mut used = 0;
+    for h in holes {
+        let mut any = false;
+        for iv in h.iter().filter(|iv| iv.treo() >= cutoff_ppm) {
+            let l = (iv.to - iv.from).max(0.0);
+            let t = iv.treo();
+            len += l;
+            treo_l += t * l;
+            leach_t += iv.leachable * t * l;
+            th_l += iv.th_ppm * l;
+            for (e, v) in el.iter_mut().zip(iv.reo_ppm) {
+                *e += v * l;
+            }
+            any = true;
+        }
+        used += usize::from(any);
+    }
+    let total: f64 = el.iter().sum();
+    let mut dist = [0.0; 15];
+    if total > 0.0 {
+        for k in 0..15 {
+            dist[k] = el[k] / total * 100.0;
+        }
+    }
+    Clay {
+        holes: used,
+        tonnes: len * area * density,
+        treo_ppm: if len > 0.0 { treo_l / len } else { 0.0 },
+        leachable: if treo_l > 0.0 { leach_t / treo_l } else { 0.0 },
+        dist,
+        th_ppm: if len > 0.0 { th_l / len } else { 0.0 },
+        thickness: if used > 0 { len / used as f64 } else { 0.0 },
+    }
+}
+
+/// Realisations of the resource by resampling holes with replacement (the
+/// bootstrap): the spread says how much the answer depends on which holes
+/// happened to be drilled.
+pub fn clay_realisations(
+    holes: &[&[ClayInterval]],
+    cutoff_ppm: f64,
+    area: f64,
+    density: f64,
+    n: u32,
+    seed: u64,
+) -> Vec<Clay> {
+    let mut rng = mine_deck_platform::SplitMix64::new(seed);
+    let k = holes.len();
+    (0..n)
+        .map(|_| {
+            let pick: Vec<&[ClayInterval]> = (0..k)
+                .map(|_| holes[((rng.next_f64() * k as f64) as usize).min(k.saturating_sub(1))])
+                .collect();
+            clay(&pick, cutoff_ppm, area, density)
+        })
+        .collect()
+}
+
 /// Fenske minimum stages at total reflux for a binary split, given the purity
 /// of the more-extracted element in the extract and of the other in the
 /// raffinate.
@@ -405,6 +522,46 @@ mod tests {
         assert!(f.closure().abs() < 1e-9);
         let by: f64 = f.by_element.iter().map(|e| e.mrec).sum();
         assert!((by - f.mrec_treo).abs() < 1e-9);
+    }
+
+    #[test]
+    fn th_limit_share_gives_one_bq_per_g() {
+        let p = FrontEnd::default();
+        let share = th_share_at_limit(&p).unwrap();
+        let r = front_end(&FrontEnd {
+            th_to_mrec: share,
+            ..p
+        });
+        assert!((r.th_bq_g - 1.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn clay_summary_weights_by_length() {
+        let mut a = [0.0; 15];
+        a[0] = 1000.0;
+        let mut b = [0.0; 15];
+        b[0] = 400.0;
+        let h1 = [
+            ClayInterval {
+                from: 0.0,
+                to: 1.0,
+                reo_ppm: a,
+                leachable: 0.5,
+                th_ppm: 20.0,
+            },
+            ClayInterval {
+                from: 1.0,
+                to: 4.0,
+                reo_ppm: b,
+                leachable: 0.5,
+                th_ppm: 20.0,
+            },
+        ];
+        let c = clay(&[&h1], 0.0, 100.0, 1.5);
+        assert!((c.treo_ppm - 550.0).abs() < 1e-9);
+        assert!((c.tonnes - 600.0).abs() < 1e-9);
+        let c = clay(&[&h1], 500.0, 100.0, 1.5);
+        assert!((c.treo_ppm - 1000.0).abs() < 1e-9 && (c.tonnes - 150.0).abs() < 1e-9);
     }
 
     #[test]
