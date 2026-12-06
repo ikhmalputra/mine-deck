@@ -126,6 +126,7 @@ const CSS: &str = r#"
 .scene .keys{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--muted);pointer-events:none}
 .scene .tip{position:absolute;right:10px;top:10px;background:#0b0f17e6;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;max-width:280px}
 .ctl3d{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow:auto}
+.ctl3d>*{flex-shrink:0}
 .ctl3d .modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .ctl3d .modes label{display:block;cursor:pointer}
 .ctl3d .modes input{display:none}
@@ -141,7 +142,9 @@ const CSS: &str = r#"
 .ctl3d .layers{display:grid;grid-template-columns:1fr 1fr;font-size:12px;gap:2px}
 .ctl3d details summary{cursor:pointer;font-weight:600;font-size:12px;margin:4px 0}
 .tchart .tb{fill:#34445f}.tchart .tb.on{fill:var(--acc)}
-.tchart .tl{fill:var(--muted);font-size:10px}
+.tchart .tl,.qchart .tl{fill:var(--muted);font-size:10px}
+.scene .lbl.tgt{background:#e2b44a;color:#1b1405;font-weight:700}.scene .lbl.tgt.hot{outline:2px solid #fff}.scene .lbl.nxt{background:#4fb3a9;color:#08201d;font-weight:700}.scene .lbl.sheet{background:#0b0f17d0;color:#e6ebf3;font-size:11px;font-weight:600}
+.ctlsx .ev{cursor:pointer;font-size:12px;padding:5px 8px}
 @media(max-width:900px){.scene{grid-template-columns:1fr}.scene .view{height:55vh}.ctl3d{max-height:none}}
 .deep{margin:14px 0}.deep>summary{cursor:pointer;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-weight:600;color:var(--acc)}.deep>summary::before{content:'▸ ';}.deep[open]>summary::before{content:'▾ ';}.deep[open]>summary{margin-bottom:12px}
 .sim{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;margin:10px 0 16px}

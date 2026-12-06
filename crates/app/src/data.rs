@@ -419,10 +419,11 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
 }
 
 pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
-    let tab = qs.get("tab").map(String::as_str).unwrap_or("tables");
+    let tab = qs.get("tab").map(String::as_str).unwrap_or("scene");
     let msg = qs.get("msg");
     let err = qs.get("err");
     let tabs = [
+        ("scene", "In 3-D: the lab stream"),
         ("tables", "Tables"),
         ("quality", "Quality (QA/QC)"),
         ("log", "Change log"),
@@ -430,13 +431,14 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
     ];
     html! {
         h1 { "Data centre" }
-        p.lede { "Every table in the project in one place. Filter, sort, fix cells, cap outliers, handle below-detection values, derive and join columns, check the lab's quality controls, and import or export CSV. Every change is written to a tamper-evident log, and the other centres use the data as soon as it changes." }
+        p.lede { "Every table in the project in one place, starting with every sample in 3-D, replayed in the order the lab reported it so you can see which numbers to trust. Filter, sort, fix cells, cap outliers, handle below-detection values, derive and join columns, check the lab's quality controls, and import or export CSV. Every change is written to a tamper-evident log, and the other centres use the data as soon as it changes." }
         @if let Some(m) = msg { div.flash { (m) } }
         @if let Some(e) = err { div.flash.err { (e) } }
         div.tabs {
             @for (k, label) in tabs { a href={"/data?tab=" (k)} class=@if k == tab { "on" } { (label) } }
         }
         @match tab {
+            "scene" => (crate::live::data_hero()),
             "quality" => (quality(p, qs)),
             "log" => (log(p)),
             "import" => (import_page(p)),

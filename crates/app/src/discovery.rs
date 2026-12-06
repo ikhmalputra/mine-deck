@@ -409,7 +409,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     ];
     html! {
         h1 { "Discovery centre" }
-        p.lede { "Combine every evidence layer into one prospectivity map, see how sure it is, rank the targets and decide where the next soil or auger sample is worth most. Move a weight and the map, targets and sample plan update." }
+        p.lede { "The tenement in 3-D. Watch five kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
+        (crate::live::discovery_hero(q))
+        details.deep {
+        summary { "Behind the map: evidence layers, the flat map, ranked targets and where to sample next" }
         form.live action="/discovery" {
             div.grid.side {
                 div {
@@ -498,6 +501,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                 }
             }
+        }
         }
     }
 }

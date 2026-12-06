@@ -13,6 +13,7 @@ mod discovery;
 mod exploration;
 mod home;
 mod layout;
+mod live;
 mod processing;
 mod project;
 mod ree_page;
@@ -108,6 +109,30 @@ async fn scene_js() -> Response {
         include_str!("scene3d.js"),
     )
         .into_response()
+}
+
+fn json(v: serde_json::Value) -> Response {
+    ([(header::CONTENT_TYPE, "application/json")], v.to_string()).into_response()
+}
+
+fn js(src: &'static str) -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        src,
+    )
+        .into_response()
+}
+
+async fn discovery_json(State(s): State<Shared>, Query(q): Q) -> Response {
+    json(live::discovery_json(&s.read().expect("lock"), &q))
+}
+
+async fn data_json(State(s): State<Shared>, Query(q): Q) -> Response {
+    json(live::data_json(&s.read().expect("lock"), &q))
+}
+
+async fn gold_json(State(s): State<Shared>, Query(q): Q) -> Response {
+    json(live::gold_json(&s.read().expect("lock"), &q))
 }
 
 async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -275,6 +300,21 @@ async fn main() {
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
+        .route("/discovery/scene.json", get(discovery_json))
+        .route("/data/scene.json", get(data_json))
+        .route("/processing/gold.json", get(gold_json))
+        .route(
+            "/assets/discover3d.js",
+            get(|| async { js(include_str!("discover3d.js")) }),
+        )
+        .route(
+            "/assets/data3d.js",
+            get(|| async { js(include_str!("data3d.js")) }),
+        )
+        .route(
+            "/assets/goldsim.js",
+            get(|| async { js(include_str!("goldsim.js")) }),
+        )
         .with_state(state);
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
@@ -516,5 +556,100 @@ mod tests {
         assert!(ex.contains("data-scene=\"explore\"") && ex.contains("/assets/scene3d.js"));
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
         assert!(re.contains("data-sim=\"sx\"") && re.contains("/assets/sxsim.js"));
+    }
+
+    #[test]
+    fn the_discovery_data_and_gold_scenes_have_their_data() {
+        let p = Project::demo();
+        let empty = HashMap::new();
+        // Discovery: re-ranking the engine's own draws gives its own map.
+        let d = live::discovery_json(&p, &empty);
+        let layers = d["layers"].as_array().unwrap();
+        let n = d["terrain"].as_array().unwrap().len();
+        let top = (n as f64 * d["top_share"].as_f64().unwrap()).ceil() as usize;
+        let vals: Vec<Vec<f64>> = layers
+            .iter()
+            .map(|l| {
+                l["values"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(|v| v.as_f64().unwrap())
+                    .collect()
+            })
+            .collect();
+        let mut count = vec![0u32; n];
+        let mut used = 0;
+        for w in d["draws"].as_array().unwrap() {
+            let w: Vec<f64> = w
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|v| v.as_f64().unwrap())
+                .collect();
+            let tot: f64 = w.iter().sum();
+            if tot <= 0.0 {
+                continue;
+            }
+            used += 1;
+            let score: Vec<f64> = (0..n)
+                .map(|c| vals.iter().zip(&w).map(|(v, w)| v[c] * w).sum::<f64>() / tot)
+                .collect();
+            let mut order: Vec<usize> = (0..n).collect();
+            order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
+            for &c in &order[..top] {
+                count[c] += 1;
+            }
+        }
+        let p_top = d["map"]["p_top"].as_array().unwrap();
+        for c in 0..n {
+            let want = p_top[c].as_f64().unwrap();
+            assert!(
+                (f64::from(count[c]) / f64::from(used) - want).abs() < 1e-3,
+                "cell {c}"
+            );
+        }
+        assert!(!d["targets"].as_array().unwrap().is_empty());
+
+        // Data: every assay sits in a batch, and the planted problems fail.
+        let s = live::data_json(&p, &empty);
+        let batches = s["batches"].as_array().unwrap();
+        let names: Vec<&str> = batches
+            .iter()
+            .map(|b| b["name"].as_str().unwrap())
+            .collect();
+        assert!(s["assays"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|a| names.contains(&a[2].as_str().unwrap())));
+        let failed: Vec<&str> = batches
+            .iter()
+            .filter(|b| b["verdict"] == "fail")
+            .map(|b| b["name"].as_str().unwrap())
+            .collect();
+        assert!(
+            failed.contains(&"B023") && failed.contains(&"B052"),
+            "{failed:?}"
+        );
+
+        // Gold: the CIL steady state balances and sits near the assumption.
+        let g = live::gold_json(&p, &empty);
+        let st = &g["steady"];
+        let total = st["recovery"].as_f64().unwrap()
+            + st["solid_loss"].as_f64().unwrap()
+            + st["soluble_loss"].as_f64().unwrap();
+        assert!((total - 1.0).abs() < 1e-9);
+        assert!(st["recovery"].as_f64().unwrap() > 0.7);
+
+        assert!(discovery::page(&p, &empty)
+            .into_string()
+            .contains("data-scene=\"discover\""));
+        assert!(data::page(&p, &empty)
+            .into_string()
+            .contains("data-scene=\"data\""));
+        assert!(processing::page(&p, &empty)
+            .into_string()
+            .contains("data-sim=\"gold\""));
     }
 }

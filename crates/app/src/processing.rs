@@ -255,6 +255,9 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
     let r = run(p, &s);
     let pp = s.plant;
     html! {
+        (crate::live::gold_hero())
+        details.deep {
+        summary { "Behind the simulation: feed, plant and money settings, the balance to the gram, and NPV" }
         form.live action="/processing" {
             input type="hidden" name="tab" value="gold";
             div.grid.side {
@@ -308,6 +311,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                 }
             }
+        }
         }
     }
 }

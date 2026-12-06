@@ -8,6 +8,7 @@
 //! how far it can be trusted until its published reference is added.
 
 pub mod cascade;
+pub mod cil;
 pub mod comminution;
 pub mod datums;
 pub mod drillhole;

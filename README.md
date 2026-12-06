@@ -20,12 +20,14 @@ cargo test                             # unit, property and reference tests
 cargo run -p mine-deck-cli -- check    # every engine against its published reference
 ```
 
-The app has four centres: **Discovery** (prospectivity, targets, where to sample next),
-**Data** (view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
+The app has four centres, each opening on a live view: **Discovery** (the tenement in 3-D, the
+evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
+where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
+controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
 **Exploration** (the deposit in 3-D, the drilling campaign and a pit dug year by year; plan and
-section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (gold
-flowsheet, mass balance, power and reagents, cash flow and NPV range; a live simulation of the
-rare-earth SX plant).
+section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
+plant and the rare-earth SX plant running live; route selection, mass balance, power and
+reagents, cash flow and NPV range).
 See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
 such on every screen, until you import real data.
 
@@ -40,7 +42,7 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   E5 prospectivity and the E7 screening rule, E9 volumetric Monte Carlo, E10 variogram fitting
   and 3-D anisotropic two-pass ordinary block kriging with cross-validation, E17 gold plant
   balance and route selection (back-tested on the four Pahang gold mines, with robustness,
-  tipping points and diagnostic-leach caps), E18 REE front end from auger data to NPV with a
+  tipping points and diagnostic-leach caps) and CIL kinetics tank by tank, E18 REE front end from auger data to NPV with a
   tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
   with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
   shells by floating cone and E15 schedule (screening).

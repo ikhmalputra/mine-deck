@@ -513,6 +513,7 @@
       (best[10] === null ? '' : 'first reached by hole ' + this.s.holes[best[10]].id);
   };
 
-  window.MineDeck3D = { Viewer: Viewer, Explore: Explore, box: box, prism: prism, gradeColour: gradeColour };
+  window.MineDeck3D = { Viewer: Viewer, Explore: Explore, box: box, prism: prism, gradeColour: gradeColour, T0: T0,
+    m: { sub: sub, add: add, scl: scl, dot: dot, cross: cross, norm: norm } };
   document.querySelectorAll('[data-scene=explore]').forEach(function (el) { new Explore(el); });
 })();

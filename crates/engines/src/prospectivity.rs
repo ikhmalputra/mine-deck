@@ -81,6 +81,20 @@ pub struct Map {
     pub realisations: u32,
 }
 
+/// The weights each realisation draws, in order: one row per realisation,
+/// one weight per layer, normal about the set weight, floored at zero.
+pub fn draws(layers: &[Layer], n: u32, seed: u64) -> Vec<Vec<f64>> {
+    (0..n)
+        .map(|index| {
+            let mut rng = Realisation { index, seed }.stream(ENGINE);
+            layers
+                .iter()
+                .map(|l| (l.weight + l.weight_sd * rng.next_normal()).max(0.0))
+                .collect()
+        })
+        .collect()
+}
+
 /// Combine `layers` over `n` realisations of the weights.
 ///
 /// Returns `None` if there are no layers, the layers do not match the grid,
@@ -100,12 +114,7 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
     let mut order: Vec<usize> = (0..cells).collect();
     let k_top = ((cells as f64) * top_share).ceil().max(1.0) as usize;
     let mut used = 0u32;
-    for index in 0..n {
-        let mut rng = Realisation { index, seed }.stream(ENGINE);
-        let w: Vec<f64> = layers
-            .iter()
-            .map(|l| (l.weight + l.weight_sd * rng.next_normal()).max(0.0))
-            .collect();
+    for w in draws(layers, n, seed) {
         let total: f64 = w.iter().sum();
         if total <= 0.0 {
             continue;
@@ -123,7 +132,8 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
             sum[c] += score[c];
             sum2[c] += score[c] * score[c];
         }
-        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]));
+        // Ties go to the lower cell index, so any re-ranking agrees exactly.
+        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
         for &c in &order[..k_top.min(cells)] {
             top[c] += 1;
         }

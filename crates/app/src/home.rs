@@ -59,7 +59,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ("E16", "Comminution", "Processing", "ref"),
     (
         "E17",
-        "Gold route selection and plant balance",
+        "Gold route selection, plant balance and CIL kinetics (run live)",
         "Processing",
         "rule",
     ),

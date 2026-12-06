@@ -19,6 +19,20 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 
 ### Discovery centre (`/discovery`)
 
+The page opens on the tenement in 3-D (`discover3d.js`, data from `/discovery/scene.json`):
+
+- **Evidence, layer by layer**: the five evidence layers float over the ground as sheets, brighter
+  and more solid the more weight they carry. Play, and they sink and merge into the prospectivity
+  map, with the ranked targets (gold poles), where to sample next (teal), collars, shears and the
+  forest reserve. Click the ground for every layer's value there.
+- **200 judgement calls**: the engine's own weight draws, played one by one. Each call raises the
+  top 5% of the ground as columns and the ground's colour is the running count. After the last
+  call the counts equal the engine's chance-of-a-target map cell for cell (a test checks this;
+  ties break on cell index in both). The story names the targets the weights decide.
+- Weights move the scene and the folded map below together.
+
+Below the scene, folded away:
+
 - Combine evidence layers on one 50 m grid: soil gold, arsenic pathfinder, closeness to a mapped
   shear, rock favourability and magnetic low.
 - Set the weight of each layer, and how unsure you are of the weights. 200 realisations redraw
@@ -29,6 +43,17 @@ Stages 8 to 10 become a fifth centre after the four are in use.
   undecided ground, away from existing samples).
 
 ### Data centre (`/data`)
+
+The centre opens on its lab stream in 3-D (`data3d.js`, data from `/data/scene.json`): every
+assay in place down its hole, replayed batch by batch in the order the lab reported them. Beside
+it the standards (as SD from their certified value) and blanks (as multiples of detection) plot
+as they arrive. A batch fails if a standard reads beyond the failure limit or a blank is
+contaminated, and warns on a standard beyond the warning limit or four in a row on one side.
+Failed batches light up the samples they touch; the story gives the reason and the share of
+the gold (gram-metres) that rests on them, and "hold back failed batches" removes them. Click a
+sample for its interval, grade, batch and verdict.
+
+The other tabs:
 
 - See every table, page through it, filter it (=, ≠, >, ≥, <, ≤, contains, empty, not a number)
   and sort by any column.
@@ -94,7 +119,19 @@ Below the scene, folded away:
 
 ### Processing centre (`/processing`)
 
-Three tabs. The rare-earth tab opens on the separation plant running: a dynamic simulation of
+Three tabs. The gold tab opens on the plant running (`goldsim.js`, data from
+`/processing/gold.json`): ore through crusher and mill (Bond power, and the grind coarsening if
+the tonnage outruns it), gravity, six carbon-in-leach tanks and elution to a gold room where
+bars stack up. Each tank is well mixed: leachable gold dissolves at a first-order rate, the rest
+passes to tailings, and dissolved gold loads onto carbon at k·(K·c − q) while carbon is pumped
+from tank to tank against the slurry. E17 CIL kinetics solves the steady state directly (a 2n
+linear system); the browser runs the same equations in time (semi-implicit) and settles on it,
+then compares it with the leach recovery the balance assumes. Change feed, grade, cyanide,
+carbon or carbon advance, or trigger a rich patch, a cyanide trip or a carbon-transfer stop, and
+watch it pass through the tanks. The rate constants are assumptions (screening) until column and
+bottle-roll testwork on the ore gives them.
+
+The rare-earth tab opens on the separation plant running: a dynamic simulation of
 the SX battery (`sxsim.js`, data from `/processing/sx.json`). Each stage is a mixer-settler with
 a set hold-up; every step moves liquor and organic between stages (implicit Euler) and then
 loads the organic to equilibrium with D = D₀·φ³, where φ is the free-extractant fraction. Start
@@ -190,8 +227,10 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 - `crates/app`: one Rust binary (axum, maud). It draws pages and charts as HTML and SVG on the
   server. A few lines of script swap in new results when a control moves, and edit cells in place.
-  Two scripts run in the browser: the 3-D/4-D exploration scene (`scene3d.js`, WebGL) and the
-  live SX plant (`sxsim.js`, canvas). Both draw from JSON the server computes.
+  Five scripts run in the browser, all drawing from JSON the server computes: the WebGL viewer
+  and exploration scene (`scene3d.js`), the Discovery and Data scenes built on it
+  (`discover3d.js`, `data3d.js`), and the live gold and SX plants (`goldsim.js`, `sxsim.js`,
+  canvas).
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
 - Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
   (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).
