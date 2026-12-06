@@ -1,0 +1,327 @@
+//! `mine-deck-app`: the mine deck's four centres in the browser.
+//!
+//! Run `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>.
+//! Every calculation runs in Rust on this machine; the browser only shows the
+//! pages the server draws.
+
+#![allow(missing_docs)]
+#![allow(clippy::type_complexity, clippy::too_many_arguments)]
+
+mod data;
+mod demo;
+mod discovery;
+mod exploration;
+mod home;
+mod layout;
+mod processing;
+mod project;
+mod store;
+mod svg;
+
+use std::collections::HashMap;
+use std::sync::{Arc, RwLock};
+
+use axum::extract::{Multipart, Path, Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::{Html, IntoResponse, Redirect, Response};
+use axum::routing::{get, post};
+use axum::{Form, Router};
+
+use layout::Nav;
+use project::{Planned, Project};
+use store::{fmt_cell, num, Table};
+
+type Shared = Arc<RwLock<Project>>;
+type Q = Query<HashMap<String, String>>;
+
+fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String> {
+    Html(layout::page(nav, title, &p.name, p.demo, body).into_string())
+}
+
+async fn home(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Deck, "Deck", home::page(&p))
+}
+
+async fn engines(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Engines, "Engines", home::engines())
+}
+
+async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(
+        &p,
+        Nav::Discovery,
+        "Discovery centre",
+        discovery::page(&p, &q),
+    )
+}
+
+async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Data, "Data centre", data::page(&p, &q))
+}
+
+async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(
+        &p,
+        Nav::Exploration,
+        "Exploration centre",
+        exploration::page(&p, &q),
+    )
+}
+
+async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(
+        &p,
+        Nav::Processing,
+        "Processing centre",
+        processing::page(&p, &q),
+    )
+}
+
+fn back_with(back: Option<&String>, fallback: String, key: &str, msg: &str) -> Redirect {
+    let base = back
+        .filter(|b| b.starts_with('/'))
+        .cloned()
+        .unwrap_or(fallback);
+    let sep = if base.contains('?') { '&' } else { '?' };
+    Redirect::to(&format!("{base}{sep}{key}={}", data::enc(msg)))
+}
+
+async fn data_op(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    let mut p = s.write().expect("lock");
+    let table = f.get("table").cloned().unwrap_or_default();
+    let fallback = format!("/data?table={}", data::enc(&table));
+    match data::apply(&mut p, &f) {
+        Ok(m) => back_with(f.get("back"), fallback, "msg", &m),
+        Err(e) => back_with(f.get("back"), fallback, "err", &e),
+    }
+}
+
+async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
+    let mut fields: HashMap<String, String> = HashMap::new();
+    let mut file = String::new();
+    while let Ok(Some(field)) = mp.next_field().await {
+        let name = field.name().unwrap_or("").to_string();
+        let Ok(bytes) = field.bytes().await else {
+            continue;
+        };
+        let text = String::from_utf8_lossy(&bytes).into_owned();
+        if name == "file" {
+            file = text;
+        } else {
+            fields.insert(name, text);
+        }
+    }
+    let text = if file.trim().is_empty() {
+        fields.get("text").cloned().unwrap_or_default()
+    } else {
+        file
+    };
+    let name = fields.get("name").cloned().unwrap_or_default();
+    let mode = fields
+        .get("mode")
+        .cloned()
+        .unwrap_or_else(|| "replace".into());
+    let mut p = s.write().expect("lock");
+    match data::import(&mut p, &name, &mode, &text) {
+        Ok(m) => Redirect::to(&format!(
+            "/data?table={}&msg={}",
+            data::enc(&name.trim().to_lowercase()),
+            data::enc(&m)
+        )),
+        Err(e) => Redirect::to(&format!("/data?tab=import&err={}", data::enc(&e))),
+    }
+}
+
+async fn data_reset(State(s): State<Shared>) -> Redirect {
+    let mut p = s.write().expect("lock");
+    *p = Project::demo();
+    Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
+}
+
+async fn export(State(s): State<Shared>, Path(name): Path<String>) -> Response {
+    let p = s.read().expect("lock");
+    let name = name.trim_end_matches(".csv");
+    match p.table(name) {
+        Some(t) => (
+            [
+                (header::CONTENT_TYPE, "text/csv; charset=utf-8".to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{name}.csv\""),
+                ),
+            ],
+            t.to_csv(),
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "no such table").into_response(),
+    }
+}
+
+async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    let g = |k: &str| f.get(k).and_then(|v| num(v));
+    let mut p = s.write().expect("lock");
+    if let (Some(x), Some(y), Some(az), Some(dip), Some(len)) =
+        (g("x"), g("y"), g("az"), g("dip"), g("len"))
+    {
+        let id = f
+            .get("pid")
+            .cloned()
+            .filter(|v| !v.trim().is_empty())
+            .unwrap_or_else(|| format!("PLAN-{}", p.planned.len() + 1));
+        let h = Planned {
+            id: id.clone(),
+            x,
+            y,
+            azimuth: az,
+            dip,
+            length: len,
+        };
+        if p.table("planned_holes").is_none() {
+            p.tables.push(Table::new(
+                "planned_holes",
+                "Holes planned in the Exploration centre",
+                &["hole_id", "x", "y", "azimuth", "dip", "length"],
+            ));
+        }
+        if let Some(t) = p.table_mut("planned_holes") {
+            t.push(vec![
+                id.clone(),
+                fmt_cell(x.round()),
+                fmt_cell(y.round()),
+                fmt_cell(az),
+                fmt_cell(dip),
+                fmt_cell(len),
+            ]);
+        }
+        p.planned.push(h);
+        p.log.record(
+            "planned_holes",
+            "plan hole",
+            format!("{id} at {x:.0} E, {y:.0} N, {az:.0}/{dip:.0}, {len:.0} m"),
+            1,
+        );
+        p.touch();
+    }
+    let n = p.planned.len() + 1;
+    let mut q: Vec<String> = f
+        .iter()
+        .filter(|(k, _)| k.as_str() != "pid")
+        .map(|(k, v)| format!("{}={}", data::enc(k), data::enc(v)))
+        .collect();
+    q.push(format!("pid=PLAN-{n}"));
+    q.sort();
+    Redirect::to(&format!("/exploration?{}", q.join("&")))
+}
+
+#[tokio::main]
+async fn main() {
+    let state: Shared = Arc::new(RwLock::new(Project::demo()));
+    let app = Router::new()
+        .route("/", get(home))
+        .route("/engines", get(engines))
+        .route("/discovery", get(discovery))
+        .route("/data", get(data_page))
+        .route("/data/op", post(data_op))
+        .route("/data/import", post(data_import))
+        .route("/data/reset", post(data_reset))
+        .route("/data/export/{name}", get(export))
+        .route("/exploration", get(exploration))
+        .route("/exploration/plan", post(plan_hole))
+        .route("/processing", get(processing))
+        .with_state(state);
+    let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
+    let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
+    let addr = format!("{host}:{port}");
+    let listener = match tokio::net::TcpListener::bind(&addr).await {
+        Ok(l) => l,
+        Err(e) => {
+            eprintln!("Could not listen on {addr}: {e}. Set MINE_DECK_PORT to another port.");
+            std::process::exit(1);
+        }
+    };
+    println!("Mine Deck is running. Open http://{addr} in your browser. Press Ctrl+C to stop.");
+    let _ = axum::serve(listener, app)
+        .with_graceful_shutdown(async {
+            let _ = tokio::signal::ctrl_c().await;
+        })
+        .await;
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn q(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn every_centre_renders_on_the_demo_tenement() {
+        let p = Project::demo();
+        let empty = HashMap::new();
+        assert!(home::page(&p).into_string().contains("Discovery centre"));
+        assert!(discovery::page(&p, &empty)
+            .into_string()
+            .contains("Ranked targets"));
+        for tab in ["tables", "quality", "log", "import"] {
+            assert!(data::page(&p, &q(&[("tab", tab)]))
+                .into_string()
+                .contains("Data centre"));
+        }
+        let ex = exploration::page(&p, &empty).into_string();
+        assert!(ex.contains("Significant intercepts"), "{ex}");
+        let pr = processing::page(&p, &empty).into_string();
+        assert!(pr.contains("Flowsheet"), "{pr}");
+    }
+
+    #[test]
+    fn the_demo_finds_the_undrilled_shoot_on_shear_b() {
+        let p = Project::demo();
+        let r = discovery::run(&p, &discovery::Settings::from(&HashMap::new())).unwrap();
+        let collars = discovery::collars(&p);
+        let on_b = r
+            .targets
+            .iter()
+            .filter(|t| !discovery::tested(&collars, t.x, t.y))
+            .any(|t| demo::SHEAR_B.trace_distance(t.x, t.y) < 200.0);
+        assert!(on_b, "{:?}", r.targets);
+    }
+
+    #[test]
+    fn a_data_change_reaches_the_estimate() {
+        let mut p = Project::demo();
+        let before = p.model().composites.len();
+        let r = data::apply(
+            &mut p,
+            &q(&[
+                ("table", "assays"),
+                ("op", "delete_rows"),
+                ("fcol", "hole_id"),
+                ("fop", "="),
+                ("fval", "MDD001"),
+            ]),
+        );
+        assert!(r.is_ok(), "{r:?}");
+        assert!(p.model().composites.len() < before);
+        assert_eq!(p.log.verify(), Ok(()));
+    }
+
+    #[test]
+    fn the_processing_balance_closes_on_the_estimate() {
+        let p = Project::demo();
+        let o = processing::run(&p, &processing::Settings::from(&HashMap::new())).unwrap();
+        let b = o.balance;
+        let out = b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g;
+        assert!((out - b.feed.gold_g).abs() < 1e-6 * b.feed.gold_g);
+        assert_eq!(o.npvs.len(), exploration::REALISATIONS as usize);
+    }
+}
