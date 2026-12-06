@@ -19,7 +19,9 @@ closure bond. It answers PMC's four questions with numbers it can defend:
 4. **Is the operator delivering what it promised, and is the state paid correctly?**
    Reconciliation, royalty assessment, lot genealogy and closure liability.
 
-It is a sibling of the subsurface deck, built in this monorepo, at the same standard. The deck
+It is **its own independent application**, with its own repository, build, server and release.
+It borrows the subsurface deck's ideas and some of its proven code, and it is held to the same
+standard. The deck
 reproduces the published FORGE positions to 2.6 mm, and its API TR 5C3 ratings match published
 tables. The mine deck's engines are held to the same standard: **each one reproduces a published
 reference to a stated tolerance, runs on real public data, and says what it does not do.**
@@ -34,7 +36,7 @@ of these items.
 | 1 | **A published reference** it reproduces: a textbook worked example, a public dataset with a published answer, or an open-source reference implementation | Named in this plan and in the engine's source record |
 | 2 | **A tolerance** stated before the check is run | In the test, and in the README's *Calculations* list once it passes |
 | 3 | **A reference test** that runs in CI | A `*.test.ts` file (or a `pytest` file for a Python worker) that loads the reference fixture and asserts the tolerance |
-| 4 | **Invariants under fuzzing**: mass conserved, outputs monotonic where physics says so, same seed gives the same result | Properties in `tools/fuzz/`, run at the tiers in `tools/budgets.mjs` |
+| 4 | **Invariants under fuzzing**: mass conserved, outputs monotonic where physics says so, same seed gives the same result | Properties in the app's own `tools/fuzz/`, run at the tiers in its own `tools/budgets.mjs` |
 | 5 | **Provenance on every output**: each value is `reported`, `derived` or `absent` (`known.ts`), plus the engine version and seed | The lens shows it; the audit pack exports it |
 | 6 | **Known approximations and limits** written down | One line each in the README, like the subsurface deck's |
 | 7 | **An independent recalculation**: someone who did not write the engine re-derives the reference result | Logged with date and name in the source record |
@@ -143,7 +145,8 @@ Each engine below has six parts:
 - what it does;
 - its method;
 - its reference and tolerance;
-- where it lives: `mc` means `packages/mineral-core`, `py` means a Python worker behind `/jobs`;
+- where it lives: `mc` means the app's engine package (`packages/engines`), `py` means a Python
+  worker behind `/jobs`;
 - the phase in which it lands;
 - what it does not do.
 
@@ -671,7 +674,7 @@ and REE land first, together.
 
 ### Modules
 
-The modules are tiles on the same magnetic grid and shell as `apps/deck`. Every tile declares the
+The modules are tiles on a magnetic grid and shell of the same design as the subsurface deck's. Every tile declares the
 signals it listens to and emits. A tile with nothing to show says what is missing and which engine
 or data would fill it. No tile ever shows an invented number.
 
@@ -795,19 +798,44 @@ month 2, signed by PMC legal.
 
 ## Architecture
 
-### Where the code goes
+### An independent application
 
-- **`apps/mine-deck`:** a new Vite single-page app, like `apps/deck`. It shares the shell, the
-  tiles, the rails, the lens, ⌘K and the theme tokens.
-- **Shared core.** The domain-neutral parts of `packages/core` stay where they are and are
-  re-exported for both decks. That covers `known.ts`, `edit-history.ts`, `review/`, `state.ts`
-  with generalised event types, `storage/`, `crs.ts`, `gis*.ts`, `deck-config.ts`,
-  `columnar-contracts.ts` and the `seismic-store/` codec. Nothing moves that would break the
-  subsurface deck. Its tests must stay green on every change.
-- **Sampling.** `volumetrics-model.ts`'s sampler moves to a shared `sampling.ts`. The subsurface
-  deck imports it from there, and its numbers must not change: same seed, same output, byte for
-  byte.
-- **`packages/mineral-core`:**
+**The mine deck is its own product, in its own repository.** It does not import from
+subsurface-workbench at build or run time, and a change in one never breaks the other. It has its
+own release cycle, hosting, tenants and licensing. Being separate matters for three reasons:
+
+- PMC and later state clients get a product of their own, which they can host on-premises;
+- the two products can be sold, priced and contracted separately;
+- the mining platform can grow (server, Python workers, robot fleet software) without weighing on
+  the subsurface deck.
+
+**What it takes from the workbench is a one-time port, not a dependency.** The proven,
+domain-neutral pieces are copied in at a recorded workbench commit, with their tests, and from then
+on belong to the mine deck:
+
+| Ported piece | From (workbench) | Why |
+| --- | --- | --- |
+| Provenance | `known.ts` | `reported` / `derived` / `absent` on every value |
+| What-if history | `edit-history.ts` | Apply, discard, undo, redo |
+| Review and sign-off | `review/` (revision hash, status, threads) | Geologist and legal gates |
+| Signal bus | `state.ts`, generalised event types | Tiles react to each other |
+| Jobs contract | `storage/jobs.ts` | Python workers behind `/jobs` |
+| Coordinates and maps | `crs.ts`, `gis.ts`, `gis-layers.ts` | Then extended with GDM2000 and RSO |
+| Config | `deck-config.ts` | Then extended with jurisdiction packs |
+| Desurvey | `trajectory.ts` | Minimum curvature, already checked to 2.6 mm |
+| Seeded sampling | the sampler in `volumetrics-model.ts` | Then extended with lognormal, PERT and copula |
+| Rig simulator pattern | `drilling-sim.ts` | Basis for E32 |
+| Chunked grid codec | `seismic-store/` | Basis for the block store |
+| Deck shell | tiles, grid, rails, lens, ⌘K, theme tokens | Same feel, its own code |
+
+Each ported file keeps a header naming its origin commit. The workbench's tests for that file come
+across with it and must pass before the file is changed. After the port the two code bases diverge
+freely. Fixes that matter to both are carried across by hand and noted in each changelog.
+
+### Repository layout
+
+- **`apps/mine-deck`:** a Vite single-page app; the deck itself.
+- **`packages/engines`** (`mc` in the engine list):
   - `drillhole`, `qaqc`, `ledger`, `inplace`, `voi`, `method`, `cutoff`;
   - `block-model`, `classification`;
   - `plant/*` (comminution, gold, ree-front, sx-cascade, metal, beneficiation);
@@ -815,7 +843,10 @@ month 2, signed by PMC legal.
   - `ops/*` (reconcile, royalty-audit, lots);
   - `rig-sim`, `rig-anchor`, `fleet`;
   - the adapters `erml`, `omf` and `evo`.
-- **Python workers** sit behind the existing `/jobs` contract (`storage/jobs.ts`). New job types:
+- **`packages/platform`:** the ported domain-neutral pieces above (provenance, history, review,
+  signals, jobs, CRS, GIS, config, sampling).
+- **`server/`:** the API, event store and job service.
+- **`workers/`:** the Python workers behind the `/jobs` contract. Job types:
   - `prospectivity`, `hvsr`, `geostat-estimate`, `geostat-realisations`;
   - `pit`, `schedule`;
   - `sx-solve`, `flowsheet-mc`;
@@ -823,8 +854,12 @@ month 2, signed by PMC legal.
   - `omf-export`.
 
   Every job writes its seed, its engine version and the hashes of its inputs.
-- **The browser `compute/` worker** keeps the instant work: volumetric Monte Carlo, VOI on cached
-  runs, the Fenske, Kremser and McCabe–Thiele sliders, and the DCF.
+- **`fleet/`:** robot-side software (ROS 2 nodes, MWD logger, safe-stop rules, event sync).
+- **`fixtures/`** and **`docs/`:** the reference datasets with their source records, and the plans.
+- **`tools/`:** its own budgets, fuzzing, stress and throttle tools, modelled on the workbench's.
+
+The browser `compute/` worker keeps the instant work: volumetric Monte Carlo, VOI on cached runs,
+the Fenske, Kremser and McCabe–Thiele sliders, and the DCF.
 
 ### Server
 
@@ -840,7 +875,7 @@ month 2, signed by PMC legal.
 
 ### Budgets
 
-New entries in `tools/budgets.mjs` for `mine-deck`:
+The app's own `tools/budgets.mjs` sets:
 
 - initial JS for the page;
 - worker size;
@@ -848,7 +883,7 @@ New entries in `tools/budgets.mjs` for `mine-deck`:
 - an SX designer slider response under 16 ms for a 100-stage cascade;
 - a 10,000-run chain Monte Carlo (volumetric → DCF) under 2 s in the worker.
 
-The same stress and throttle tools run against it.
+Its own stress and throttle tools run against it.
 
 ## Robot fleet programme
 
@@ -925,7 +960,7 @@ they land in. They show no numbers.
 
 | Week | Dates | Evidence and resource | Process and value | Operations and watch | Deck and platform | Robot | Done when |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| 1 | 7–13 Dec | Confirm the reference datasets (Selinsing hole tables, MineLib, GSLIB, published studies) and write their source records; extract Selinsing and Penjom data with page refs; **freeze the pre-registration** (priors, thresholds, price decks, engine versions, hashed) | E16 Bond; E18 element balance; E20 Faraday; E23 price decks; E24 DCF reproduces the first published study | Return and claim-check schema; pull the public figures | `apps/mine-deck` shell from `apps/deck`; `mineral-core` package; E4 datums; Pahang pack v0; area pack (layers with licences and hashes) | Drone flight plan on permitted land; scout bring-up; E32 from `drilling-sim.ts` | Reference tests for E4, E16, E18, E20 and E24 pass in CI |
+| 1 | 7–13 Dec | Confirm the reference datasets (Selinsing hole tables, MineLib, GSLIB, published studies) and write their source records; extract Selinsing and Penjom data with page refs; **freeze the pre-registration** (priors, thresholds, price decks, engine versions, hashed) | E16 Bond; E18 element balance; E20 Faraday; E23 price decks; E24 DCF reproduces the first published study | Return and claim-check schema; pull the public figures | New repository; port the workbench pieces at a recorded commit, with their tests; `apps/mine-deck` shell; `packages/engines`; E4 datums; Pahang pack v0; area pack (layers with licences and hashes) | Drone flight plan on permitted land; scout bring-up; E32 from `drilling-sim.ts` | Reference tests for E4, E16, E18, E20 and E24 pass in CI |
 | 2 | 14–20 Dec | E2 desurvey and compositing; E3 QA/QC; E9 Bayesian lognormal and copula; E10 kriging against GSLIB | E17 route selector picks all four Pahang routes; E19 designer (Fenske, Kremser, McCabe–Thiele) | E26 on Selinsing quarters; E28 claim checks | Tiles 1, 3, 4, 9, 12, 13, 15; new signals; lineage on `Known`; event store prototype | Scout transect: HVSR, gamma, magnetics; E6 on it | Replay curve runs; SX designer reproduces Fenske and the 24-stage bench split |
 | 3 | 21–27 Dec | E5 prospectivity over the corridor; E7 VOI and "where next"; synthetic twins (gold and REE, 200–500 each) | E19 stage-wise solver (first version) against PrOMMiS; four REE exits; Th flag; E13 screens and ranking | E31 watch on Kechau and Sungai Yu; E30 NDVI series | Tiles 6, 10, 14, 16, 17, 18, 19; scenarios 1, 2, 4 and 10 | E32 synthetic holes in tile 7; optional clip-on MWD on a contractor hole | All six proof tests produce results; **PMC geologist previews the priors and labels** |
 | 4 | 28 Dec – 3 Jan | Freeze; re-run everything from the seed; independent recalculation of each engine | Second published study reproduced | Audit pack | Screenshots in both decks; budgets; README *Calculations*, *Known approximations*, *Limitations*; dry runs | Field day: stations and simulated holes appear in the deck | Demo script rehearsed twice; month-2 to month-6 proposal ready |
@@ -1064,7 +1099,7 @@ Each new jurisdiction costs one pack, its golden tests and a legal sign-off, not
 | W3 Process | E16–E22 | Metallurgy and hydrometallurgy; an REE SX adviser (lab or university partner) |
 | W4 Value | E7, E13–E15, E23–E25 | Decision analysis, mine planning, economics |
 | W5 State ledger | E26–E31 | Royalty and audit, remote sensing |
-| W6 Deck | Tiles, signals, scenarios, budgets | The `apps/deck` team |
+| W6 Deck | Tiles, signals, scenarios, budgets | Front-end engineers who built the subsurface deck |
 | W7 Server | Event store, jobs, tenancy, hosting | Backend, security |
 | W8 Robotics | E32–E34, rigs, scouts, drone, safety | Hardware, controls, field |
 | W9 Verification | Independent recalculation of every engine; the proof tests | Someone who did not build the engine |
@@ -1086,7 +1121,7 @@ The team has software developers and robotics engineers. The plan needs three ou
   - same seed, same verdict;
   - lineage completeness.
 - **Determinism.** The chain runs in the browser and in Python with identical hashes.
-- **Budgets.** Sizes and runtimes are checked against `tools/budgets.mjs`. The stress and throttle
+- **Budgets.** Sizes and runtimes are checked against the app's own `tools/budgets.mjs`. The stress and throttle
   tools run against the mine deck.
 - **Renders.** Static-render tests cover every tile's empty, partial and full states.
 - **Screenshots.** Each phase is screenshotted by hand at 1440×1000 in both decks.
@@ -1130,9 +1165,9 @@ The team has software developers and robotics engineers. The plan needs three ou
 
 ## Decisions taken in this plan (say if any is wrong)
 
-1. The mine deck is a sibling app in this monorepo (`apps/mine-deck`, `packages/mineral-core`),
-   sharing the shell and the domain-neutral core. The subsurface deck's tests and numbers do not
-   change.
+1. The mine deck is its own independent application, in its own repository, with no build or
+   run-time dependency on subsurface-workbench. Proven workbench pieces are ported once, at a
+   recorded commit and with their tests, and then belong to the mine deck.
 2. Every engine meets the seven-point standard before it merges. Screening-grade and design-grade
    claims are kept apart in the product's wording.
 3. The demo runs on real public data at every stage. Tiles still to come say what they will hold
