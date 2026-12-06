@@ -210,7 +210,7 @@ pub fn explore_hero(q: &HashMap<String, String>) -> Markup {
             h4 { "Show" }
             (rng("cut", "Grade cut-off", 0.5, 0.0, 5.0, 0.05, "g/t"))
             div.pills {
-                label { input type="checkbox" name="l_blocks" checked; span { "ore blocks" } }
+                label { input type="checkbox" name="l_blocks" checked; span { "orebody" } }
                 label { input type="checkbox" name="l_holes" checked; span { "drill holes" } }
                 label { input type="checkbox" name="l_ground" checked; span { "ground and pit" } }
                 label { input type="checkbox" name="l_ellipsoid"; span { "search ellipsoid" } }

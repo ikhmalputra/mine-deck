@@ -7,8 +7,8 @@
   'use strict';
   var S = window.MineStage;
   if (!S) return;
-  var PAL = S.PAL, M = S.m, T0 = S.T0, box = S.box, cylinder = S.cylinder, quad = S.quad;
-  var RING = 30; // context columns drawn around the block model
+  var PAL = S.PAL, M = S.m, T0 = S.T0, box = S.box, cylinder = S.cylinder;
+  var clamp = M.clamp, PAD = 80; // ground drawn in detail this far beyond the block model
 
   function Explore(root) {
     this.root = root;
@@ -44,10 +44,16 @@
     if (first) {
       var lo = [g.x0, g.y0, g.z0], hi = [g.x0 + g.nx * g.dx, g.y0 + g.ny * g.dy, Math.max.apply(null, s.ground)];
       st.ex = this.ui.val('ex');
-      st.frameBox(lo, hi, { yaw: -0.62, pitch: 0.62, zoom: 1.55, target: [0, 0, (hi[2] - 40 - (lo[2] + hi[2]) / 2) * st.ex] });
-      // Shadows and haze over the whole drawn ground, ring included.
-      st.bounds = [[g.x0 - RING * g.dx, g.y0 - RING * g.dy, g.z0], [g.x0 + (g.nx + RING) * g.dx, g.y0 + (g.ny + RING) * g.dy, hi[2] + 60]];
-      st.fog = 0.00026;
+      st.frameBox(lo, hi, { yaw: -0.62, pitch: 0.3, zoom: 2.1, target: [0, 0, (hi[2] - 40 - (lo[2] + hi[2]) / 2) * st.ex] });
+      // Shadows over the site and its surrounds; haze over the country beyond.
+      st.bounds = [[g.x0 - 600, g.y0 - 600, g.z0], [g.x0 + g.nx * g.dx + 600, g.y0 + g.ny * g.dy + 600, hi[2] + 120]];
+      st.fog = 0.00011;
+      var W = g.nx * g.dx + 2 * PAD, H = g.ny * g.dy + 2 * PAD, zmin = Math.min.apply(null, s.ground);
+      this.ras = { x0: g.x0 - PAD, y0: g.y0 - PAD, d: 5, nx: Math.round(W / 5) + 1, ny: Math.round(H / 5) + 1 };
+      this.land = new S.Landscape(st, { cx: g.x0 + g.nx * g.dx / 2, cy: g.y0 + g.ny * g.dy / 2, hx: W / 2, hy: H / 2, z0: zmin, hole: true, margin: 1300,
+        siteZ: function (x, y) { return self.zGround(x, y); } });
+      this.land.o.siteZ = function (x, y) { return self.siteZ(x, y); };
+      this.land.o.siteCol = function (x, y, z) { return self.inSite(x, y) ? self.siteCol(x, y, z) : null; };
     }
     var stk = s.ellipsoid.strike * Math.PI / 180;
     this.along = [Math.sin(stk), Math.cos(stk)];
@@ -69,6 +75,22 @@
     this.resetTime();
   };
 
+  Explore.prototype.inSite = function (x, y) { return this.land.inSite(x, y); };
+  // The detailed ground over the site, rebuilt as the pit grows.
+  Explore.prototype.siteMesh = function () {
+    var L = this.land, o = L.o, d = 4, nx = Math.round(2 * o.hx / d) + 1, ny = Math.round(2 * o.hy / d) + 1, self = this;
+    var T = L.grid(o.cx - o.hx, o.cy - o.hy, nx, ny, d, function (x, y) { return self.siteZ(x, y); }, null, 40);
+    this.st.mesh('land_site', T, null, { rough: 0.92, tex: 3 });
+    // Rain collects in the bottom of a pit: a sump pond on the lowest bench.
+    var R = this.ras, W = T0(), deep = -1, at = 0;
+    if (R.depth) for (var k = 0; k < R.depth.length; k++) if (R.depth[k] > deep) { deep = R.depth[k]; at = k; }
+    if (deep > 25) {
+      var x = R.x0 + (at % R.nx) * R.d, y = R.y0 + Math.floor(at / R.nx) * R.d, zw = this.siteZ(x, y) + 2.2;
+      S.quad(W, [o.cx - o.hx, o.cy - o.hy, zw], [o.cx + o.hx, o.cy - o.hy, zw], [o.cx + o.hx, o.cy + o.hy, zw], [o.cx - o.hx, o.cy + o.hy, zw], [0.2, 0.3, 0.26]);
+    }
+    this.st.mesh('sump', W, null, { rough: 0.2, shadow: false });
+  };
+
   Explore.prototype.resetTime = function () {
     var s = this.s, t = this.ui.t, mine = this.mode() === 'mine';
     t.max = mine ? s.pit.years.length : s.holes.length;
@@ -76,64 +98,114 @@
     this.spark();
   };
 
-  // The ground: original surface where undisturbed, benches where dug.
-  Explore.prototype.ground = function (dug) {
-    var s = this.s, g = s.grid, gz = s.ground, R = RING, NX = g.nx + 2 * R, NY = g.ny + 2 * R;
-    var zc = function (i, j) {
-      // Column ground height; outside the model, the edge carried out with hills.
-      var ii = Math.max(0, Math.min(g.nx - 1, i)), jj = Math.max(0, Math.min(g.ny - 1, j)), z = gz[jj * g.nx + ii];
-      var d = Math.max(ii - i, i - ii, jj - j, j - jj, 0);
-      if (d > 0) { var x = g.x0 + (i + 0.5) * g.dx, y = g.y0 + (j + 0.5) * g.dy; z += (S.fbm(x / 420, y / 420) - 0.45) * 90 * Math.min(1, d / 12) + d * 0.4; }
-      return z;
-    };
-    // Corner heights from the four columns around each corner.
-    var CZ = new Float64Array((NX + 1) * (NY + 1));
-    for (var j = 0; j <= NY; j++) for (var i = 0; i <= NX; i++) {
-      var I = i - R, J = j - R;
-      CZ[j * (NX + 1) + i] = (zc(I - 1, J - 1) + zc(I, J - 1) + zc(I - 1, J) + zc(I, J)) / 4;
+  // Original ground from the survey: bilinear between column centres.
+  Explore.prototype.zGround = function (x, y) {
+    var s = this.s, g = s.grid, fx = clamp((x - g.x0) / g.dx - 0.5, 0, g.nx - 1), fy = clamp((y - g.y0) / g.dy - 0.5, 0, g.ny - 1);
+    var i = Math.min(Math.floor(fx), g.nx - 2), j = Math.min(Math.floor(fy), g.ny - 2), u = fx - i, v = fy - j, z = s.ground;
+    return M.lerp(M.lerp(z[j * g.nx + i], z[j * g.nx + i + 1], u), M.lerp(z[(j + 1) * g.nx + i], z[(j + 1) * g.nx + i + 1], u), v);
+  };
+
+  // The pit as the ground would really look: column floors smoothed into
+  // one surface, then cut into benches (bench height = block height), with
+  // the cleared ground around it and a pad at every drilled collar.
+  Explore.prototype.dig = function (dug, drilled) {
+    var s = this.s, g = s.grid, R = this.ras, nx = R.nx, ny = R.ny, D = new Float32Array(nx * ny), Q = new Float32Array(nx * ny), i, j;
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+      var x = R.x0 + i * R.d, y = R.y0 + j * R.d, I = Math.floor((x - g.x0) / g.dx), J = Math.floor((y - g.y0) / g.dy), k = dug[I + ',' + J];
+      if (k !== undefined) { D[j * nx + i] = Math.max(0, this.zGround(x, y) - (g.z0 + k * g.dz)); Q[j * nx + i] = 1; }
     }
-    var cz = function (I, J) { return CZ[(J + R) * (NX + 1) + I + R]; };
-    var cn = function (I, J) {
-      var gx = (cz(Math.min(I + 1, g.nx + R), J) - cz(Math.max(I - 1, -R), J)) / (2 * g.dx), gy = (cz(I, Math.min(J + 1, g.ny + R)) - cz(I, Math.max(J - 1, -R))) / (2 * g.dy);
-      return M.norm([-gx, -gy, 1]);
-    };
-    var floorOf = function (I, J) { if (I < 0 || J < 0 || I >= g.nx || J >= g.ny) return null; var k = dug[I + ',' + J]; return k === undefined ? null : g.z0 + k * g.dz; };
-    var near = function (I, J, r) { for (var a = -r; a <= r; a++) for (var b = -r; b <= r; b++) if (floorOf(I + a, J + b) !== null) return true; return false; };
-    var T = T0(), F = T0(), X = function (I) { return g.x0 + I * g.dx; }, Y = function (J) { return g.y0 + J * g.dy; };
-    // Corner colour: canopy, or cleared laterite around the pit.
-    var cc = function (I, J) {
-      var x = X(I), y = Y(J), n = cn(I, J);
-      if (near(I - 1, J - 1, 1) || near(I, J, 1)) return M.scl(PAL.cleared, 0.85 + 0.3 * S.fbm(x / 35, y / 35));
-      return S.forest(x, y, 1 - n[2]);
-    };
-    // Pit rock: laterite near surface, saprolite below, fresh rock deeper.
-    var rock = function (depth, x, y, floor) {
+    var blur = function (A, r, n) { for (var p = 0; p < n; p++) { var B = new Float32Array(A.length); for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { var t = 0, c = 0; for (var a = -r; a <= r; a++) { var ii = i + a; if (ii >= 0 && ii < nx) { t += A[j * nx + ii]; c++; } } B[j * nx + i] = t / c; } for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) { t = 0; c = 0; for (a = -r; a <= r; a++) { var jj = j + a; if (jj >= 0 && jj < ny) { t += B[jj * nx + i]; c++; } } A[j * nx + i] = t / c; } } return A; };
+    // Deepen the blur where it thinned the floor, so the pit keeps its depth.
+    blur(D, 2, 3);
+    R.depth = D; R.clear = blur(Q, 6, 2);
+    var pads = [];
+    s.holes.forEach(function (h) { if (h.order < drilled) pads.push(h.trace[0]); });
+    R.pads = pads;
+  };
+  Explore.prototype.ras = null;
+  Explore.prototype.rasAt = function (A, x, y) {
+    var R = this.ras, fx = clamp((x - R.x0) / R.d, 0, R.nx - 1.001), fy = clamp((y - R.y0) / R.d, 0, R.ny - 1.001), i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, n = R.nx;
+    return M.lerp(M.lerp(A[j * n + i], A[j * n + i + 1], u), M.lerp(A[(j + 1) * n + i], A[(j + 1) * n + i + 1], u), v);
+  };
+  Explore.prototype.siteZ = function (x, y) {
+    var g = this.s.grid, z = this.zGround(x, y);
+    if (!this.ras || !this.ras.depth) return z;
+    var d = this.rasAt(this.ras.depth, x, y);
+    if (d < 0.05) return z;
+    var zp = z - d, u = (zp - g.z0) / g.dz, n = Math.floor(u), f = u - n;
+    var zt = g.z0 + g.dz * (n + S.smoothstep(0.58, 0.97, f));
+    return Math.min(z, M.lerp(zp, zt, S.smoothstep(0.5, 5, d)));
+  };
+  Explore.prototype.siteCol = function (x, y, z) {
+    var R = this.ras; if (!R || !R.depth) return null;
+    var depth = this.zGround(x, y) - z, n = S.fbm(x / 23, y / 23);
+    if (depth > 0.8) {
       var c = depth < 12 ? PAL.laterite : depth < 20 ? S.mix(PAL.laterite, PAL.saprolite, (depth - 12) / 8) : depth < 38 ? PAL.saprolite : depth < 50 ? S.mix(PAL.saprolite, PAL.rock, (depth - 38) / 12) : depth < 80 ? PAL.rock : PAL.freshRock;
-      return M.scl(c, floor ? 1.05 : 0.86);
-    };
-    for (var J = -R; J < g.ny + R; J++) for (var I = -R; I < g.nx + R; I++) {
-      var f = floorOf(I, J), x0 = X(I), x1 = X(I + 1), y0 = Y(J), y1 = Y(J + 1);
-      if (f === null) {
-        var Q = [[I, J], [I + 1, J], [I + 1, J + 1], [I, J + 1]];
-        S.quad4(F, Q.map(function (q) { return [X(q[0]), Y(q[1]), cz(q[0], q[1])]; }), Q.map(function (q) { return cn(q[0], q[1]); }), Q.map(function (q) { return cc(q[0], q[1]); }));
-        continue;
-      }
-      var top = zc(I, J), depth = top - f;
-      quad(T, [x0, y0, f], [x1, y0, f], [x1, y1, f], [x0, y1, f], rock(depth, x0, y0, true));
-      // Walls up to each neighbour, drawn by the lower side.
-      var edges = [[[x1, y0], [x1, y1], I + 1, J, [I + 1, J], [I + 1, J + 1]], [[x0, y1], [x0, y0], I - 1, J, [I, J + 1], [I, J]], [[x1, y1], [x0, y1], I, J + 1, [I + 1, J + 1], [I, J + 1]], [[x0, y0], [x1, y0], I, J - 1, [I, J], [I + 1, J]]];
-      edges.forEach(function (e) {
-        var nf = floorOf(e[2], e[3]), ta, tb;
-        if (nf !== null) { if (nf <= f + 0.01) return; ta = tb = nf; } else { ta = cz(e[4][0], e[4][1]); tb = cz(e[5][0], e[5][1]); }
-        var mid = (ta + tb) / 2 - f, steps = Math.max(1, Math.round(mid / g.dz));
-        // Bench-high bands so the colours follow depth.
-        for (var k = 0; k < steps; k++) {
-          var z0 = f + mid * k / steps, z1 = f + mid * (k + 1) / steps, za0 = f + (ta - f) * k / steps, za1 = f + (ta - f) * (k + 1) / steps, zb0 = f + (tb - f) * k / steps, zb1 = f + (tb - f) * (k + 1) / steps;
-          quad(T, [e[0][0], e[0][1], za0], [e[1][0], e[1][1], zb0], [e[1][0], e[1][1], zb1], [e[0][0], e[0][1], za1], rock(top - (z0 + z1) / 2, e[0][0], e[0][1], false));
-        }
-      });
+      return M.scl(c, 0.85 + 0.3 * n);
     }
-    return { pit: T, forest: F };
+    var cl = this.rasAt(R.clear, x, y);
+    for (var k = 0; k < R.pads.length; k++) { var p = R.pads[k]; if (Math.abs(x - p[0]) < 9 && Math.abs(y - p[1]) < 9) return M.scl(PAL.cleared, 1.1 + 0.2 * n); }
+    if (cl > 0.03 + 0.05 * n) return M.scl(PAL.cleared, 0.8 + 0.35 * n);
+    return null;
+  };
+
+  // The orebody as one smooth surface at the cut-off (surface nets over the
+  // block centres), coloured by the richest block it wraps.
+  Explore.prototype.shell = function (F, G) {
+    var g = this.s.grid, nx = g.nx, ny = g.ny, nz = g.nz, cx = nx + 1, cy = ny + 1, cz = nz + 1;
+    var f = function (i, j, k) { return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? -1.5 : F[(k * ny + j) * nx + i]; };
+    var gr = function (i, j, k) { return i < 0 || j < 0 || k < 0 || i >= nx || j >= ny || k >= nz ? 0 : G[(k * ny + j) * nx + i]; };
+    var vid = new Int32Array(cx * cy * cz).fill(-1), P = [], C = [], E = [], Nacc = [], I = [];
+    var cid = function (i, j, k) { return ((k + 1) * cy + j + 1) * cx + i + 1; };
+    var EDGES = [[0, 1], [2, 3], [4, 5], [6, 7], [0, 2], [1, 3], [4, 6], [5, 7], [0, 4], [1, 5], [2, 6], [3, 7]];
+    for (var k = -1; k < nz; k++) for (var j = -1; j < ny; j++) for (var i = -1; i < nx; i++) {
+      var v = [], o = [], any = 0, all = 0, gm = 0;
+      for (var q = 0; q < 8; q++) { var a = i + (q & 1), b = j + (q >> 1 & 1), c = k + (q >> 2 & 1); v.push(f(a, b, c)); o.push([a, b, c]); if (v[q] > 0) { any++; gm = Math.max(gm, gr(a, b, c)); } all++; }
+      if (!any || any === all) continue;
+      var sp = [0, 0, 0], ns = 0;
+      EDGES.forEach(function (e) {
+        var va = v[e[0]], vb = v[e[1]];
+        if ((va > 0) === (vb > 0)) return;
+        var t = va / (va - vb), A = o[e[0]], B = o[e[1]];
+        sp[0] += A[0] + (B[0] - A[0]) * t; sp[1] += A[1] + (B[1] - A[1]) * t; sp[2] += A[2] + (B[2] - A[2]) * t; ns++;
+      });
+      vid[cid(i, j, k)] = P.length / 3;
+      P.push(g.x0 + (sp[0] / ns + 0.5) * g.dx, g.y0 + (sp[1] / ns + 0.5) * g.dy, g.z0 + (sp[2] / ns + 0.5) * g.dz);
+      var col = PAL.grade(gm); C.push(col[0], col[1], col[2]); E.push(Math.min(1, Math.max(0, (gm - 1.5) / 4)) + 0.15); Nacc.push(0, 0, 0);
+    }
+    var face = function (a, b, c, d, flip) {
+      if (a < 0 || b < 0 || c < 0 || d < 0) return;
+      if (flip) { var t = b; b = d; d = t; }
+      I.push(a, b, c, a, c, d);
+      var p = function (n) { return [P[n * 3], P[n * 3 + 1], P[n * 3 + 2]]; }, n1 = M.cross(M.sub(p(b), p(a)), M.sub(p(c), p(a))), n2 = M.cross(M.sub(p(c), p(a)), M.sub(p(d), p(a)));
+      [a, b, c, d].forEach(function (n) { Nacc[n * 3] += n1[0] + n2[0]; Nacc[n * 3 + 1] += n1[1] + n2[1]; Nacc[n * 3 + 2] += n1[2] + n2[2]; });
+    };
+    for (k = 0; k < nz; k++) for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+      var v0 = f(i, j, k) > 0;
+      if ((f(i + 1, j, k) > 0) !== v0 && i + 1 <= nx) face(vid[cid(i, j - 1, k - 1)], vid[cid(i, j, k - 1)], vid[cid(i, j, k)], vid[cid(i, j - 1, k)], !v0);
+      if ((f(i, j + 1, k) > 0) !== v0) face(vid[cid(i - 1, j, k - 1)], vid[cid(i - 1, j, k)], vid[cid(i, j, k)], vid[cid(i, j, k - 1)], !v0);
+      if ((f(i, j, k + 1) > 0) !== v0) face(vid[cid(i - 1, j - 1, k)], vid[cid(i, j - 1, k)], vid[cid(i, j, k)], vid[cid(i - 1, j, k)], !v0);
+    }
+    // Faces on the low sides of the padded grid.
+    for (k = -1; k < nz; k++) for (j = -1; j < ny; j++) for (i = -1; i < nx; i++) {
+      if (i >= 0 && j >= 0 && k >= 0) continue;
+      var w0 = f(i, j, k) > 0;
+      if (j >= 0 && k >= 0 && (f(i + 1, j, k) > 0) !== w0) face(vid[cid(i, j - 1, k - 1)], vid[cid(i, j, k - 1)], vid[cid(i, j, k)], vid[cid(i, j - 1, k)], !w0);
+      if (i >= 0 && k >= 0 && (f(i, j + 1, k) > 0) !== w0) face(vid[cid(i - 1, j, k - 1)], vid[cid(i - 1, j, k)], vid[cid(i, j, k)], vid[cid(i, j, k - 1)], !w0);
+      if (i >= 0 && j >= 0 && (f(i, j, k + 1) > 0) !== w0) face(vid[cid(i - 1, j - 1, k)], vid[cid(i, j - 1, k)], vid[cid(i, j, k)], vid[cid(i - 1, j, k)], !w0);
+    }
+    // Relax the surface twice: each vertex toward the mean of its neighbours.
+    var nv = P.length / 3, nb = [];
+    for (n = 0; n < nv; n++) nb.push([]);
+    for (n = 0; n < I.length; n += 3) for (var e = 0; e < 3; e++) { var A0 = I[n + e], B0 = I[n + (e + 1) % 3]; nb[A0].push(B0); nb[B0].push(A0); }
+    for (var it = 0; it < 2; it++) {
+      var P2 = P.slice();
+      for (n = 0; n < nv; n++) { var L = nb[n]; if (!L.length) continue; var sx = 0, sy = 0, sz = 0; L.forEach(function (m) { sx += P[m * 3]; sy += P[m * 3 + 1]; sz += P[m * 3 + 2]; }); P2[n * 3] = M.lerp(P[n * 3], sx / L.length, 0.6); P2[n * 3 + 1] = M.lerp(P[n * 3 + 1], sy / L.length, 0.6); P2[n * 3 + 2] = M.lerp(P[n * 3 + 2], sz / L.length, 0.6); }
+      P = P2;
+    }
+    var N = [];
+    for (var n = 0; n < Nacc.length; n += 3) { var nn = M.norm([Nacc[n], Nacc[n + 1], Nacc[n + 2]]); N.push(nn[0], nn[1], nn[2]); }
+    return { p: P, n: N, c: C, e: E, i: I };
   };
 
   Explore.prototype.update = function () {
@@ -142,33 +214,37 @@
     if (st.ex !== ui.val('ex')) { st.ex = ui.val('ex'); st.shDirty = true; }
     var sec = ui.val('l_section');
     st.clip = [this.along[0], this.along[1], this.clip0 + ui.val('secpos'), sec ? ui.val('secw') / 2 : 0];
-    var B = T0(), dug = {}, tonnes = 0, metal = 0, bt = g.dx * g.dy * g.dz * s.density;
+    var nb = g.nx * g.ny * g.nz, Fv = new Float32Array(nb).fill(-1.5), Gv = new Float32Array(nb), dug = {}, tonnes = 0, metal = 0, bt = g.dx * g.dy * g.dz * s.density;
     var drilled = mode === 'drill' ? t : s.holes.length, year = mode === 'mine' ? t : 0, b = s.blocks;
     this.visible = [];
     for (var i = 0; i < b.idx.length; i++) {
       var n = b.idx[i], gr = b.grade[i];
       var I = n % g.nx, J = Math.floor(n / g.nx) % g.ny, K = Math.floor(n / (g.nx * g.ny));
       if (b.year[i] !== null && b.year[i] < year) { var key = I + ',' + J; dug[key] = Math.min(dug[key] === undefined ? 1e9 : dug[key], K); continue; }
-      if (gr === null || gr < cut) continue;
+      if (gr === null) continue;
       if (mode === 'drill' && (b.stage[i] === null || b.stage[i] >= drilled)) continue;
+      Fv[n] = Math.max(-1.5, Math.log(Math.max(gr, 1e-3) / cut)); Gv[n] = gr;
+      if (gr < cut) continue;
       tonnes += bt; metal += bt * gr;
       var x0 = g.x0 + I * g.dx, y0 = g.y0 + J * g.dy, z0 = g.z0 + K * g.dz;
-      var fresh = mode === 'drill' && b.stage[i] === drilled - 1;
-      if (ui.val('l_blocks')) box(B, x0 + 0.8, y0 + 0.8, z0 + 0.5, x0 + g.dx - 0.8, y0 + g.dy - 0.8, z0 + g.dz - 0.5, PAL.grade(gr), Math.min(1, Math.max(0, (gr - 2) / 4)) + (fresh ? 0.6 : 0));
       this.visible.push([x0, y0, z0, x0 + g.dx, y0 + g.dy, z0 + g.dz, gr, b.pass[i], b.year[i], b.shell[i], b.stage[i]]);
     }
-    st.mesh('blocks', B, null, { rough: 0.5, metal: 0.2, emis: 0.7, xray: 0.38 });
+    // Mined-out blocks are gone; the dug columns' floors stay where mining reached.
+    for (var key2 in dug) { var IJ = key2.split(','), I2 = +IJ[0], J2 = +IJ[1]; for (var K2 = dug[key2]; K2 < g.nz; K2++) Fv[(K2 * g.ny + J2) * g.nx + I2] = -1.5; }
+    st.mesh('blocks', ui.val('l_blocks') ? this.shell(Fv, Gv) : null, null, { rough: 0.38, metal: 0.35, emis: 0.55, xray: 0.42 });
     // Holes: steel traces; assays as thicker sleeves in the grade colours.
     var L = { p: [], c: [] }, A = T0(), C = T0(), showH = ui.val('l_holes');
     if (showH) s.holes.forEach(function (h) {
       if (h.order >= drilled) return;
       var latest = mode === 'drill' && h.order === drilled - 1, col = latest ? [1, 0.92, 0.7] : [0.78, 0.8, 0.82];
-      for (var i = 1; i < h.trace.length; i++) { var a = h.trace[i - 1], c = h.trace[i]; L.p.push(a[0], a[1], a[2], c[0], c[1], c[2]); L.c.push(col[0], col[1], col[2], col[0], col[1], col[2]); }
-      var p = h.trace[0]; box(C, p[0] - 4, p[1] - 4, p[2] - 0.5, p[0] + 4, p[1] + 4, p[2] + 0.8, PAL.concrete);
+      for (var i = 1; i < h.trace.length; i++) { var a = h.trace[i - 1], c = h.trace[i]; if (mode === 'mine' && a[2] > self.siteZ(a[0], a[1]) + 1) continue; L.p.push(a[0], a[1], a[2], c[0], c[1], c[2]); L.c.push(col[0], col[1], col[2], col[0], col[1], col[2]); }
+      var p = h.trace[0]; if (mode === 'mine' && self.siteZ(p[0], p[1]) < p[2] - 2) return;
+      box(C, p[0] - 4, p[1] - 4, p[2] - 0.5, p[0] + 4, p[1] + 4, p[2] + 0.8, PAL.concrete);
       if (latest) cylinder(C, [p[0], p[1], p[2]], [p[0], p[1], p[2] + 14], 1.4, PAL.steel, 8, 0.3);
     });
     if (showH) this.assays.forEach(function (x) {
       if (x.order >= drilled || x.a[6] < 0.3) return;
+      if (mode === 'mine' && x.a[2] > self.siteZ(x.a[0], x.a[1]) + 1) return;
       cylinder(A, [x.a[0], x.a[1], x.a[2]], [x.a[3], x.a[4], x.a[5]], 2.6, PAL.grade(x.a[6]), 6, Math.min(1, x.a[6] / 4), false);
     });
     st.mesh('holes', A, L, { rough: 0.5, emis: 0.8, xray: 0.6, shadow: false });
@@ -177,8 +253,9 @@
     var gl = { p: [], c: [], s: [] };
     if (showH && mode === 'drill' && drilled > 0) { var hc = s.holes[drilled - 1].trace[0]; gl.p.push(hc[0], hc[1], hc[2] + 16); gl.c.push(1, 0.85, 0.55); gl.s.push(60); }
     st.glow('rig', gl, { gain: 1.4 });
-    if (ui.val('l_ground')) { var gr2 = this.ground(dug); st.mesh('ground', gr2.forest, null, { rough: 0.9, tex: 1 }); st.mesh('pit', gr2.pit, null, { rough: 0.95, tex: 2 }); }
-    st.show('ground', ui.val('l_ground')); st.show('pit', ui.val('l_ground'));
+    var lg = ui.val('l_ground');
+    if (lg) { this.dig(dug, drilled); this.siteMesh(); }
+    ['land_site', 'land', 'land_far', 'river', 'sump'].forEach(function (k) { st.show(k, lg); });
     st.show('ellipsoid', ui.val('l_ellipsoid'));
     st.dirty = true; st.shDirty = true;
     this.tell(mode, drilled, year, tonnes, metal, cut);

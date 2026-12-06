@@ -95,17 +95,16 @@
   Gold.prototype.build = function () {
     var d = this.d, n = d.train.tanks, st = this.st, self = this, tx = function (j) { return self.tx(j); }, xe = tx(n - 1);
     var Tsteel = T0(), Tconc = T0(), Tdark = T0(), Tore = T0(), Twater = T0(), Tgrate = T0(), Tbuild = T0();
-    // Ground: cleared laterite site in the rainforest.
-    var G = T0(), F = T0(), cell = 15, X0 = -420, X1 = xe + 420, Y0 = -330, Y1 = 330;
-    var site = function (x, y) { return x > -200 && x < xe + 210 && y > -95 && y < 90; };
-    var zg = function (x, y) { var dx = Math.max(-200 - x, x - (xe + 210), 0), dy = Math.max(-95 - y, y - 90, 0), o = Math.hypot(dx, dy); return (S.fbm(x / 260, y / 260) - 0.45) * 60 * Math.min(1, o / 150) - 0.05; };
-    for (var y = Y0; y < Y1; y += cell) for (var x = X0; x < X1; x += cell) {
-      var Q = [[x, y], [x + cell, y], [x + cell, y + cell], [x, y + cell]], inside = site(x + cell / 2, y + cell / 2);
-      S.quad4(inside ? G : F, Q.map(function (q) { return [q[0], q[1], zg(q[0], q[1])]; }), Q.map(function () { return [0, 0, 1]; }),
-        Q.map(function (q) { return inside ? M.scl([0.47, 0.36, 0.28], 0.85 + 0.3 * S.fbm(q[0] / 40, q[1] / 40)) : S.forest(q[0], q[1], 0); }));
-    }
-    st.mesh('forest', F, null, { rough: 0.9, tex: 1 });
-    st.mesh('site', G, null, { rough: 1, tex: 2 });
+    // Ground: a cleared laterite platform cut into the forested hills.
+    var X0 = -420, X1 = xe + 420, Y0 = -330, Y1 = 330, sx0 = -200, sx1 = xe + 210, sy0 = -95, sy1 = 90;
+    var site = function (x, y) { return x > sx0 && x < sx1 && y > sy0 && y < sy1; };
+    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2 + 25, hy: (sy1 - sy0) / 2 + 25, z0: 0, margin: 1100, step: 8, feather: 420,
+      siteZ: function () { return -0.05; },
+      siteCol: function (x, y) {
+        if (site(x, y)) return M.scl([0.47, 0.36, 0.28], 0.85 + 0.3 * S.fbm(x / 40, y / 40));
+        var dx = Math.max(sx0 - x, x - sx1, 0), dy = Math.max(sy0 - y, y - sy1, 0);
+        return Math.hypot(dx, dy) < 18 + 14 * S.fbm(x / 30, y / 30) ? M.scl(PAL.cleared, 0.85 + 0.3 * S.fbm(x / 25, y / 25)) : null;
+      } });
     // Ore stockpile, feeder and crusher.
     cyl(Tore, [-150, 0, 0], [-150, 0, 17], 27, PAL.laterite, 28, 0, true, 0.6);
     box(Tconc, -116, -10, 0, -94, 10, 1.2, PAL.concrete);
@@ -171,7 +170,7 @@
     [['Ore stockpile', [-150, 0, 22]], ['Mill', [-28, 0, 22]], ['Leach tanks', [tx(Math.floor(n / 2)), 0, TH + 6]], ['Gold room', [ex + 29, -45, 12]], ['Tailings', [dam[0], dam[1], 8]]].forEach(function (l) { st.label(l[0], l[1], 'dim'); });
     st.frameBox([-185, -60, 0], [dam[0] + 40, 75, 30], { yaw: -0.38, pitch: 0.4, zoom: 0.5 });
     st.bounds = [[X0, Y0, -10], [X1, Y1, 60]];
-    st.fog = 0.0007; st.shOff = 0.4;
+    st.fog = 0.00016; st.shOff = 0.4;
     // Hover: live numbers for each unit.
     var anchors = [
       { at: [-150, 0, 10], html: function () { return '<b>Ore stockpile</b><br>' + Math.round(self.m.F) + ' t/h at ' + self.m.head.toFixed(2) + ' g/t'; } },

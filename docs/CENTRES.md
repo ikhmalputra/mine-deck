@@ -229,13 +229,17 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
   server. A few lines of script swap in new results when a control moves, and edit cells in place.
   Six scripts run in the browser, all drawing from JSON the server computes. `stage.js` is a
   small shared WebGL renderer written for this app (no third-party libraries): sun and sky
-  lighting, soft shadows, fog, tone mapping, procedural canopy and rock texture, an x-ray pass
-  for what lies underground, glow for flows, and the HUD every live view shares (caption, KPI
-  tiles, legend, timeline with play, a slide-in Adjust drawer). Five scenes are built on it: the
-  exploration scene (`scene3d.js`), Discovery and Data (`discover3d.js`, `data3d.js`), and the
-  live gold and SX plants (`goldsim.js`, `sxsim.js`). The forest, terrain beyond the data and
-  the plant layouts are illustrative backdrops, not survey or engineering drawings; the
-  processes and every number on them come from the engines. The SX liquids are tinted with the
+  lighting (a humid tropical day, or golden hour for the SX plant), soft shadows, haze and
+  valley mist, tone mapping, a canopy of individual tree crowns, rock texture, an x-ray pass for
+  what lies underground, glow for flows, and the HUD every live view shares (caption, KPI tiles,
+  legend, timeline with play, a slide-in Adjust drawer). It also draws the country around every
+  site: forested ridges and valleys, a muddy river and a mountain range in the haze, rising from
+  the edge of the surveyed ground. Five scenes are built on it: the exploration scene
+  (`scene3d.js`: the pit as a smooth benched surface with a sump pond, the orebody as one smooth
+  shell at the cut-off), Discovery and Data (`discover3d.js`, `data3d.js`), and the live gold and
+  SX plants (`goldsim.js`, `sxsim.js`). The country beyond the data, the bench geometry inside
+  the engine's pit outline and the plant layouts are illustrative, not survey or engineering
+  drawings; the processes and every number on them come from the engines. The SX liquids are tinted with the
   colours rare-earth solutions really have (praseodymium green, neodymium lilac, erbium pink),
   deepened for legibility.
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.

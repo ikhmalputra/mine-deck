@@ -73,8 +73,8 @@
     // g/t to the 0–1 position on the ramp (log scale, 0.1 → 0, 10 → 1).
     grade: function (g) { return goldRamp(clamp((Math.log10(Math.max(g, 0.01)) + 1) / 2, 0, 1)); },
     fail: hex('#ff5a4e'), warn: hex('#f0a83a'), action: hex('#5ad1e6'), neutral: hex('#8a939e'),
-    canopy: [hex('#243d24'), hex('#2f4f2c'), hex('#3f6233')], cleared: hex('#7a4a30'),
-    laterite: hex('#8e4c2e'), saprolite: hex('#b9875a'), rock: hex('#6e6f6c'), freshRock: hex('#55585a'),
+    canopy: [hex('#1f3320'), hex('#2a4228'), hex('#3a5230')], cleared: hex('#7a4a30'),
+    laterite: hex('#8a4a2c'), saprolite: hex('#a27650'), rock: hex('#6a6259'), freshRock: hex('#4f504c'),
     steel: hex('#a7afb8'), paint: hex('#c9cdd1'), concrete: hex('#8f8b84'), rubber: hex('#25272a'), water: hex('#2e4a52'),
     hex: hex
   };
@@ -102,19 +102,28 @@
   var FS = 'precision highp float;' + COMMON +
     'varying vec3 vc;varying vec3 vn;varying vec3 vw;varying vec3 vq;varying vec4 vl;varying float ve;' +
     'uniform vec4 clip;uniform float lit;uniform float alpha;uniform float metal;uniform float rough;uniform float emis;uniform vec3 eye;' +
-    'uniform float ghost;uniform float fogd;uniform sampler2D sh;uniform float shOn;uniform float shTex;uniform float exposure;' +
+    'uniform vec4 mist;uniform vec3 o;uniform float ghost;uniform float fogd;uniform sampler2D sh;uniform float shOn;uniform float shTex;uniform float exposure;' +
     'float unpack(vec4 r){return dot(r,vec4(1.0,1.0/255.0,1.0/65025.0,1.0/16581375.0));}' +
     'float shadow(){if(shOn<0.5)return 1.0;vec3 s=vl.xyz/vl.w*0.5+0.5;if(s.x<0.0||s.x>1.0||s.y<0.0||s.y>1.0||s.z>1.0)return 1.0;' +
     'float t=0.0;for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){float d=unpack(texture2D(sh,s.xy+vec2(float(i),float(j))/shTex));t+=s.z-0.0006>d?0.0:1.0;}return t/9.0;}' +
     'uniform float tex;' +
     'float h2(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}' +
     'float vn2(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h2(i),h2(i+vec2(1,0)),f.x),mix(h2(i+vec2(0,1)),h2(i+vec2(1,1)),f.x),f.y);}' +
-    'float crowns(vec2 p,float d){float a=clamp(1.0-d/700.0,0.0,1.0),b=clamp(1.0-d/1600.0,0.0,1.0),c=clamp(1.0-d/5000.0,0.0,1.0);return 0.5+(vn2(p/6.0)-0.5)*0.5*a+(vn2(p/14.0)-0.5)*0.32*b+(vn2(p/47.0)-0.5)*0.18*c+0.0*d;}' +
+    'vec2 h22(vec2 p){p=vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3)));return fract(sin(p)*43758.5453);}' +
+    // Tree crowns: cellular noise, one cell a crown, dark gaps between.
+    'vec3 cellc(vec2 p){vec2 i=floor(p),f=fract(p);float m=8.0,m2=8.0,id=0.0;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 g=vec2(float(x),float(y));vec2 h=h22(i+g);vec2 r=g+h*0.85+0.075-f;float d=dot(r,r)/(0.5+h.y);if(d<m){m2=m;m=d;id=h.x;}else if(d<m2)m2=d;}return vec3(m,m2,id);}' +
+    // One layer of crowns: a dome per tree, dark gaps where crowns meet.
+    'float layer(vec2 p,out float id){vec3 c=cellc(p);id=c.z;float dome=1.0-smoothstep(0.0,1.1,c.x);return dome*mix(0.45,1.0,smoothstep(0.0,0.7,c.y-c.x));}' +
+    'float crowns(vec2 p,float d,out float id){float a=clamp(1.0-d/1100.0,0.0,1.0),b=clamp(1.0-d/3000.0,0.0,1.0),c=clamp(1.0-d/9000.0,0.0,1.0);' +
+    'vec2 w=p+vec2(vn2(p/23.0),vn2(p/23.0+9.1))*9.0;float i1=0.5,i2=0.5;float h=0.5;' +
+    'if(a>0.0){float l1=layer(w/8.5,i1);h+=(l1*0.6-0.3+(i1-0.5)*0.35+(vn2(p/1.6)-0.5)*0.22)*a;}' +
+    'if(b>0.0){float l2=layer(w/24.0+5.3,i2);h+=(l2*0.3-0.13+(i2-0.5)*0.2)*b*a*smoothstep(0.35,0.7,vn2(p/60.0+2.0));}' +
+    'id=mix(0.5,i1,a);return h+(vn2(p/140.0)-0.5)*0.4*c+(vn2(p/45.0)-0.5)*0.25*b;}' +
     'void main(){if(clip.w>0.5&&abs(dot(vw.xy,clip.xy)-clip.z)>clip.w)discard;' +
-    'vec3 alb=pow(vc,vec3(2.2));vec3 bump=vec3(0.0);' +
-    'float dd=length(eye-vq);if(tex>0.5&&tex<1.5){vec2 p=vw.xy;float c=crowns(p,dd);float gx=crowns(p+vec2(1.5,0.0),dd)-c,gy=crowns(p+vec2(0.0,1.5),dd)-c;' +
-    'float hue=vn2(p/130.0+7.0);alb*=(0.42+1.05*c*c);alb*=mix(vec3(0.85,1.0,0.9),vec3(1.15,1.05,0.75),hue);bump=vec3(-gx,-gy,0.0)*2.2;}' +
-    'if(tex>1.5){float fa=clamp(1.0-dd/1500.0,0.0,1.0);float b=vn2(vec2((vw.x+vw.y)/11.0,vw.z/1.7))*0.6+vn2(vw.xy/3.0+vw.z)*0.4*fa;alb*=0.72+0.5*mix(0.5,b,fa*0.7+0.3);}' +
+    'vec3 alb=pow(vc,vec3(2.2));vec3 bump=vec3(0.0);float gr=tex>2.5?smoothstep(0.008,0.045,vc.g-max(vc.r,vc.b)):(tex>0.5&&tex<1.5?1.0:0.0);' +
+    'float dd=length(eye-vq);if(gr>0.0){vec2 p=vw.xy;float id,id2;float c=crowns(p,dd,id);float gx=crowns(p+vec2(1.0,0.0),dd,id2)-c,gy=crowns(p+vec2(0.0,1.0),dd,id2)-c;' +
+    'float hue=vn2(p/150.0+7.0)*0.6+id*0.4;vec3 ca=alb*(0.28+1.2*c*c)*mix(vec3(0.82,1.0,0.86),vec3(1.16,1.06,0.74),hue);alb=mix(alb,ca,gr);bump=vec3(-gx,-gy,0.0)*1.3*gr*clamp(1.0-dd/1500.0,0.15,1.0);}' +
+    'if(tex>1.5&&gr<1.0){float fa=clamp(1.0-dd/1500.0,0.0,1.0);float b=vn2(vec2((vw.x+vw.y)/11.0,vw.z/1.7))*0.6+vn2(vw.xy/3.0+vw.z)*0.4*fa;alb*=mix(0.72+0.5*mix(0.5,b,fa*0.7+0.3),1.0,gr);}' +
     'vec3 V=normalize(eye-vq);float dist=length(eye-vq);vec3 col;' +
     'if(ghost>0.5){gl_FragColor=vec4(outc(alb*(0.7+ve*emis)*exposure),alpha);return;}' +
     'if(lit>0.5){vec3 N=normalize(normalize(vn)+bump);if(dot(N,V)<0.0)N=-N;vec3 L=uSun;vec3 H=normalize(L+V);' +
@@ -127,6 +136,8 @@
     'vec3 env=skyc(reflect(-V,N))*F*(1.0-r*0.85)*(metal>0.5?1.0:0.35);' +
     'col=diff+spec+amb+env+alb*ve*emis;}else{col=alb*(1.0+ve*emis);}' +
     'float f=1.0-exp(-pow(dist*fogd,1.6));col=mix(col,skyc(-V),clamp(f,0.0,0.92));' +
+    // Valley mist: low ground fades into haze, more with distance.
+    'if(mist.z>0.0){float mh=clamp((mist.x-vw.z)/mist.y,0.0,1.0)*smoothstep(mist.w,mist.w*1.7,length(vw.xy-o.xy));float md=1.0-exp(-dist/1400.0);col=mix(col,skyc(normalize(vec3(-V.xy,0.03)))*1.02,mh*md*mist.z);}' +
     'gl_FragColor=vec4(outc(col*exposure),alpha);}';
 
   var SVS = 'attribute vec3 p;uniform mat4 lmvp;uniform float ex;uniform vec3 o;void main(){vec3 q=p-o;q.z*=ex;gl_Position=lmvp*vec4(q,1.0);}';
@@ -186,9 +197,8 @@
     this.goal = { yaw: -0.7, pitch: 0.5, dist: 1500, target: [0, 0, 0] };
     this.bounds = [[-500, -500, -200], [500, 500, 200]];
     this.exposure = 1.0; this.shOff = 1.5;
-    this.fog = 0.00028;
-    this.sky = { zen: [0.09, 0.17, 0.36], hor: [0.8, 0.64, 0.5], gnd: [0.06, 0.055, 0.05], sunCol: [3.3, 2.5, 1.7] };
-    this.setSun(225, 22);
+    this.fog = 0.00028; this.mist = [0, 1, 0, 0];
+    this.light('day');
     this.labels = [];
     this.hud = root.querySelector('.hud');
     this.onframe = null;
@@ -198,6 +208,16 @@
     requestAnimationFrame(tick);
   }
 
+  // Light: a bright humid tropical day (pale haze, high sun from the west),
+  // or golden hour (sun low and warm, long shadows).
+  Stage.prototype.light = function (name) {
+    var L = {
+      day: { zen: [0.12, 0.25, 0.52], hor: [0.68, 0.72, 0.76], gnd: [0.06, 0.06, 0.05], sunCol: [3.3, 2.95, 2.45], az: 292, el: 34, exp: 1.0 },
+      golden: { zen: [0.11, 0.16, 0.34], hor: [1.0, 0.62, 0.38], gnd: [0.06, 0.05, 0.04], sunCol: [4.2, 2.35, 1.1], az: 284, el: 11, exp: 1.25 }
+    }[name];
+    this.sky = { zen: L.zen, hor: L.hor, gnd: L.gnd, sunCol: L.sunCol }; this.exposure = L.exp;
+    this.setSun(L.az, L.el);
+  };
   Stage.prototype.setSun = function (azDeg, elDeg) {
     var a = azDeg * Math.PI / 180, e = elDeg * Math.PI / 180;
     this.sun = [Math.sin(a) * Math.cos(e), Math.cos(a) * Math.cos(e), Math.sin(e)];
@@ -210,11 +230,12 @@
   Stage.prototype.mesh = function (name, tri, lines, opts) {
     var gl = this.gl, m = this.meshes[name] || {}, self = this;
     (m.bufs || []).forEach(function (b) { gl.deleteBuffer(b); });
-    m.bufs = []; m.count = 0; m.lcount = 0;
+    m.bufs = []; m.count = 0; m.lcount = 0; m.ib = null;
     if (tri && tri.p.length) {
       var nv = tri.p.length / 3;
       m.p = this.buf(tri.p); m.n = this.buf(tri.n); m.c = this.buf(tri.c); m.e = this.buf(tri.e && tri.e.length ? tri.e : new Array(nv).fill(0));
       m.count = nv; m.bufs.push(m.p, m.n, m.c, m.e);
+      if (tri.i) { m.ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, tri.i instanceof Uint32Array ? tri.i : new Uint32Array(tri.i), gl.STATIC_DRAW); m.icount = tri.i.length; m.bufs.push(m.ib); } else m.ib = null;
     }
     if (lines && lines.p.length) {
       var nl = lines.p.length / 3;
@@ -289,6 +310,11 @@
     this._en = {}; gl.useProgram(P.p);
   };
 
+  Stage.prototype.drawTri = function (m) {
+    var gl = this.gl;
+    if (m.ib) { gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, m.ib); gl.drawElements(gl.TRIANGLES, m.icount, gl.UNSIGNED_INT, 0); } else gl.drawArrays(gl.TRIANGLES, 0, m.count);
+  };
+
   Stage.prototype.render = function () {
     var gl = this.gl, c = this.canvas, dpr = Math.min(window.devicePixelRatio || 1, 2);
     var w = c.clientWidth * dpr | 0, h = c.clientHeight * dpr | 0;
@@ -301,7 +327,7 @@
       gl.bindFramebuffer(gl.FRAMEBUFFER, this.shFb); gl.viewport(0, 0, this.shSize, this.shSize);
       gl.clearColor(1, 1, 1, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
       self.use(S); gl.uniformMatrix4fv(S.u.lmvp, false, new Float32Array(this.L)); gl.uniform1f(S.u.ex, this.ex); gl.uniform3fv(S.u.o, this.origin);
-      names.forEach(function (k) { var m = self.meshes[k]; if (!m.visible || !m.count || !m.opts.shadow || m.opts.alpha < 1) return; self.attr(m.p, S.a.p); gl.drawArrays(gl.TRIANGLES, 0, m.count); });
+      names.forEach(function (k) { var m = self.meshes[k]; if (!m.visible || !m.count || !m.opts.shadow || m.opts.alpha < 1) return; self.attr(m.p, S.a.p); self.drawTri(m); });
       gl.bindFramebuffer(gl.FRAMEBUFFER, null);
       this.shDirty = false;
     }
@@ -317,7 +343,7 @@
     this.uniformsSky(u);
     gl.uniformMatrix4fv(u.mvp, false, new Float32Array(this.M)); gl.uniformMatrix4fv(u.lmvp, false, new Float32Array(this.L));
     gl.uniform1f(u.ex, this.ex); gl.uniform3fv(u.o, this.origin); gl.uniform4fv(u.clip, this.clip); gl.uniform3fv(u.eye, this.eye);
-    gl.uniform1f(u.fogd, this.fog); gl.uniform1f(u.ghost, 0); gl.uniform1f(u.shOff, this.shOff); gl.uniform1f(u.exposure, this.exposure); gl.uniform1f(u.shTex, this.shSize);
+    gl.uniform1f(u.fogd, this.fog); gl.uniform4fv(u.mist, this.mist); gl.uniform1f(u.ghost, 0); gl.uniform1f(u.shOff, this.shOff); gl.uniform1f(u.exposure, this.exposure); gl.uniform1f(u.shTex, this.shSize);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, this.shTex); gl.uniform1i(u.sh, 0);
     names.sort(function (a, b) { var A = self.meshes[a].opts, B = self.meshes[b].opts; return (A.alpha < 1) - (B.alpha < 1) || (A.order || 0) - (B.order || 0); });
     names.forEach(function (k) {
@@ -330,7 +356,7 @@
       if (m.count) {
         gl.uniform1f(u.lit, o.lit ? 1 : 0);
         self.attr(m.p, P.a.p); self.attr(m.n, P.a.n); self.attr(m.c, P.a.c); self.attr(m.e, P.a.e, 1);
-        gl.drawArrays(gl.TRIANGLES, 0, m.count);
+        self.drawTri(m);
       }
       if (m.lcount) {
         gl.uniform1f(u.lit, 0);
@@ -345,7 +371,7 @@
       var m = self.meshes[k], o = m.opts;
       if (!m.visible || !o.xray) return;
       gl.uniform1f(u.alpha, o.xray); gl.uniform1f(u.emis, o.emis);
-      if (m.count) { self.attr(m.p, P.a.p); self.attr(m.n, P.a.n); self.attr(m.c, P.a.c); self.attr(m.e, P.a.e, 1); gl.drawArrays(gl.TRIANGLES, 0, m.count); }
+      if (m.count) { self.attr(m.p, P.a.p); self.attr(m.n, P.a.n); self.attr(m.c, P.a.c); self.attr(m.e, P.a.e, 1); self.drawTri(m); }
       if (m.lcount) { self.attr(m.lp, P.a.p); self.attr(m.ln, P.a.n); self.attr(m.lc, P.a.c); self.attr(m.le, P.a.e, 1); gl.drawArrays(gl.LINES, 0, m.lcount); }
     });
     gl.depthFunc(gl.LESS); gl.uniform1f(u.ghost, 0);
@@ -508,12 +534,130 @@
     return Z;
   }
   // Rainforest canopy, with variation; steep ground shows soil.
-  function forest(x, y, slope) {
-    var n = fbm(x / 260, y / 260), P = PAL.canopy;
-    var c = n < 0.5 ? mixv(P[0], P[1], n * 2) : mixv(P[1], P[2], (n - 0.5) * 2);
-    return mixv(c, PAL.laterite, clamp((slope - 0.3) * 2.5, 0, 0.6));
+  function forest(x, y) { return forestTone(x, y); }
+  // Rainforest in patches of different trees; regrowth paler.
+  function forestTone(x, y) {
+    var n = fbm(x / 420 + 4, y / 420), P = PAL.canopy, c = n < 0.5 ? mixv(P[0], P[1], n * 2) : mixv(P[1], P[2], (n - 0.5) * 2);
+    var r = fbm(x / 160 - 3, y / 160 + 8);
+    if (r > 0.64) c = mixv(c, [0.3, 0.36, 0.18], clamp((r - 0.64) / 0.14, 0, 1) * 0.55);
+    return c;
   }
   function mixv(a, b, t) { return [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)]; }
+
+  // ---------- landscape ----------
+  // The country around a site: forested ridges and valleys, a muddy river
+  // in the valley below and a mountain range on the far side, in the haze.
+  // Illustrative: real survey data replaces it inside the site. The site is
+  // a rectangle (cx ± hx, cy ± hy) whose ground the scene gives with
+  // siteZ(x, y); the hills rise from its edge. siteCol(x, y, z, slope) may
+  // colour any ground (return null for natural cover); hole: the scene draws
+  // the inside itself, so the land there sinks out of sight.
+  function smoothstep(a, b, x) { var t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }
+  function ridged(x, y, oct) {
+    var a = 0, f = 1, w = 0.5, prev = 1;
+    for (var i = 0; i < oct; i++) { var n = 1 - Math.abs(2 * vnoise(x * f + i * 17.3, y * f - i * 9.1) - 1); n *= n; a += w * n * prev; prev = n; f *= 2.03; w *= 0.5; }
+    return a;
+  }
+  var MUD = hex('#5a4a36'), RIVER = hex('#4a3a26');
+  function Landscape(st, o) {
+    o = this.o = Object.assign({ feather: 650, margin: 1500, far: 14000, relief: 1, river: true, sink: 0.8 }, o);
+    this.st = st;
+    var span = 2 * Math.max(o.hx, o.hy) + 2 * o.margin;
+    this.sn = o.step || clamp(Math.round(span / 260), 4, 48);
+    this.sf = this.sn * 8;
+    var sf = this.sf, snap = function (v, up) { return (up ? Math.ceil(v / sf) : Math.floor(v / sf)) * sf; };
+    this.X0 = snap(o.cx - o.hx - o.margin); this.X1 = snap(o.cx + o.hx + o.margin, 1);
+    this.Y0 = snap(o.cy - o.hy - o.margin); this.Y1 = snap(o.cy + o.hy + o.margin, 1);
+    this.zw = o.z0 - 11; this.zr = o.z0 - 18;
+    this.far(); this.water(); this.near();
+    st.mist = [this.zw + 9, 22, 0.55, Math.max(o.hx, o.hy) + 150];
+  }
+  Landscape.prototype.hills = function (x, y) {
+    var o = this.o, b = 240 * ridged(x / 1500 + 3.1, y / 1500 - 1.7, 5) + 40 * fbm(x / 300, y / 300);
+    var along = (x - o.cx) * 0.45 + (y - o.cy) * 0.89;
+    var range = smoothstep(2600, 9500, along) * 1250 * (0.3 + 0.7 * ridged(x / 3400 + 5.2, y / 3400 + 1.3, 4));
+    return (b + range) * o.relief;
+  };
+  Landscape.prototype.riverY = function (x) { var o = this.o, u = x - o.cx; return o.cy - o.hy - 470 + 170 * Math.sin(u / 640) + 70 * Math.sin(u / 230 + 1); };
+  Landscape.prototype.inSite = function (x, y) { var o = this.o; return Math.abs(x - o.cx) <= o.hx && Math.abs(y - o.cy) <= o.hy; };
+  Landscape.prototype.height = function (x, y, hl) {
+    var o = this.o, dx = Math.max(o.cx - o.hx - x, x - o.cx - o.hx, 0), dy = Math.max(o.cy - o.hy - y, y - o.cy - o.hy, 0), d = Math.hypot(dx, dy);
+    if (d === 0) return o.siteZ(x, y) - (o.hole ? o.sink : 0);
+    var zs = o.siteZ(clamp(x, o.cx - o.hx, o.cx + o.hx), clamp(y, o.cy - o.hy, o.cy + o.hy));
+    var z = zs + (Math.max(o.z0, zs) + (hl === undefined ? this.hills(x, y) : hl) - zs) * smoothstep(0, o.feather, d);
+    if (o.river) { var k = smoothstep(14, 330, Math.abs(y - this.riverY(x))); z = this.zr + (z - this.zr) * Math.pow(k, 0.7); }
+    return z;
+  };
+  Landscape.prototype.colour = function (x, y, z, slope) {
+    var o = this.o, c = o.siteCol ? o.siteCol(x, y, z, slope) : null;
+    if (c) return c;
+    if (o.river && z < this.zw + 1.2) return scl(MUD, 0.9 + 0.2 * vnoise(x / 30, y / 30));
+    return forestTone(x, y);
+  };
+  // A grid mesh, indexed: heights, smooth normals, ambient occlusion, skirt.
+  Landscape.prototype.grid = function (x0, y0, nx, ny, s, zf, skip, skirt) {
+    var nv = nx * ny, Z = new Float32Array(nv), self = this, i, j, k;
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) Z[j * nx + i] = zf(x0 + i * s, y0 + j * s, j * nx + i);
+    var at = function (i, j) { return Z[clamp(j, 0, ny - 1) * nx + clamp(i, 0, nx - 1)]; };
+    var extra = skirt ? 2 * (nx + ny) : 0, P = new Float32Array((nv + extra * 2) * 3), N = new Float32Array(P.length), C = new Float32Array(P.length), E = new Float32Array(nv + extra * 2);
+    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
+      k = j * nx + i;
+      var x = x0 + i * s, y = y0 + j * s, z = Z[k];
+      var n = norm([-(at(i + 1, j) - at(i - 1, j)) / (2 * s), -(at(i, j + 1) - at(i, j - 1)) / (2 * s), 1]);
+      var a1 = (at(i - 2, j) + at(i + 2, j) + at(i, j - 2) + at(i, j + 2)) / 4, a2 = (at(i - 9, j) + at(i + 9, j) + at(i, j - 9) + at(i, j + 9)) / 4;
+      var ao = clamp(1 - (a1 - z) / (s * 1.6) - (a2 - z) / (s * 22), 0.55, 1.1);
+      var c = scl(this.colour(x, y, z, 1 - n[2]), ao);
+      P[k * 3] = x; P[k * 3 + 1] = y; P[k * 3 + 2] = z; N[k * 3] = n[0]; N[k * 3 + 1] = n[1]; N[k * 3 + 2] = n[2]; C[k * 3] = c[0]; C[k * 3 + 1] = c[1]; C[k * 3 + 2] = c[2];
+    }
+    var I = [];
+    for (j = 0; j < ny - 1; j++) for (i = 0; i < nx - 1; i++) {
+      if (skip && skip(x0 + i * s, y0 + j * s, x0 + (i + 1) * s, y0 + (j + 1) * s)) continue;
+      var a = j * nx + i;
+      I.push(a, a + 1, a + nx + 1, a, a + nx + 1, a + nx);
+    }
+    if (skirt) {
+      // Round the border: a curtain hanging below the edge hides cracks.
+      var ring = [];
+      for (i = 0; i < nx; i++) ring.push(i);
+      for (j = 1; j < ny; j++) ring.push(j * nx + nx - 1);
+      for (i = nx - 2; i >= 0; i--) ring.push((ny - 1) * nx + i);
+      for (j = ny - 2; j > 0; j--) ring.push(j * nx);
+      ring.push(0);
+      var b0 = nv;
+      ring.forEach(function (q, r) {
+        var t = b0 + r * 2;
+        for (var u = 0; u < 3; u++) { P[t * 3 + u] = P[q * 3 + u]; N[t * 3 + u] = N[q * 3 + u]; C[t * 3 + u] = C[q * 3 + u]; P[(t + 1) * 3 + u] = P[q * 3 + u]; N[(t + 1) * 3 + u] = N[q * 3 + u]; C[(t + 1) * 3 + u] = C[q * 3 + u] * 0.6; }
+        P[(t + 1) * 3 + 2] -= skirt;
+        if (r) I.push(t - 2, t, t + 1, t - 2, t + 1, t - 1);
+      });
+    }
+    return { p: P, n: N, c: C, e: E, i: new Uint32Array(I) };
+  };
+  Landscape.prototype.far = function () {
+    var o = this.o, sf = this.sf, R = Math.ceil(o.far / sf) * sf, self = this;
+    var gx0 = Math.floor((o.cx - R) / sf) * sf, gy0 = Math.floor((o.cy - R) / sf) * sf, n = Math.round(2 * R / sf) + 1;
+    var T = this.grid(gx0, gy0, n, n, sf, function (x, y) { return self.height(x, y); }, function (x0, y0, x1, y1) {
+      return x0 >= self.X0 - 1e-6 && x1 <= self.X1 + 1e-6 && y0 >= self.Y0 - 1e-6 && y1 <= self.Y1 + 1e-6;
+    });
+    this.st.mesh('land_far', T, null, { rough: 0.92, tex: 3 });
+  };
+  Landscape.prototype.water = function () {
+    if (!this.o.river) return;
+    var o = this.o, T = T0(), R = o.far, st = 40, w = 110, z = this.zw;
+    for (var x = o.cx - R; x < o.cx + R; x += st) {
+      var a = this.riverY(x), b = this.riverY(x + st);
+      quad(T, [x, a - w, z], [x + st, b - w, z], [x + st, b + w, z], [x, a + w, z], RIVER);
+    }
+    this.st.mesh('river', T, null, { rough: 0.55, shadow: false });
+  };
+  // The fine ground around (and in) the site; call again when the site changes.
+  Landscape.prototype.near = function () {
+    var o = this.o, s = this.sn, self = this, nx = Math.round((this.X1 - this.X0) / s) + 1, ny = Math.round((this.Y1 - this.Y0) / s) + 1;
+    if (!this.hl) { this.hl = new Float32Array(nx * ny); for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) this.hl[j * nx + i] = this.hills(this.X0 + i * s, this.Y0 + j * s); }
+    var hl = this.hl, inner = o.hole ? function (x0, y0, x1, y1) { return self.inSite(x0 + 0.01, y0 + 0.01) && self.inSite(x1 - 0.01, y1 - 0.01) && self.inSite(x0 + s * 1.01, y0 + s * 1.01) && self.inSite(x1 - s * 1.01, y1 - s * 1.01); } : null;
+    var T = this.grid(this.X0, this.Y0, nx, ny, s, function (x, y, k) { return self.height(x, y, hl[k]); }, inner, 60);
+    this.st.mesh('land', T, null, { rough: 0.92, tex: 3 });
+  };
 
   // ---------- the controls around a stage ----------
   function css(c, a) { return 'rgba(' + Math.round(c[0] * 255) + ',' + Math.round(c[1] * 255) + ',' + Math.round(c[2] * 255) + ',' + (a === undefined ? 1 : a) + ')'; }
@@ -598,6 +742,6 @@
   window.MineStage = {
     UI: UI, css: css,
     Stage: Stage, PAL: PAL, T0: T0, tri: tri, quad: quad, quad4: quad4, beam: beam, along: along, box: box, cylinder: cylinder, heightField: heightField, forest: forest,
-    fbm: fbm, mix: mixv, m: { sub: sub, add: add, scl: scl, dot: dot, cross: cross, norm: norm, lerp: lerp, clamp: clamp }
+    fbm: fbm, mix: mixv, Landscape: Landscape, smoothstep: smoothstep, ridged: ridged, m: { sub: sub, add: add, scl: scl, dot: dot, cross: cross, norm: norm, lerp: lerp, clamp: clamp }
   };
 })();

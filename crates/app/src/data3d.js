@@ -12,7 +12,7 @@
   var PAL = S.PAL, M = S.m, T0 = S.T0, cylinder = S.cylinder;
   var QA = { pass: [0.55, 0.6, 0.66], warn: PAL.warn, fail: PAL.fail };
   var HEX = { pass: '#c8ced5', warn: '#f0a83a', fail: '#ff5a4e' };
-  var CELL = 20, RING = 30;
+  var CELL = 20;
 
   function DataScene(root) {
     this.root = root;
@@ -46,33 +46,25 @@
     this.pad = box;
     st.ex = this.ui.val('ex');
     st.frameBox(box[0], box[1], { yaw: -0.5, pitch: 0.36, zoom: 0.86 });
-    st.bounds = [[box[0][0] - RING * CELL, box[0][1] - RING * CELL, box[0][2]], [box[1][0] + RING * CELL, box[1][1] + RING * CELL, box[1][2] + 80]];
-    st.fog = 0.0003;
-    // Ground from the collars (inverse distance), carried out into hills.
+    st.bounds = [[box[0][0] - 300, box[0][1] - 300, box[0][2]], [box[1][0] + 300, box[1][1] + 300, box[1][2] + 80]];
+    st.fog = 0.00012;
+    // Ground from the collars (inverse distance); the country beyond is the
+    // shared landscape, rising into hills from the edge of the drilled ground.
     var col = s.holes.map(function (h) { return h.trace[0]; });
-    var zg = function (x, y) {
+    var zs = function (x, y) {
       var w = 0, z = 0;
       col.forEach(function (c) { var d = Math.max(Math.hypot(c[0] - x, c[1] - y), 5), k = 1 / (d * d); w += k; z += k * c[2]; });
-      var cx = M.clamp(x, box[0][0], box[1][0]), cy = M.clamp(y, box[0][1], box[1][1]), out = Math.hypot(x - cx, y - cy);
-      return z / w + (S.fbm(x / 400, y / 400) - 0.45) * 80 * Math.min(1, out / 250);
+      return z / w;
     };
+    var x0 = box[0][0], y0 = box[0][1], x1 = x0 + Math.ceil((box[1][0] - x0) / CELL) * CELL, y1 = y0 + Math.ceil((box[1][1] - y0) / CELL) * CELL;
+    var land = new S.Landscape(st, { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, hx: (x1 - x0) / 2, hy: (y1 - y0) / 2, z0: Math.min.apply(null, col.map(function (c) { return c[2]; })), hole: true, margin: 1200, siteZ: zs });
+    var zg = function (x, y) { return land.inSite(x, y) ? zs(x, y) : land.height(x, y); };
     this.zg = zg;
-    var nx = Math.ceil((box[1][0] - box[0][0]) / CELL) + 2 * RING, ny = Math.ceil((box[1][1] - box[0][1]) / CELL) + 2 * RING;
-    var X = function (i) { return box[0][0] + (i - RING) * CELL; }, Y = function (j) { return box[0][1] + (j - RING) * CELL; };
-    var Z = [], N = [];
-    for (var j = 0; j <= ny; j++) for (var i = 0; i <= nx; i++) Z.push(zg(X(i), Y(j)));
-    var z = function (i, j) { return Z[Math.max(0, Math.min(ny, j)) * (nx + 1) + Math.max(0, Math.min(nx, i))]; };
-    for (j = 0; j <= ny; j++) for (i = 0; i <= nx; i++) N.push(M.norm([-(z(i + 1, j) - z(i - 1, j)) / (2 * CELL), -(z(i, j + 1) - z(i, j - 1)) / (2 * CELL), 1]));
-    var F = T0(), P = T0();
-    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
-      var Q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]], inPad = i >= RING && j >= RING && i < nx - RING && j < ny - RING;
-      S.quad4(inPad ? P : F, Q.map(function (q) { return [X(q[0]), Y(q[1]), z(q[0], q[1])]; }), Q.map(function (q) { return N[q[1] * (nx + 1) + q[0]]; }),
-        Q.map(function (q) { return inPad ? M.scl([0.36, 0.25, 0.18], 0.9 + 0.2 * S.fbm(X(q[0]) / 30, Y(q[1]) / 30)) : S.forest(X(q[0]), Y(q[1]), 0); }));
-    }
-    st.mesh('forest', F, null, { rough: 0.9, tex: 1 });
+    var P = land.grid(x0, y0, Math.round((x1 - x0) / 10) + 1, Math.round((y1 - y0) / 10) + 1, 10, zs, null, 0);
+    for (var q = 0; q < P.c.length; q += 3) { var f = 0.9 + 0.2 * S.fbm(P.p[q] / 30, P.p[q + 1] / 30); P.c[q] = 0.36 * f; P.c[q + 1] = 0.25 * f; P.c[q + 2] = 0.18 * f; }
     // The ground under the pad, cut open like a block diagram: the far walls
     // show the weathering profile (laterite, saprolite, fresh rock).
-    var W = T0(), floor = box[0][2] - 25, x0 = X(RING), x1 = X(nx - RING), y0 = Y(RING), y1 = Y(ny - RING);
+    var W = T0(), floor = box[0][2] - 25;
     var strat = function (d) { return d < 12 ? PAL.laterite : d < 20 ? S.mix(PAL.laterite, PAL.saprolite, (d - 12) / 8) : d < 40 ? PAL.saprolite : d < 55 ? S.mix(PAL.saprolite, PAL.rock, (d - 40) / 15) : PAL.freshRock; };
     var wq = function (a, b, c, d, col, inward) {
       var n = M.cross(M.sub(b, a), M.sub(c, a));

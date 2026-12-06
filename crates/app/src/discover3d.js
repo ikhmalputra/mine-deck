@@ -9,7 +9,7 @@
   var S = window.MineStage;
   if (!S) return;
   var PAL = S.PAL, M = S.m, T0 = S.T0, box = S.box, cylinder = S.cylinder;
-  var RING = 24;
+  var RING = 0; // the drape covers the tenement; the shared landscape goes on beyond it
   var DOUBT = function (t) { return S.mix([0.16, 0.2, 0.24], PAL.action, t); };
 
   function Discover(root) {
@@ -60,7 +60,10 @@
       var zm = s.terrain.reduce(function (a, z) { return a + z; }, 0) / n;
       st.frameBox([g.x0, g.y0, zm - 40], [g.x0 + g.nx * g.cell, g.y0 + g.ny * g.cell, zm + 60], { yaw: -0.4, pitch: 0.68, zoom: 0.98 });
       st.bounds = [[g.x0 - RING * g.cell, g.y0 - RING * g.cell, 0], [g.x0 + (g.nx + RING) * g.cell, g.y0 + (g.ny + RING) * g.cell, 600]];
-      st.fog = 0.00011; st.shOff = 4;
+      st.fog = 0.00009; st.shOff = 4;
+      var c0 = this.xy(0), c1 = this.xy(n - 1);
+      this.land = new S.Landscape(st, { cx: (c0[0] + c1[0]) / 2, cy: (c0[1] + c1[1]) / 2, hx: (c1[0] - c0[0]) / 2, hy: (c1[1] - c0[1]) / 2, z0: Math.min.apply(null, s.terrain), hole: true, relief: 0.45, margin: 2600, feather: 900, sink: 2,
+        siteZ: function (x, y) { return self.zAt(x, y); } });
     }
     // Each draw's top cells, as the engine ranks them.
     var L = s.layers, k = Math.max(1, Math.ceil(n * s.top_share)), score = new Float64Array(n), idx = new Array(n);

@@ -12,7 +12,7 @@
   var S = window.MineStage;
   if (!S) return;
   var PAL = S.PAL, M = S.m, T0 = S.T0, box = S.box, cyl = S.cylinder;
-  var PITCH = 6, WID = 5.2, LEN = 13, AQ = 2.0, ORG = 3.4;
+  var PITCH = 6, LEN = 13, AQ = 2.0, ORG = 3.4;
   var TINT = { La: [1, 1, 1], Ce: [1, 1, 0.95], Pr: [0.5, 0.86, 0.38], Nd: [0.72, 0.52, 0.93], Sm: [1, 0.95, 0.7], Eu: [1, 0.9, 0.93], Gd: [1, 1, 1], Tb: [1, 0.93, 0.96], Dy: [1, 0.96, 0.76], Ho: [1, 0.84, 0.7], Er: [1, 0.68, 0.8], Tm: [0.85, 1, 0.9], Yb: [1, 1, 1], Lu: [1, 1, 1], Y: [1, 1, 1] };
   var WATER = [0.42, 0.5, 0.52], STRAW = [0.62, 0.5, 0.24];
   var LIGHT_HEX = '#8fd16b', HEAVY_HEX = '#b98ce8';
@@ -120,54 +120,103 @@
   Sim.prototype.orgC = function (j) { var self = this; return this.tint(STRAW, function (i) { return self.orgY(i, j); }); };
 
   // ---------- the battery in 3-D ----------
-  Sim.prototype.sx = function (j) { return j * PITCH; };
+  // Folded in two rows, as plants are built: extraction along the front,
+  // scrub behind it running back, so both products leave at the same end.
+  var GAP = 7;
+  Sim.prototype.cell = function (j) {
+    var E = this.d.extract;
+    if (j < E) return { x0: j * PITCH, x1: (j + 1) * PITCH, y0: -LEN / 2, y1: LEN / 2, dir: 1, row: 0 };
+    var k = j - E;
+    return { x0: (E - 1 - k) * PITCH, x1: (E - k) * PITCH, y0: LEN / 2 + GAP, y1: LEN / 2 + GAP + LEN, dir: -1, row: 1 };
+  };
+  // Along the battery, u in stage units: where a drop of organic is.
+  Sim.prototype.uPos = function (u, side) {
+    var j = Math.min(Math.floor(u), this.N - 1), f = u - j, c = this.cell(j), x = c.dir > 0 ? c.x0 + f * PITCH : c.x1 - f * PITCH;
+    return [x, M.lerp(c.y0 + 1, c.y1 - 1, side)];
+  };
 
   Sim.prototype.build = function () {
-    var d = this.d, N = this.N, st = this.st, self = this, xe = this.sx(N - 1) + PITCH;
-    var Tc = T0(), Ts = T0(), Tp = T0();
-    // Ground: a concrete apron in a cleared site, forest beyond.
-    var G = T0(), F = T0(), cell = 12, X0 = -260, X1 = xe + 260, Y0 = -200, Y1 = 200;
-    var site = function (x, y) { return x > -36 && x < xe + 36 && y > -26 && y < 34; };
-    var zg = function (x, y) { var dx = Math.max(-36 - x, x - (xe + 36), 0), dy = Math.max(-26 - y, y - 34, 0), o = Math.hypot(dx, dy); return (S.fbm(x / 220, y / 220) - 0.45) * 50 * Math.min(1, o / 120) - 0.05; };
-    for (var y = Y0; y < Y1; y += cell) for (var x = X0; x < X1; x += cell) {
-      var Q = [[x, y], [x + cell, y], [x + cell, y + cell], [x, y + cell]], inside = site(x + cell / 2, y + cell / 2);
-      S.quad4(inside ? G : F, Q.map(function (q) { return [q[0], q[1], zg(q[0], q[1])]; }), Q.map(function () { return [0, 0, 1]; }),
-        Q.map(function (q) { return inside ? M.scl(PAL.concrete, 0.8 + 0.15 * S.fbm(q[0] / 25, q[1] / 25)) : S.forest(q[0], q[1], 0); }));
+    var d = this.d, N = this.N, E = d.extract, st = this.st, self = this, xe = E * PITCH;
+    st.light('golden');
+    var Tc = T0(), Ts = T0(), Tp = T0(), Tf = T0(), Gl = { p: [], c: [], s: [] };
+    var sx0 = -46, sx1 = xe + 34, sy0 = -LEN / 2 - 26, sy1 = LEN / 2 + GAP + LEN + 30;
+    this.land = new S.Landscape(st, { cx: (sx0 + sx1) / 2, cy: (sy0 + sy1) / 2, hx: (sx1 - sx0) / 2, hy: (sy1 - sy0) / 2, z0: 0, margin: 900, step: 6, feather: 380,
+      siteZ: function () { return -0.05; },
+      siteCol: function (x, y) {
+        var n = S.fbm(x / 22, y / 22);
+        if (x > sx0 + 4 && x < sx1 - 4 && y > sy0 + 4 && y < sy1 - 4) return M.scl(PAL.concrete, 0.72 + 0.2 * n);
+        var dx = Math.max(sx0 - x, x - sx1, 0), dy = Math.max(sy0 - y, y - sy1, 0);
+        return Math.hypot(dx, dy) < 8 + 10 * n ? M.scl(PAL.cleared, 0.6 + 0.25 * n) : null;
+      } });
+    // Settlers: a slab, partitions and back walls; the front left open.
+    var wall = [0.36, 0.4, 0.42];
+    for (var j = 0; j < N; j++) {
+      var c = this.cell(j);
+      box(Tc, c.x0 - 0.3, c.y0 - 0.6, 0, c.x1 + 0.3, c.y1 + 0.6, 0.4, PAL.concrete);
+      box(Tc, c.x0 - 0.3, c.y1, 0.4, c.x1 + 0.3, c.y1 + 0.6, ORG + 0.7, wall);
+      box(Tc, c.x0 - 0.3, c.y0, 0.4, c.x0 + 0.3, c.y1, ORG + 0.7, wall);
+      box(Tc, c.x1 - 0.3, c.y0, 0.4, c.x1 + 0.3, c.y1, ORG + 0.7, wall);
+      // The mixer behind each settler: an open tank, motor and shaft above.
+      var mx = (c.x0 + c.x1) / 2, my = c.y1 + 3.2;
+      cyl(Ts, [mx, my, 0.4], [mx, my, 4.2], 2.1, [0.5, 0.55, 0.58], 20, 0, false);
+      cyl(Ts, [mx, my, 5.6], [mx, my, 6.6], 0.55, [0.2, 0.36, 0.5], 10);
+      cyl(Ts, [mx, my, 4.2], [mx, my, 5.6], 0.12, PAL.steel, 6);
+      S.beam(Ts, [mx - 2.3, my, 5.4], [mx + 2.3, my, 5.4], 0.25, 0.25, PAL.steel);
     }
-    st.mesh('forest', F, null, { rough: 0.9, tex: 1 });
-    st.mesh('apron', G, null, { rough: 0.95, tex: 2 });
-    // Settler troughs (open at the front, so both phases show), mixers behind.
-    box(Tc, -1, -LEN / 2 - 1, 0, xe + 1, LEN / 2 + 1, 0.4, PAL.concrete);
-    box(Tc, -1, LEN / 2, 0.4, xe + 1, LEN / 2 + 0.6, ORG + 0.6, [0.4, 0.45, 0.47]);
-    for (var j = 0; j <= N; j++) box(Tc, this.sx(j) - 0.3 - (j === N ? 0 : 0), -LEN / 2, 0.4, this.sx(j) + 0.3, LEN / 2, ORG + 0.6, [0.44, 0.49, 0.51]);
-    for (j = 0; j < N; j++) {
-      var cx = this.sx(j) + PITCH / 2;
-      box(Ts, cx - 1.8, LEN / 2 + 1.5, 0.4, cx + 1.8, LEN / 2 + 5.1, 3.8, [0.78, 0.8, 0.82]);
-      cyl(Ts, [cx, LEN / 2 + 3.3, 3.8], [cx, LEN / 2 + 3.3, 5.6], 0.7, [0.26, 0.42, 0.56], 12);
+    // Walkway along the front with lamps; the folded end joined by a launder.
+    S.beam(Tf, [-6, -LEN / 2 - 2.2, 1.2], [xe + 2, -LEN / 2 - 2.2, 1.2], 2.4, 0.15, [0.3, 0.32, 0.33]);
+    S.beam(Tp, [xe + 1.5, 0, 3.3], [xe + 1.5, LEN / 2 + GAP + LEN / 2, 3.3], 0.8, 0.8, [0.55, 0.45, 0.28]);
+    for (var k = 0; k <= E; k += 4) {
+      var lx = k * PITCH - 3;
+      cyl(Ts, [lx, -LEN / 2 - 3.6, 0], [lx, -LEN / 2 - 3.6, 9], 0.13, [0.25, 0.26, 0.27], 6);
+      S.beam(Ts, [lx, -LEN / 2 - 3.6, 9], [lx, -LEN / 2 - 1.8, 9], 0.15, 0.15, [0.25, 0.26, 0.27]);
+      Gl.p.push(lx, -LEN / 2 - 1.8, 8.7); Gl.c.push(1, 0.62, 0.28); Gl.s.push(7);
     }
-    // Pipe rack behind the mixers: organic header and acid line.
-    S.beam(Tp, [-8, LEN / 2 + 8, 6.5], [xe + 8, LEN / 2 + 8, 6.5], 0.6, 0.6, [0.62, 0.52, 0.26]);
-    S.beam(Tp, [-8, LEN / 2 + 9.4, 6.5], [xe + 8, LEN / 2 + 9.4, 6.5], 0.5, 0.5, [0.55, 0.6, 0.66]);
-    for (var k = 0; k <= 10; k++) { var px = -8 + (xe + 16) * k / 10; S.beam(Ts, [px, LEN / 2 + 8.7, 0], [px, LEN / 2 + 8.7, 6.2], 0.4, 0.4, PAL.steel); }
-    // Feed pipe dropping into the feed stage.
-    var fx = this.sx(this.f) + PITCH / 2;
-    S.beam(Tp, [fx, -LEN / 2 - 8, 9], [fx, 0, 9], 0.6, 0.6, [0.8, 0.82, 0.84]); S.beam(Tp, [fx, 0, 9], [fx, 0, ORG + 0.2], 0.6, 0.6, [0.8, 0.82, 0.84]);
+    // Portal frames over the battery (a roofless shed): long shadows at dusk.
+    var fy0 = -LEN / 2 - 4.5, fy1 = LEN / 2 + GAP + LEN + 4.5, fh = 13;
+    for (var fx = -6; fx <= xe + 6; fx += PITCH * 4) {
+      S.beam(Tf, [fx, fy0, 0], [fx, fy0, fh], 0.7, 0.5, [0.42, 0.36, 0.3]);
+      S.beam(Tf, [fx, fy1, 0], [fx, fy1, fh], 0.7, 0.5, [0.42, 0.36, 0.3]);
+      S.beam(Tf, [fx, fy0, fh], [fx, (fy0 + fy1) / 2, fh + 3], 0.5, 0.8, [0.42, 0.36, 0.3]);
+      S.beam(Tf, [fx, (fy0 + fy1) / 2, fh + 3], [fx, fy1, fh], 0.5, 0.8, [0.42, 0.36, 0.3]);
+    }
+    for (var q = 0; q <= 6; q++) {
+      var py = M.lerp(fy0, fy1, q / 6), pz = fh + 3 * (1 - Math.abs(q / 6 - 0.5) * 2);
+      S.beam(Tf, [-6, py, pz + 0.5], [xe + 6, py, pz + 0.5], 0.3, 0.3, [0.42, 0.36, 0.3]);
+    }
+    // Pipe rack behind: organic header and acid line.
+    var ry = LEN / 2 + GAP + LEN + 8;
+    S.beam(Tp, [-20, ry, 6.5], [xe + 8, ry, 6.5], 0.6, 0.6, [0.62, 0.52, 0.26]);
+    S.beam(Tp, [-20, ry + 1.4, 6.5], [xe + 8, ry + 1.4, 6.5], 0.5, 0.5, [0.55, 0.6, 0.66]);
+    // Feed: a line from the leach plant, dropping into the feed stage.
+    var cf = this.cell(this.f), fxx = (cf.x0 + cf.x1) / 2;
+    S.beam(Tp, [fxx, -LEN / 2 - 16, 8], [fxx, 0, 8], 0.6, 0.6, [0.78, 0.8, 0.82]); S.beam(Tp, [fxx, 0, 8], [fxx, 0, ORG + 0.4], 0.6, 0.6, [0.78, 0.8, 0.82]);
+    S.beam(Tp, [fxx, -LEN / 2 - 16, 0], [fxx, -LEN / 2 - 16, 8], 0.6, 0.6, [0.78, 0.8, 0.82]);
+    // Product tanks at the near end: raffinate (light group) and loaded organic.
+    var cB = this.cell(N - 1);
+    this.prodL = [-13, 0]; this.prodR = [cB.x0 - 11, (cB.y0 + cB.y1) / 2];
+    [this.prodL, this.prodR].forEach(function (p) { cyl(Ts, [p[0], p[1], 0], [p[0], p[1], 7.2], 5.4, [0.46, 0.5, 0.52], 32, 0, false); });
+    S.beam(Tp, [0, 0, 1.6], [this.prodL[0] + 5, 0, 1.6], 0.5, 0.5, PAL.steel);
+    S.beam(Tp, [cB.x0, this.prodR[1], 3.0], [this.prodR[0] + 5, this.prodR[1], 3.0], 0.5, 0.5, PAL.steel);
     st.mesh('conc', Tc, null, { rough: 0.85 });
-    st.mesh('steel', Ts, null, { metal: 0.5, rough: 0.45 });
+    st.mesh('steel', Ts, null, { metal: 0.5, rough: 0.4 });
+    st.mesh('frame', Tf, null, { metal: 0.4, rough: 0.55 });
     st.mesh('pipes', Tp, null, { metal: 0.6, rough: 0.35 });
-    this.prodL = [-16, -2]; this.prodR = [xe + 16, -2];
+    st.glow('lamps', Gl, { gain: 1 });
     st.clearLabels();
-    st.label('Extraction · ' + d.extract + ' stages', [this.sx(Math.floor(d.extract / 2)), -LEN / 2, ORG + 4], 'dim');
-    st.label('Scrub · ' + d.scrub + ' stages', [this.sx(d.extract + Math.floor(d.scrub / 2)), -LEN / 2, ORG + 4], 'dim');
-    st.label('Feed', [fx, -LEN / 2 - 8, 11], 'dim');
-    st.label('La–' + d.light + ' product', [this.prodL[0], this.prodL[1], 9], 'dim');
-    st.label(d.heavy + '+ product', [this.prodR[0], this.prodR[1], 9], 'dim');
-    st.frameBox([-24, -LEN / 2 - 10, 0], [xe + 24, LEN / 2 + 10, ORG + 2], { yaw: -0.42, pitch: 0.24, zoom: 0.22, target: [this.sx(this.f) - xe / 2 - 4, 0, -2] });
-    st.bounds = [[X0, Y0, -5], [X1, Y1, 30]];
-    st.fog = 0.0009; st.shOff = 0.3;
+    st.label('Extraction · ' + E + ' stages', [this.cell(Math.floor(E / 2)).x0, -LEN / 2, ORG + 5], 'dim');
+    st.label('Scrub · ' + d.scrub + ' stages', [this.cell(E + Math.floor(d.scrub / 2)).x0, LEN / 2 + GAP + LEN, ORG + 5], 'dim');
+    st.label('Feed', [fxx, -LEN / 2 - 16, 10], 'dim');
+    st.label('La–' + d.light + ' product', [this.prodL[0], this.prodL[1], 10], 'dim');
+    st.label(d.heavy + '+ product', [this.prodR[0], this.prodR[1], 10], 'dim');
+    var bx0 = -20, bx1 = xe + 8, by0 = -LEN / 2 - 6, by1 = LEN / 2 + GAP + LEN + 6;
+    st.frameBox([bx0, by0, 0], [bx1, by1, fh], { yaw: 0.5, pitch: 0.17, zoom: 0.9, target: [4, -6, 9] });
+    st.bounds = [[bx0 - 40, by0 - 40, -2], [bx1 + 40, by1 + 40, 25]];
+    st.fog = 0.00013; st.shOff = 0.3;
     var anchors = [];
     for (j = 0; j < N; j++) (function (j) {
-      anchors.push({ at: [self.sx(j) + PITCH / 2, -LEN / 2, AQ], html: function () {
+      var c = self.cell(j);
+      anchors.push({ at: [(c.x0 + c.x1) / 2, c.y0, AQ], html: function () {
         var aq = 0, org = 0, hv = 0, d0 = self.d, cut = d0.cut;
         for (var pos = 0; pos < 15; pos++) { var i = d0.ladder[pos], a = self.x[i][j], o = self.orgY(i, j); aq += a; org += o; if (pos > cut) hv += a; }
         return '<b>Stage ' + (j + 1) + '</b> · ' + (j < d0.extract ? 'extraction' : 'scrub') + (j === self.f ? ' · feed enters here' : '') + '<br>aqueous ' + aq.toFixed(1) + ' g/L, ' + (aq > 0 ? Math.round(hv / aq * 100) : 0) + '% ' + d0.heavy + ' and heavier<br>organic ' + org.toFixed(1) + ' g/L<br>free extractant ' + Math.round(self.phi[j] * 100) + '%';
@@ -176,35 +225,38 @@
     this.ui.anchors(st, anchors);
   };
 
-  Sim.prototype.dynamic = function (o) {
-    var d = this.d, N = this.N, st = this.st, self = this, ph = this.phase;
-    var L = T0(), E = T0(), y0 = -LEN / 2 + 0.2, y1 = LEN / 2 - 0.2;
+  Sim.prototype.dynamic = function () {
+    var N = this.N, st = this.st, self = this, ph = this.phase;
+    var L = T0(), Ee = T0(), Gl = { p: [], c: [], s: [] };
     for (var j = 0; j < N; j++) {
-      var x0 = this.sx(j) + 0.3, x1 = this.sx(j + 1) - 0.3, ac = this.aqC(j), oc = this.orgC(j);
-      box(L, x0, y0, 0.4, x1, y1, AQ, ac, 0, true);
-      box(L, x0, y0, AQ, x1, y1, ORG, oc, 0, true);
+      var c = this.cell(j), x0 = c.x0 + 0.3, x1 = c.x1 - 0.3, y0 = c.y0 + 0.05, y1 = c.y1, ac = this.aqC(j), oc = this.orgC(j);
+      // Lit from within a little, as a thin film of liquid is against the light.
+      box(L, x0, y0, 0.4, x1, y1, AQ, ac, 0.35, true);
+      box(L, x0, y0, AQ, x1, y1, ORG, oc, 0.3, true);
+      var mx = (c.x0 + c.x1) / 2, my = c.y1 + 3.2, mc = S.mix(ac, oc, 0.5);
+      cyl(L, [mx, my, 0.5], [mx, my, 3.7], 1.95, mc, 20, 0.3, true);
       // Free extractant: a light strip along the front edge.
       var f = this.phi[j], sc = f < 0.3 ? PAL.fail : f < 0.5 ? PAL.warn : PAL.action;
-      box(E, x0 + 0.2, -LEN / 2 - 0.35, ORG + 0.35, x0 + 0.2 + (x1 - x0 - 0.4) * Math.max(f, 0.05), -LEN / 2 - 0.1, ORG + 0.55, sc, 1, true);
+      box(Ee, x0 + 0.2, c.y0 - 0.45, 0.45, x0 + 0.2 + (x1 - x0 - 0.4) * Math.max(f, 0.05), c.y0 - 0.15, 0.75, sc, 1, true);
+      // The mixer's vortex, turning.
+      for (var k = 0; k < 4; k++) { var an = ph * 0.12 + k * Math.PI / 2 + j; Gl.p.push(mx + Math.cos(an) * 1.1, my + Math.sin(an) * 1.1, 3.8); Gl.c.push(oc[0] * 0.35, oc[1] * 0.35, oc[2] * 0.35); Gl.s.push(1.4); }
     }
-    // Product tanks at each end, filled with what leaves.
     var raff = this.tint(WATER, function (i) { return self.x[i][0] * 0.6; });
-    var prod = this.tint(WATER, function (i) { return self.orgY(i, N - 1) * 0.6; });
-    cyl(L, [this.prodL[0], this.prodL[1], 0], [this.prodL[0], this.prodL[1], 6], 5, raff, 32);
-    cyl(L, [this.prodR[0], this.prodR[1], 0], [this.prodR[0], this.prodR[1], 6], 5, prod, 32);
-    st.mesh('liquids', L, null, { rough: 0.32, shadow: false });
-    st.mesh('strips', E, null, { lit: false, emis: 1.4, shadow: false });
-    // Flows: organic to the right on top, aqueous to the left below.
-    var Gl = { p: [], c: [], s: [] }, xe = this.sx(N);
+    var prod = this.tint(STRAW, function (i) { return self.orgY(i, N - 1) * 0.6; });
+    cyl(L, [this.prodL[0], this.prodL[1], 0.2], [this.prodL[0], this.prodL[1], 6.6], 5.2, raff, 32, 0.4, true);
+    cyl(L, [this.prodR[0], this.prodR[1], 0.2], [this.prodR[0], this.prodR[1], 6.6], 5.2, prod, 32, 0.4, true);
+    st.mesh('liquids', L, null, { rough: 0.16, emis: 1, shadow: false });
+    st.mesh('strips', Ee, null, { lit: false, emis: 1.4, shadow: false });
+    // Flows: organic onward on top, aqueous back underneath, seen at the front.
     var oS = this.running ? this.O : 0, aS = this.running ? this.A(0) : 0;
-    for (var k = 0; k < 90; k++) {
-      var u = (k / 90 + ph * 0.004 * oS) % 1, yy = -LEN / 2 + 1 + ((k * 0.37) % 1) * (LEN - 2);
-      Gl.p.push(u * xe, yy, ORG + 0.1); Gl.c.push(0.22, 0.2, 0.12); Gl.s.push(0.9);
-      var v = 1 - (k / 90 + ph * 0.004 * aS) % 1;
-      Gl.p.push(v * xe, -LEN / 2 + 0.15, 0.9 + ((k * 0.61) % 1) * 0.8); Gl.c.push(0.12, 0.17, 0.2); Gl.s.push(0.8);
+    for (k = 0; k < 140; k++) {
+      var u = ((k / 140 + ph * 0.0008 * oS) % 1) * N, side = (k * 0.37) % 1, p = this.uPos(u, side);
+      Gl.p.push(p[0], p[1], ORG + 0.08); Gl.c.push(0.28, 0.24, 0.14); Gl.s.push(0.8);
+      var v = (1 - (k / 140 + ph * 0.0008 * aS) % 1) * N, q = this.uPos(v, 0), cj = this.cell(Math.min(Math.floor(v), N - 1));
+      Gl.p.push(q[0], cj.y0 + 0.1, 0.9 + ((k * 0.61) % 1) * 0.9); Gl.c.push(0.14, 0.18, 0.2); Gl.s.push(0.7);
     }
-    var fx = this.sx(this.f) + PITCH / 2;
-    for (k = 0; k < 6; k++) { var z = 9 - ((k / 6 + ph * 0.05) % 1) * (9 - ORG); Gl.p.push(fx, 0, z); Gl.c.push(0.7, 0.62, 0.85); Gl.s.push(2.4); }
+    var cf = this.cell(this.f), fx = (cf.x0 + cf.x1) / 2;
+    for (k = 0; k < 6; k++) { var z = 8 - ((k / 6 + ph * 0.05) % 1) * (8 - ORG); Gl.p.push(fx, 0, z); Gl.c.push(0.7, 0.62, 0.85); Gl.s.push(2.2); }
     st.glow('flow', Gl, { gain: 1 });
   };
 
@@ -218,7 +270,7 @@
       this.phase += dt * 60;
       this.o = o; this.tell(o); this.trend();
     }
-    this.dynamic(this.o || this.outputs());
+    this.dynamic();
     return true;
   };
 
