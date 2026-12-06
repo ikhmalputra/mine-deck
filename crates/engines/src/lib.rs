@@ -17,6 +17,7 @@ pub mod gold_plant;
 pub mod kriging;
 pub mod ledger;
 pub mod metal;
+pub mod pit;
 pub mod prospectivity;
 pub mod qaqc;
 pub mod ree;

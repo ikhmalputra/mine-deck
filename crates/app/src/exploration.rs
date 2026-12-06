@@ -268,7 +268,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
 
     html! {
         h1 { "Exploration centre" }
-        p.lede { "From target to tonnes: every drilled hole on plan and section, the best intercepts, an interim block model and the contained gold with its range. Click the plan to place a new hole and see what it should cut before you drill it." }
+        p.lede { "The deposit in 3-D. Play the drilling campaign to watch each hole find the ore, then switch to mining to dig the pit year by year. Click any block to see what is known about it." }
+        (crate::scene::explore_hero(q))
         @if !d.issues.is_empty() {
             details.card.tight style="margin-bottom:12px" { summary { (d.issues.len()) " data issues found while reading the holes (they were left out)" } @for i in d.issues.iter().take(30) { div.small.muted { (i) } } }
         }
@@ -285,6 +286,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (stat("Tonnes P50", &svg::short(pc(&tn, 0.5)), &format!("at {:.2} g/t, cut-off {:.2}", pc(&gr, 0.5), s.cutoff)))
                 }
             }
+            details.deep {
+                summary { "Behind the scene: plan and section, plan a hole, intercepts, variograms, the kriging proof and the resource range" }
             div.grid.g2e {
                 div.card {
                     div.row style="justify-content:space-between" { h2 style="margin:0" { "Plan" } span.small.muted { "click to place the planned hole" } }
@@ -422,6 +425,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         tbody { @for r in &gt { tr { td.n { (format!("{:.1}", r.cutoff)) } td.n { (svg::short(r.tonnes)) } td.n { (format!("{:.2}", r.grade)) } td.n { (svg::short(r.metal / GRAMS_PER_TROY_OZ)) } } } }
                     }
                 }
+            }
             }
         }
     }

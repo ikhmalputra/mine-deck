@@ -67,6 +67,20 @@ impl Blocks {
         self.dx * self.dy * self.dz
     }
 
+    /// Column, row and level of block `n`.
+    pub fn ijk(&self, n: usize) -> (usize, usize, usize) {
+        (
+            n % self.nx,
+            (n / self.nx) % self.ny,
+            n / (self.nx * self.ny),
+        )
+    }
+
+    /// Index of block (i, j, k).
+    pub fn index(&self, i: usize, j: usize, k: usize) -> usize {
+        (k * self.ny + j) * self.nx + i
+    }
+
     /// Centre of block `n`.
     pub fn centre(&self, n: usize) -> (f64, f64, f64) {
         let i = n % self.nx;

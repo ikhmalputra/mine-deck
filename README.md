@@ -22,8 +22,10 @@ cargo run -p mine-deck-cli -- check    # every engine against its published refe
 
 The app has four centres: **Discovery** (prospectivity, targets, where to sample next),
 **Data** (view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
-**Exploration** (plan and section, intercepts, block model, P90/P50/P10 ounces, hole planner)
-and **Processing** (gold flowsheet, mass balance, power and reagents, cash flow and NPV range).
+**Exploration** (the deposit in 3-D, the drilling campaign and a pit dug year by year; plan and
+section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (gold
+flowsheet, mass balance, power and reagents, cash flow and NPV range; a live simulation of the
+rare-earth SX plant).
 See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
 such on every screen, until you import real data.
 
@@ -40,7 +42,8 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   balance and route selection (back-tested on the four Pahang gold mines, with robustness,
   tipping points and diagnostic-leach caps), E18 REE front end from auger data to NPV with a
   tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
-  with organic loading).
+  with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
+  shells by floating cone and E15 schedule (screening).
 - `cargo run -p mine-deck-cli -- check` runs the 20 reference checks.
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program.

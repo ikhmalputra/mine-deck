@@ -47,6 +47,25 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 
 ### Exploration centre (`/exploration`)
 
+The page opens on the deposit in 3-D (WebGL, no libraries; drawn in `scene3d.js` from
+`/exploration/scene.json`, every number decided in Rust in `scene.rs`):
+
+- Turn, move and zoom the holes, their assays and the kriged blocks; slice across strike;
+  stretch the vertical; show the kriging search ellipsoid; click a block to see its grade, search
+  pass, the year the pit takes it and the hole that first reached it.
+- **Drilling, hole by hole** (time as the fourth dimension): play the campaign in table order and
+  watch each hole light up the blocks within the search radius, with the ounces reached so far.
+  The grades shown are the final model's, revealed as holes reach them, not re-estimated at
+  each step.
+- **Mining, year by year**: E14 nests floating-cone pit shells at 50–100% of the gold price;
+  E15 mines them shell by shell and bench by bench at the chosen tonnes a year. Play the years
+  and watch the pit deepen, with ore milled, ounces poured and cash so far. Price, costs,
+  recovery, slope and rate redesign the pit. Screening grade: a floating cone can miss ore that
+  only pays when two cones are taken together (Lerchs–Grossmann or max-flow finds it), and the
+  cash is before capital and tax.
+
+Below the scene, folded away:
+
 - Plan view of every desurveyed hole (E2), with assays coloured by grade over the block model.
 - A cross-section across strike that you slide along the deposit, with traces, assays, blocks and
   the ground surface.
@@ -75,7 +94,14 @@ Stages 8 to 10 become a fifth centre after the four are in use.
 
 ### Processing centre (`/processing`)
 
-Three tabs.
+Three tabs. The rare-earth tab opens on the separation plant running: a dynamic simulation of
+the SX battery (`sxsim.js`, data from `/processing/sx.json`). Each stage is a mixer-settler with
+a set hold-up; every step moves liquor and organic between stages (implicit Euler) and then
+loads the organic to equilibrium with D = D₀·φ³, where φ is the free-extractant fraction. Start
+it empty and it fills, the separation front travels along the battery, and it settles on the
+steady state the E19 solver predicts (the screen says when it is within 1%, which cross-checks
+the two). Move organic flow, scrub flow, acid strength, feed strength or hold-up, or swing the
+feed by +30% of the heavy key, and watch the front move and the purities drift.
 
 **Gold route selection.** Set the ore's oxide share, gold locked in sulphides, preg-robbing
 index, gravity-recoverable gold, grade and whether cyanide is allowed on site, or load one of the
@@ -162,8 +188,10 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 ## How it is built
 
-- `crates/app`: one Rust binary (axum, maud). It draws every page and chart as HTML and SVG on the
+- `crates/app`: one Rust binary (axum, maud). It draws pages and charts as HTML and SVG on the
   server. A few lines of script swap in new results when a control moves, and edit cells in place.
+  Two scripts run in the browser: the 3-D/4-D exploration scene (`scene3d.js`, WebGL) and the
+  live SX plant (`sxsim.js`, canvas). Both draw from JSON the server computes.
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
 - Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
   (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).

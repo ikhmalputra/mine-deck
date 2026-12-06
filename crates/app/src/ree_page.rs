@@ -268,8 +268,11 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let f = s.fe;
     let (ne, ns) = stages(&s, data.as_deref());
     html! {
+        (sx_hero())
         form.live action="/processing" {
             input type="hidden" name="tab" value="ree";
+            details.deep {
+            summary { "Behind the simulation: feed, leach and purification, the SX design, money, and what moves the NPV" }
             div.grid.side {
                 div {
                     div.card {
@@ -343,6 +346,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 div.out #ree { (results(&s, data.as_deref())) }
             }
         }
+            }
     }
 }
 
@@ -479,50 +483,27 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
     let th_ok = r.th_bq_g < 1.0;
     let revenue = r.mrec_treo * 1000.0 * s.basket * s.payable;
 
-    // SX design on the MREC's own element mix.
-    let sp = SPLITS[s.split];
-    let (ph, pl) = (
-        cascade::ladder_pos(sp.heavy).unwrap_or(3),
-        cascade::ladder_pos(sp.light).unwrap_or(2),
-    );
-    let cut = ph.min(pl);
-    let (lo_el, hi_el) = (
-        ELEMENTS[cascade::LADDER[cut]],
-        ELEMENTS[cascade::LADDER[cut + 1]],
-    );
-    let mrec: [f64; 15] = std::array::from_fn(|k| r.by_element[k].mrec);
-    let (dl, dh) = (mrec[cascade::LADDER[cut]], mrec[cascade::LADDER[cut + 1]]);
-    let zf = dh / (dh + dl).max(1e-12);
-    let mt = ree::mccabe_thiele(s.beta, s.purity, 1.0 - s.purity, zf, s.reflux);
-    let nmin = ree::fenske(s.beta, s.purity, s.purity);
-    let kr_stages = ree::kremser_stages(s.e_factor, 0.01);
-    let ne = s.n_extract.unwrap_or(mt.extract.max(1));
-    let ns = s.n_scrub.unwrap_or(mt.scrub.max(1));
-    let total: f64 = mrec.iter().sum::<f64>().max(1e-12);
-    let feed: [f64; 15] = std::array::from_fn(|k| mrec[k] / total * s.feed_gl);
-    let d = s
-        .measured
-        .as_ref()
-        .and_then(|m| cascade::measured_d(m, cut))
-        .unwrap_or_else(|| cascade::ladder_d(cut, s.beta));
-    let n_measured = s.measured.map_or(0, |m| m.iter().flatten().count());
-    let (e_scale, s_f) = cascade::best_flows(ne, ns, &feed, &d, cut);
-    // The organic flow is the plant's choice; D follows from the acid
-    // strength so that O/F × D gives the extraction level found above.
-    let o_f = s.o_f.unwrap_or(auto_of(s));
-    let d_level = e_scale / o_f;
-    let d: [f64; 15] = std::array::from_fn(|k| d[k] * d_level);
-    let prof = cascade::solve(&Battery {
-        extract: ne,
-        scrub: ns,
-        o_f,
-        s_f,
+    let Design {
+        cut,
+        lo_el,
+        hi_el,
+        zf,
+        mt,
+        nmin,
+        kr_stages,
+        ne,
+        ns,
         feed,
         d,
-    });
-    let ideal = cascade::split(&prof, cut);
-    // The same battery with D falling as the organic loads (mass action),
-    // the acid strength and scrub flow re-tuned for it as a plant would.
+        n_measured,
+        e_scale,
+        s_f,
+        o_f,
+        d_level,
+        ideal,
+        tuned,
+        loaded,
+    } = design(s, &r);
     let loaded_at = |o: f64| {
         let dl = e_scale / o;
         cascade::tune_loaded(
@@ -538,7 +519,6 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
             cut,
         )
     };
-    let (tuned, loaded) = loaded_at(o_f);
     let sx = cascade::split(&loaded.profile, cut);
     let worse = |x: &cascade::Split| x.heavy_recovery.min(x.light_recovery);
     // The least organic flow at which the loaded, re-tuned battery comes
@@ -929,6 +909,193 @@ fn tornado_svg(rows: &[(&'static Driver, f64, f64, f64, Option<f64>)], base: f64
         h - 2.0
     );
     s
+}
+
+fn sim_rng(name: &str, label: &str, v: f64, min: f64, max: f64, step: f64, unit: &str) -> Markup {
+    html! {
+        label.c3 { span { (label) } input type="range" name=(name) min=(min) max=(max) step=(step) value=(v); output { (v) } i { (unit) } }
+    }
+}
+
+/// The live SX plant: a dynamic simulation drawn in the browser.
+fn sx_hero() -> Markup {
+    html! {
+        section.sim data-sim="sx" {
+            div.simview {
+                div.row style="justify-content:space-between;align-items:baseline" {
+                    h2 style="margin:0" { "The separation plant, running" }
+                    span.small.muted { "E19 dynamic cascade · each stage a mixer-settler" }
+                }
+                canvas.plant {}
+                canvas.trend {}
+            }
+            div.ctlsx {
+                div.time {
+                    button.play type="button" { "❚❚ Pause" }
+                    button.restart type="button" { "↺ Empty and restart" }
+                }
+                p.story {}
+                (sim_rng("sx_speed", "Simulation speed", 20.0, 1.0, 200.0, 1.0, "× ¼ h a frame"))
+                h4 { "Move the plant" }
+                (sim_rng("sx_o", "Organic flow", 1.0, 0.3, 3.0, 0.05, "× design"))
+                (sim_rng("sx_s", "Scrub acid flow", 1.0, 0.2, 3.0, 0.05, "× design"))
+                (sim_rng("sx_acid", "Extraction strength (lower acid)", 1.0, 0.3, 3.0, 0.05, "× design D"))
+                (sim_rng("sx_feed", "Feed concentration", 1.0, 0.3, 2.0, 0.05, "× design"))
+                (sim_rng("sx_h", "Stage holdup", 1.0, 0.25, 4.0, 0.25, "h of feed"))
+                button.upset type="button" { "Feed swing: +30% heavy key" }
+                p.small.muted { "Colour is what each phase carries: teal the light group, gold the heavy. The bar under each stage is its free extractant; red means nearly full. Dashed lines on the trend are the steady state the solver predicts; the simulation should settle onto them." }
+            }
+        }
+        script src="/assets/sxsim.js" defer {}
+    }
+}
+
+/// What the live SX simulator in the browser starts from: the designed,
+/// loaded battery and its steady state from the solver, to check against.
+pub fn sx_json(p: &Project, q: &HashMap<String, String>) -> serde_json::Value {
+    let data = holes(p);
+    let s = Settings::from(q, data.is_some()).with_measured(measured(p));
+    let base = base_clay(&s, data.as_deref());
+    let (_, _, r) = npv_of(&s, &base, s.basket);
+    let z = design(&s, &r);
+    let st = cascade::split(&z.loaded.profile, z.cut);
+    // Feed liquor flow: the year's MREC oxide at the feed concentration,
+    // over 8,000 operating hours.
+    let feed_m3h = r.mrec_treo * 1e6 / s.feed_gl / 1000.0 / 8000.0;
+    serde_json::json!({
+        "elements": ELEMENTS,
+        "ladder": cascade::LADDER,
+        "cut": z.cut,
+        "light": z.lo_el,
+        "heavy": z.hi_el,
+        "extract": z.ne,
+        "scrub": z.ns,
+        "feed": z.feed,
+        "d0": z.tuned.d,
+        "o_f": z.tuned.o_f,
+        "s_f": z.tuned.s_f,
+        "capacity": s.capacity_gl,
+        "order": cascade::FREE_EXTRACTANT_ORDER,
+        "feed_m3h": feed_m3h,
+        "steady": {
+            "x": z.loaded.profile.x,
+            "y": z.loaded.profile.y,
+            "free": z.loaded.free,
+            "light_recovery": st.light_recovery,
+            "heavy_recovery": st.heavy_recovery,
+            "extract_purity": st.extract_purity,
+            "raffinate_purity": st.raffinate_purity,
+        },
+    })
+}
+
+/// The SX battery designed on the MREC's own element mix: the key pair's
+/// McCabe–Thiele design, the full cascade at constant D (ideal) and with
+/// organic loading, re-tuned.
+pub struct Design {
+    pub cut: usize,
+    pub lo_el: &'static str,
+    pub hi_el: &'static str,
+    pub zf: f64,
+    pub mt: ree::McCabe,
+    pub nmin: f64,
+    pub kr_stages: f64,
+    pub ne: usize,
+    pub ns: usize,
+    pub feed: [f64; 15],
+    /// D on barren organic at the unloaded design's acid strength.
+    pub d: [f64; 15],
+    pub n_measured: usize,
+    pub e_scale: f64,
+    pub s_f: f64,
+    pub o_f: f64,
+    pub d_level: f64,
+    pub ideal: cascade::Split,
+    pub tuned: Battery,
+    pub loaded: cascade::Loaded,
+}
+
+pub fn design(s: &Settings, r: &ree::FrontEndResult) -> Design {
+    let sp = SPLITS[s.split];
+    let (ph, pl) = (
+        cascade::ladder_pos(sp.heavy).unwrap_or(3),
+        cascade::ladder_pos(sp.light).unwrap_or(2),
+    );
+    let cut = ph.min(pl);
+    let (lo_el, hi_el) = (
+        ELEMENTS[cascade::LADDER[cut]],
+        ELEMENTS[cascade::LADDER[cut + 1]],
+    );
+    let mrec: [f64; 15] = std::array::from_fn(|k| r.by_element[k].mrec);
+    let (dl, dh) = (mrec[cascade::LADDER[cut]], mrec[cascade::LADDER[cut + 1]]);
+    let zf = dh / (dh + dl).max(1e-12);
+    let mt = ree::mccabe_thiele(s.beta, s.purity, 1.0 - s.purity, zf, s.reflux);
+    let nmin = ree::fenske(s.beta, s.purity, s.purity);
+    let kr_stages = ree::kremser_stages(s.e_factor, 0.01);
+    let ne = s.n_extract.unwrap_or(mt.extract.max(1));
+    let ns = s.n_scrub.unwrap_or(mt.scrub.max(1));
+    let total: f64 = mrec.iter().sum::<f64>().max(1e-12);
+    let feed: [f64; 15] = std::array::from_fn(|k| mrec[k] / total * s.feed_gl);
+    let d = s
+        .measured
+        .as_ref()
+        .and_then(|m| cascade::measured_d(m, cut))
+        .unwrap_or_else(|| cascade::ladder_d(cut, s.beta));
+    let n_measured = s.measured.map_or(0, |m| m.iter().flatten().count());
+    let (e_scale, s_f) = cascade::best_flows(ne, ns, &feed, &d, cut);
+    // The organic flow is the plant's choice; D follows from the acid
+    // strength so that O/F × D gives the extraction level found above.
+    let o_f = s.o_f.unwrap_or(auto_of(s));
+    let d_level = e_scale / o_f;
+    let d: [f64; 15] = std::array::from_fn(|k| d[k] * d_level);
+    let prof = cascade::solve(&Battery {
+        extract: ne,
+        scrub: ns,
+        o_f,
+        s_f,
+        feed,
+        d,
+    });
+    let ideal = cascade::split(&prof, cut);
+    // The same battery with D falling as the organic loads (mass action),
+    // the acid strength and scrub flow re-tuned for it as a plant would.
+    let loaded_at = |o: f64| {
+        let dl = e_scale / o;
+        cascade::tune_loaded(
+            &Battery {
+                extract: ne,
+                scrub: ns,
+                o_f: o,
+                s_f,
+                feed,
+                d: std::array::from_fn(|k| d[k] / d_level * dl),
+            },
+            s.capacity_gl,
+            cut,
+        )
+    };
+    let (tuned, loaded) = loaded_at(o_f);
+    Design {
+        cut,
+        lo_el,
+        hi_el,
+        zf,
+        mt,
+        nmin,
+        kr_stages,
+        ne,
+        ns,
+        feed,
+        d,
+        n_measured,
+        e_scale,
+        s_f,
+        o_f,
+        d_level,
+        ideal,
+        tuned,
+        loaded,
+    }
 }
 
 fn money(v: f64) -> String {

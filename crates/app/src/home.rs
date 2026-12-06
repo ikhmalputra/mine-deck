@@ -44,8 +44,18 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Exploration",
         "planned",
     ),
-    ("E14", "Cut-off and ultimate pit", "Exploration", "planned"),
-    ("E15", "Schedule", "Exploration", "planned"),
+    (
+        "E14",
+        "Pit shells (floating cone, nested by price)",
+        "Exploration",
+        "screen",
+    ),
+    (
+        "E15",
+        "Schedule (shell by shell, bench by bench)",
+        "Exploration",
+        "screen",
+    ),
     ("E16", "Comminution", "Processing", "ref"),
     (
         "E17",

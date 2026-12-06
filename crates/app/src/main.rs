@@ -17,6 +17,7 @@ mod processing;
 mod project;
 mod ree_page;
 mod route_page;
+mod scene;
 mod store;
 mod svg;
 
@@ -73,6 +74,40 @@ async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
         "Exploration centre",
         exploration::page(&p, &q),
     )
+}
+
+async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
+    let p = s.read().expect("lock");
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        scene::exploration(&p, &q).to_string(),
+    )
+        .into_response()
+}
+
+async fn sx_json(State(s): State<Shared>, Query(q): Q) -> Response {
+    let p = s.read().expect("lock");
+    (
+        [(header::CONTENT_TYPE, "application/json")],
+        ree_page::sx_json(&p, &q).to_string(),
+    )
+        .into_response()
+}
+
+async fn sx_js() -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("sxsim.js"),
+    )
+        .into_response()
+}
+
+async fn scene_js() -> Response {
+    (
+        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
+        include_str!("scene3d.js"),
+    )
+        .into_response()
 }
 
 async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -235,6 +270,10 @@ async fn main() {
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
+        .route("/exploration/scene.json", get(scene_json))
+        .route("/assets/scene3d.js", get(scene_js))
+        .route("/processing/sx.json", get(sx_json))
+        .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
         .with_state(state);
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
@@ -432,5 +471,50 @@ mod tests {
         let out = b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g;
         assert!((out - b.feed.gold_g).abs() < 1e-6 * b.feed.gold_g);
         assert_eq!(o.npvs.len(), exploration::REALISATIONS as usize);
+    }
+
+    #[test]
+    fn the_3d_scene_and_the_live_plant_have_their_data() {
+        let p = Project::demo();
+        let empty = HashMap::new();
+        let sc = scene::exploration(&p, &empty);
+        let holes = sc["holes"].as_array().unwrap();
+        assert_eq!(holes.len(), p.drilling().holes.len());
+        assert!(holes
+            .iter()
+            .all(|h| h["trace"].as_array().unwrap().len() >= 2));
+        let n = sc["blocks"]["idx"].as_array().unwrap().len();
+        assert!(n > 100);
+        for k in ["grade", "year", "shell", "stage", "pass", "ore"] {
+            assert_eq!(sc["blocks"][k].as_array().unwrap().len(), n, "{k}");
+        }
+        let years = sc["pit"]["years"].as_array().unwrap();
+        assert!(!years.is_empty());
+        assert!(years.iter().map(|y| y["oz"].as_f64().unwrap()).sum::<f64>() > 0.0);
+        // A higher price can only make the pit bigger.
+        let rich = scene::exploration(&p, &q(&[("price", "4800")]));
+        let moved = |v: &serde_json::Value| -> f64 {
+            v["pit"]["years"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|y| y["moved"].as_f64().unwrap())
+                .sum()
+        };
+        assert!(moved(&rich) >= moved(&sc));
+
+        let sx = ree_page::sx_json(&p, &empty);
+        let ne = sx["elements"].as_array().unwrap().len();
+        assert_eq!(sx["d0"].as_array().unwrap().len(), ne);
+        let st = &sx["steady"];
+        for k in ["light_recovery", "heavy_recovery"] {
+            let v = st[k].as_f64().unwrap();
+            assert!(v > 0.5 && v <= 1.0, "{k} {v}");
+        }
+
+        let ex = exploration::page(&p, &empty).into_string();
+        assert!(ex.contains("data-scene=\"explore\"") && ex.contains("/assets/scene3d.js"));
+        let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
+        assert!(re.contains("data-sim=\"sx\"") && re.contains("/assets/sxsim.js"));
     }
 }

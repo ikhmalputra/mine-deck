@@ -118,6 +118,44 @@ pub fn badge(kind: &str) -> Markup {
 }
 
 const CSS: &str = r#"
+.scene{display:grid;grid-template-columns:minmax(0,1fr) 330px;gap:12px;margin:10px 0 16px}
+.scene .view{position:relative;height:72vh;min-height:460px;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:#0b0f17}
+.scene canvas{width:100%;height:100%;display:block;cursor:grab;touch-action:none}
+.scene .hud{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.scene .lbl{position:absolute;left:0;top:0;font-size:10px;color:#c9d1d9;background:#0b0f17b0;padding:0 3px;border-radius:3px;white-space:nowrap}
+.scene .keys{position:absolute;left:10px;bottom:8px;font-size:11px;color:var(--muted);pointer-events:none}
+.scene .tip{position:absolute;right:10px;top:10px;background:#0b0f17e6;border:1px solid var(--line);border-radius:8px;padding:8px 10px;font-size:12px;max-width:280px}
+.ctl3d{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:8px;max-height:72vh;overflow:auto}
+.ctl3d .modes{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.ctl3d .modes label{display:block;cursor:pointer}
+.ctl3d .modes input{display:none}
+.ctl3d .modes span{display:block;text-align:center;padding:7px 6px;border:1px solid var(--line);border-radius:8px;background:var(--panel2);font-size:12px}
+.ctl3d .modes input:checked+span{border-color:var(--acc);color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.ctl3d .time{display:flex;gap:8px;align-items:center}
+.ctl3d .time .c3{flex:1}
+.ctl3d .play{background:var(--acc);color:#1a1405;border:0;font-weight:600;padding:6px 12px;cursor:pointer;white-space:nowrap}
+.c3{display:grid;grid-template-columns:1fr auto auto;grid-template-areas:"l o u" "i i i";gap:0 4px;font-size:12px;margin:4px 0}
+.c3 span{grid-area:l;color:var(--muted)}.c3 output{grid-area:o}.c3 i{grid-area:u;color:var(--muted);font-style:normal}
+.c3 input{grid-area:i;width:100%;accent-color:var(--acc)}
+.ctl3d .story{font-size:13px;line-height:1.45;margin:0;min-height:5.5em;border-left:3px solid var(--acc);padding-left:8px}
+.ctl3d .layers{display:grid;grid-template-columns:1fr 1fr;font-size:12px;gap:2px}
+.ctl3d details summary{cursor:pointer;font-weight:600;font-size:12px;margin:4px 0}
+.tchart .tb{fill:#34445f}.tchart .tb.on{fill:var(--acc)}
+.tchart .tl{fill:var(--muted);font-size:10px}
+@media(max-width:900px){.scene{grid-template-columns:1fr}.scene .view{height:55vh}.ctl3d{max-height:none}}
+.deep{margin:14px 0}.deep>summary{cursor:pointer;list-style:none;background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 16px;font-weight:600;color:var(--acc)}.deep>summary::before{content:'▸ ';}.deep[open]>summary::before{content:'▾ ';}.deep[open]>summary{margin-bottom:12px}
+.sim{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:12px;margin:10px 0 16px}
+.sim .simview{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
+.sim canvas.plant{width:100%;height:300px;display:block}
+.sim canvas.trend{width:100%;height:230px;display:block;margin-top:6px}
+.ctlsx{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:4px}
+.ctlsx .time{display:flex;gap:8px}
+.ctlsx .play{background:var(--acc);color:#1a1405;border:0;font-weight:600;padding:6px 12px;cursor:pointer}
+.ctlsx .restart,.ctlsx .upset{cursor:pointer}
+.ctlsx .upset.on{background:transparent;border:1px solid var(--acc);color:var(--acc)}
+.ctlsx .story{font-size:13px;line-height:1.45;margin:4px 0;min-height:7em;border-left:3px solid var(--acc);padding-left:8px}
+.ctlsx h4{margin:6px 0 0;font-size:12px}
+@media(max-width:900px){.sim{grid-template-columns:1fr}}
 :root{--bg:#0e1420;--panel:#151d2c;--panel2:#1b2537;--line:#28344a;--ink:#e6ebf3;--muted:#93a0b5;--acc:#e2b44a;--acc2:#4fb3a9;--bad:#e0604f;--warn:#e2a03f;--ok:#58b87a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.45 system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
