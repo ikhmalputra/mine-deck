@@ -150,7 +150,7 @@ pub fn engines() -> Markup {
         div.grid.g2e style="margin-top:18px" {
             div.card {
                 h2 { "Engine reference checks" }
-                p.small.muted { (passing) " of " (checks.len()) " checks pass. These run in CI and from " code { "mine-deck check" } "." }
+                p.small.muted { (passing) " of " (checks.len()) " checks pass. Run them with " code { "mine-deck check" } "." }
                 table.t { tbody { @for c in &checks { tr { td { (c.engine) } td style="white-space:normal" { (c.reference) } td { @if c.passes() { span.pill.pass { "pass" } } @else { span.pill.fail { "fail" } } } } } } }
             }
             div.card {

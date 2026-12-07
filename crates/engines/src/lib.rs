@@ -30,4 +30,5 @@ pub mod replay;
 pub mod route;
 pub mod royalty;
 pub mod study;
+pub mod twins;
 pub mod voi;
