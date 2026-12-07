@@ -1,11 +1,11 @@
 # Milestone 1 · The Rust foundation and the self-contained engines
 
-**Goal:** a Rust workspace that builds, tests and runs in CI, with the platform core every later
+**Goal:** a Rust workspace that builds and tests on the local machine, with the platform core every later
 engine needs, and the phase 0 engines whose references need no external dataset. It covers the
 "Deck and platform" column of week 1 in [PLAN.md](PLAN.md#phase-0--the-pmc-demonstration-7-december-2026--about-8-january-2027),
 in Rust instead of TypeScript.
 
-**Done when:** `cargo test` and `mine-deck check` pass in CI, and every engine below reproduces
+**Done when:** `cargo test` and `mine-deck check` pass on the local machine, and every engine below reproduces
 its reference to its stated tolerance.
 
 ## What is in it
@@ -21,7 +21,7 @@ its reference to its stated tolerance.
 | E20 oxide to metal, reagent ratios | `crates/engines/src/metal.rs` | 557 Ah/kg Nd; Nd₂O₃ 85.7% Nd; SO₂ : CN⁻ 2.46; oxalate 1.5 mol/mol; 3 s.f. | Done |
 | E24 DCF | `crates/engines/src/economics.rs` | Annuity NPV and quadratic IRR to 1e-9; tax with losses carried forward; P90/P50/P10, P(NPV>0), CVaR | Done; published study waits for week 1 |
 | E24 royalty | `crates/engines/src/royalty.rs` | Flat, price-band, higher-of and dated rows exact to the sen; Perak RM111 m at 12% → RM925 m | Done |
-| Reference runner | `crates/engines/src/reference.rs`, `mine-deck check` | Same list in CI and on the command line | Done |
+| Reference runner | `crates/engines/src/reference.rs`, `mine-deck check` | Same list in `cargo test` and on the command line | Done |
 
 ## What it leaves for the next milestone
 
