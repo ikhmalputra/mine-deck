@@ -19,7 +19,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     ("E6", "HVSR regolith thickness", "Discovery", "rule"),
     ("E7", "Value of information, where next", "Discovery", "ref"),
-    ("E8", "Fleet planner", "Discovery", "planned"),
+    ("E8", "Fleet planner", "Discovery", "rule"),
     ("E9", "Volumetric Monte Carlo", "Exploration", "screen"),
     (
         "E10",
@@ -27,7 +27,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Exploration",
         "ref",
     ),
-    ("E11", "Block store", "Data", "planned"),
+    ("E11", "Block store", "Data", "rule"),
     ("E12", "Resource classification", "Exploration", "planned"),
     (
         "E13",
@@ -81,18 +81,18 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     ("E23", "Prices and payability", "Processing", "assume"),
     ("E24", "DCF, royalty and tax", "Processing", "ref"),
-    ("E25", "Closure liability", "Operations (later)", "planned"),
+    ("E25", "Closure liability", "Operations (later)", "ref"),
     (
         "E26",
         "Monthly return and F-factors",
         "Operations (later)",
-        "planned",
+        "ref",
     ),
     (
         "E27",
         "Independent volume checks",
         "Operations (later)",
-        "planned",
+        "ref",
     ),
     (
         "E28",
@@ -113,9 +113,9 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Operations (later)",
         "screen",
     ),
-    ("E32", "Auger rig simulator", "Discovery", "planned"),
-    ("E33", "Anchor capacity", "Discovery", "planned"),
-    ("E34", "MWD lithology and refusal", "Discovery", "planned"),
+    ("E32", "Auger rig simulator", "Discovery", "assume"),
+    ("E33", "Anchor capacity", "Discovery", "ref"),
+    ("E34", "MWD lithology and refusal", "Discovery", "screen"),
 ];
 
 pub fn engines() -> Markup {
@@ -140,11 +140,15 @@ pub fn engines() -> Markup {
                             tr { td { b { (id) } } td style="white-space:normal" { (name) } td { @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } } }
                         }
                     } }
+                    @if c == "Discovery" {
+                        p.small { a href="/discovery/fleet" { "Field plan for crews and rigs →" } }
+                    }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }
                     }
                     @if c == "Operations (later)" {
-                        p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." }
+                        p.small { a href="/operations" { "Operations →" } " Is the mine delivering?" }
+                        p.small.muted { "Stages 9 and 10 (collect and trace, watch) come after." }
                         p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
                         p.small { a href="/operations/royalty" { "Is the royalty right? →" } }
                         p.small { a href="/operations/lots" { "Where did this lot come from? →" } }

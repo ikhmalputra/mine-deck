@@ -7,12 +7,13 @@ use std::sync::{Arc, Mutex};
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
 use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
 use mine_deck_engines::kriging::{self, Anisotropic, CrossValidation, Variogram};
+use serde::{Deserialize, Serialize};
 
 use crate::demo;
 use crate::store::{num, ChangeLog, Table};
 
 /// A drill hole planned in the Exploration centre.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Planned {
     pub id: String,
     pub x: f64,
@@ -135,6 +136,25 @@ impl Project {
             .any(|e| e.change.table == table && e.change.action.starts_with("import"))
     }
 
+    /// A project from its parts, as read from a project file.
+    pub fn from_parts(
+        name: String,
+        demo: bool,
+        tables: Vec<Table>,
+        log: ChangeLog,
+        planned: Vec<Planned>,
+    ) -> Self {
+        Project {
+            name,
+            demo,
+            tables,
+            log,
+            revision: 1,
+            planned,
+            model: Mutex::new(Vec::new()),
+        }
+    }
+
     pub fn demo() -> Self {
         let mut log = ChangeLog::default();
         let tables = demo::tables();
@@ -146,15 +166,8 @@ impl Project {
                 t.rows.len(),
             );
         }
-        Project {
-            name: "Demo tenement, Pahang-style ground".into(),
-            demo: true,
-            tables,
-            log,
-            revision: 1,
-            planned: Vec::new(),
-            model: Mutex::new(Vec::new()),
-        }
+        let name = "Demo tenement, Pahang-style ground".into();
+        Project::from_parts(name, true, tables, log, Vec::new())
     }
 
     pub fn table(&self, name: &str) -> Option<&Table> {

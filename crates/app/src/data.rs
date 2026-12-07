@@ -1233,6 +1233,15 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                 }
                 h3 { "Export" }
                 div.row { @for t in &p.tables { a.btn.sec href={"/data/export/" (enc(&t.name)) ".csv"} { (t.name) ".csv" } } }
+                h3 { "Save and open the project" }
+                p.small.muted { "Data stays in memory: save before you close the app. The file holds every table, the change log, planned holes and the block model. Opening one replaces what is loaded now." }
+                p { a.btn href="/project/save" { "Save project" } }
+                form method="post" action="/project/open" enctype="multipart/form-data" {
+                    div.row {
+                        input type="file" name="file" accept=".minedeck" aria-label="Project file" required;
+                        button.sec { "Open project" }
+                    }
+                }
                 h3 { "Start again" }
                 form method="post" action="/data/reset" { button.sec { "Reload the demo tenement" } }
                 p.small.muted { "Coordinates are local metres. The Malaysian datums engine (E4) that converts RSO and Cassini grids is next on the list." }

@@ -77,7 +77,7 @@ pub fn routes() -> Router<Shared> {
 /// The demo-tenement banner does not apply: each page labels its own data.
 fn shell(s: &Shared, title: &str, body: Markup) -> Html<String> {
     let name = s.read().map(|p| p.name.clone()).unwrap_or_default();
-    Html(layout::page(Nav::Engines, title, &name, false, body).into_string())
+    Html(layout::page(Nav::Operations, title, &name, false, body).into_string())
 }
 
 async fn picture(Path(name): Path<String>) -> Response {

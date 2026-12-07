@@ -11,11 +11,10 @@ estimate and the NPV all update.
 | **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
 | **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
 | **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
-| Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
+| **Operations** | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
-Stages 8 to 10 become a fifth centre after the four are in use. Four of its questions are
-already answered, each on its own page linked from the Engines tab (see *Operations
-questions* below).
+The fifth centre has started. Stage 8 and the closure bill are on the Operations page. Stages 9
+and 10 have four question pages, linked from it (see *Operations questions* below).
 
 ## What each centre lets you do
 
@@ -65,6 +64,32 @@ Below the scene, folded away:
 - Propose where the next soil or auger sample is worth most (E7 screening rule: favourable but
   undecided ground, away from existing samples).
 
+**Field plan for crews and rigs** (`/discovery/fleet`, `fleet_page.rs`): E7's next soil samples
+and holes on up to four undrilled targets, shared out among the crews and rigs you set, each with
+its day, start time, walk and minutes. CSV and GPX per unit, only once a permit number and the
+approving geologist are typed in. Rig cards say how many anchors to set and the torque each must
+reach.
+
+- **E8 fleet planner** (`fleet.rs`): the first unit free takes the most value per minute, then one
+  job at a time moves while the value-weighted finish falls. Exact with no walking (Smith's rule);
+  with walking, one crew and seven jobs, tested within 10% of the best order. Limits: straight
+  lines at assumed speeds, no terrain; value is E7's screening score, not EVSI; refusal risk is
+  the same for every hole; no catchment or Orang Asli layer; the permit number is not checked or
+  stored; the older step-1 and step-3 field plans are not gated by it.
+- **E32 auger rig simulator** (`rig.rs`): a seeded, hidden regolith profile drilled second by
+  second. Limits: no measured log exists, so every coefficient is assumed until contractor holes
+  calibrate it. On the plan's own torque figures the 10 m rig (4 kN·m) usually stalls well short
+  of 10 m.
+- **E33 anchor capacity** (`rig.rs`): torque × K (Hoyt and Clemence 1989; K from Perko 2009),
+  with enough anchors that plate bearing (Nc = 9) also holds twice the pull-back. Limits: no load
+  test is reproduced; shaft size, helix size and clay strength are assumed; published K is to be
+  replaced by a site pull test.
+- **E34 MWD lithology and refusal** (`mwd.rs`): a random forest over penetration rate, torque,
+  thrust, rpm, vibration and depth. On 30 synthetic holes it never saw it names 95% of samples,
+  but only 48% of the saprock that warns of refusal. Limits: the score measures the simulator's
+  assumed noise, not real ground; a corestone gives no warning; one rig size only; it advises no
+  crew yet.
+
 ### Data centre (`/data`)
 
 The centre opens on its lab stream in 3-D (`data3d.js`, data from `/data/scene.json`): every
@@ -92,6 +117,17 @@ The other tabs:
   (EPSG:3379, Cassini–Soldner) with E4, adding `pg_east` and `pg_north`.
 - Import CSV (upload or paste; new table, replace or append) and export any table.
 - Every change goes into a SHA-256 hash-chained log, the E1 construction, verified on screen.
+- Save the project to one file and open it again (E11 block store, under Import and export): every
+  table, the change log, planned holes, and the kriged and inverse-distance block models, one
+  column per quantity (grade, kriging variance, search pass), with E9's 500 realisations at the
+  default cut-off and density. A file is refused if its SHA-256 checksum, its change-log chain or
+  a table's row widths do not hold. On opening, the block models are estimated again from the
+  tables; if they differ from the saved ones (the engines have changed), the screen says so.
+  Limits: the checksum catches damage and casual edits, not a forger, who can recompute it;
+  realisations at your own settings are not stored (they follow from the model and a fixed seed);
+  a block model that no longer matches is not shown, and the next save replaces it; no
+  sub-blocks, chunks, partial updates or domain, geomet and class columns; no simulated block
+  grades (E10 does not make them yet); files up to 200 MB.
 
 ### Exploration centre (`/exploration`)
 
@@ -218,6 +254,33 @@ measured one, and the key pair's β follows the measured D).
 - NPV for every realisation, pairing the deposit's realisation with its own gold price, giving
   P90/P50/P10, the chance NPV is above zero, CVaR, and a go / sample more / stop call.
 
+### Operations (`/operations`)
+
+One question, "is the mine delivering?", in three steps (`ops_page.rs`). Each gives an answer, how
+far to trust it, and the one thing to do next. The data are four tables, loaded as CSV in the Data
+centre; the sliders under "What the error bars assume" set every error.
+
+1. **Did the tonnes reported really leave the pit?** (E27, `volumes.rs`) The volume between the
+   survey before a month and the month's own survey (`pit_survey`: survey, x, y, z on one grid),
+   × in-place density, against `moved_t` in the return. Point noise averages out and the offset
+   between surveys does not: σ_V = A·√(n(σ₁² + σ₂²) + (n·σ_datum)²). A month is queried only
+   beyond two standard deviations.
+2. **Did the ground give what the model promised?** (E26, `reconcile.rs`) F1 = grade control ÷
+   model, F2 = mill ÷ delivered to mill (grade control less stockpiled plus reclaimed), F3 = F1 ×
+   F2, with 90% ranges from 2,000 seeded draws of the measurement errors. The model is the deck's
+   kriged block model cut by the surveys, or the operator's `model_t` and `model_g`. A return
+   without grade control gives F3 only. A bias that repeats every month is not in the range.
+3. **Is the closure money enough?** (E25, `liability.rs`) Disturbed hectares × unit rate
+   (`disturbance`), plus monitoring years × annual cost, plus indirects (`closure_plan`), against
+   the security held, by tenement. A blank rate takes Western Australia's for the category,
+   labelled as foreign. The total is the closure cost the Processing DCF starts from, in place of
+   the flat figure, while the tables are complete. Money is not discounted.
+
+References: E25 reproduces the WA Auditor General's worked liability (Report 20 of 2014, Table 2)
+exactly; E26 reproduces Parker (2012), Table 9 (Antamina) within ±0.01; E27 recovers a synthetic
+pit of known volume within 0.1% without noise and within 2σ with it. Not yet done: a Nevada
+SRCE-style preset, footprint metrics, a real public pit pair, and the independent recalculation.
+
 ## Operations questions
 
 Each page gives an answer, how far to trust it and what to do next. It reads your table when
@@ -254,19 +317,21 @@ Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs every
-  engine's check).
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24, E25, E26, E27, E33; `mine-deck check`
+  runs every engine's check).
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
-  full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
-  balance, E28 royalty audit, E29 lot balance).
+  full published regression is still to be added (E3 QA/QC, E11 project file, E17 plant balance,
+  E18 front-end balance; E8, exact only when there is no walking; E28 royalty audit, E29 lot
+  balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
-  battery, E30 closure imagery, E31 watch).
+  battery, E30 closure imagery, E31 watch, E34 on synthetic holes).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
-- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
+- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate),
+  or that nobody has measured yet (E32's rig and ground).
 
 ## Demo data
 
@@ -305,12 +370,12 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
 - Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
   (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).
-- Data lives in memory for the session. Saving projects to disk (and later the server's store) is
-  the next step.
+- Data lives in memory for the session; save the project to a file before closing the app (E11).
+  The server's Postgres store comes later.
 
 ## Next
 
-1. Save and open projects (a project file now; the Postgres store later).
+1. E11: the Postgres store, signed files, and block columns for domain, geomet and class.
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
 3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
 4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE

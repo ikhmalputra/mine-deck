@@ -1,0 +1,76 @@
+{
+  "proof": "D · Published study, REE half: Makuutu 2021 scoping study through E24 (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "dcf": "E24 DCF (economics::npv, economics::irr, economics::after_tax_cash)"
+  },
+  "why_not_the_plan_tolerance": "The study prints no annual cash-flow table, only life-of-mine totals. NPV and IRR depend on timing, so E24 rebuilds the annual schedule from the rules the study states and is judged against the study's own stated range, not within 0.5%.",
+  "seen_before_freeze": "The whole study text (pdftotext). Hand arithmetic only, no E24 code run and no NPV or IRR computed: a 5% royalty on the stated revenue gives EBITDA 1,327 and on gross value (revenue / 0.7) gives 1,273, against 1,281 stated; the free-cash-flow identity implies tax of about 214; the module throughputs sum to 95 Mt against 84.5 Mt fed; scaled REO is 774 t in year 1 and 3,868 t in year 11, against about 800 and 3,800 stated.",
+  "source": {
+    "title": "Makuutu Rare Earths Project Scoping Study (ASX announcement)",
+    "authors": "Ionic Rare Earths Limited",
+    "filed": "2021-04-29",
+    "url": "https://minedocs.com/21/Makuutu-PEA-04292021.pdf",
+    "sha256": "edb8cd4922cd4b89be9b4d3598504194d47468472ce659460674492732621fb4",
+    "tables": "Table 1 (results and ranges), Table 2 / Table 17 (financial assumptions), Table 18 (base case economics, years 0 to 11)",
+    "stated": {
+      "feed_mt": 84.5,
+      "reo_t": 29400,
+      "reo_revenue_usd_m": 2151,
+      "sc2o3_revenue_usd_m": 371,
+      "revenue_usd_m": 2522,
+      "opex_usd_m": 1069,
+      "capex_pre_production_usd_m": 89,
+      "capex_module_2_usd_m": 40,
+      "capex_modules_3_to_5_usd_m": 172,
+      "ebitda_usd_m": 1281,
+      "fcf_post_tax_usd_m": 766,
+      "taxes_and_royalties_usd_m": 399,
+      "npv8_post_tax_usd_m": 321,
+      "npv8_range_usd_m": [248, 421],
+      "irr_percent": 37.6,
+      "irr_range_percent": [34, 48]
+    },
+    "assumptions": {
+      "module_mtpa": 2.5,
+      "module_start_years": [1, 2, 4, 6, 9],
+      "production_years": 11,
+      "payability": 0.70,
+      "reo_price_usd_per_kg_by_year": [60.50, 68.69, 56.45, 58.68, 69.96, 82.64, 118.88],
+      "reo_price_note": "Years 1 to 6, then 118.88 for year 7 onwards",
+      "royalty": 0.05,
+      "tax_rate": 0.30,
+      "discount_rate_real": 0.08,
+      "depreciation": [0.50, 0.30, 0.20]
+    }
+  },
+  "method": {
+    "years": "Year 0 is construction only; years 1 to 11 produce.",
+    "throughput": "Each module adds 2.5 Mtpa from its start year (1, 2, 4, 6, 9).",
+    "feed": "Feed per year = throughput × 84.5 / sum of throughput.",
+    "reo": "REO per year = 29,400 t × that year's share of feed.",
+    "reo_revenue": "REO t × 1,000 kg × 70% payability × the year's price, in US$ M.",
+    "sc2o3_revenue": "371 × that year's share of feed.",
+    "opex": "1,069 × that year's share of feed.",
+    "royalty": "5% of REO plus Sc2O3 revenue.",
+    "capex": "89 in year 0; 40 in year 2; 172 / 3 in each of years 4, 6 and 9.",
+    "depreciation": "Each year's capex is depreciated 50%, 30%, 20% in the year spent and the two years after.",
+    "tax": "30% through economics::after_tax_cash, losses carried forward.",
+    "debt": "None. The study's 60% pre-production debt is left out; the check is unlevered.",
+    "npv": "economics::npv(0.08, net cash years 0 to 11), year 0 undiscounted.",
+    "irr": "economics::irr on the same net cash, as a percent."
+  },
+  "pass_marks": {
+    "npv": "Within the study's stated range, US$248 M to US$421 M inclusive.",
+    "irr": "Within the study's stated range, 34% to 48% inclusive.",
+    "proof": "Passes when both pass."
+  },
+  "reported_not_tested": [
+    "Rebuilt REO revenue against 2,151",
+    "Rebuilt EBITDA (revenue − royalty − opex) against 1,281",
+    "Rebuilt post-tax free cash flow against 766",
+    "Rebuilt tax plus royalty against 399"
+  ],
+  "reporting": "Printed by mine-deck study-ree with its verdict. Not added to mine-deck check: a miss is a finding, not a build failure."
+}

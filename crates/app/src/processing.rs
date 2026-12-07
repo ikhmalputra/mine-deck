@@ -81,6 +81,18 @@ impl Settings {
             recovery: None,
         }
     }
+
+    /// The settings for this project: the closure cost is the E25 liability
+    /// of its disturbed ground until the user sets their own.
+    pub fn for_project(p: &Project, q: &HashMap<String, String>) -> Settings {
+        let mut s = Settings::from(q);
+        if !q.contains_key("closure") {
+            if let Some(m) = crate::ops_page::closure_usd_m(p) {
+                s.closure_m = m;
+            }
+        }
+        s
+    }
 }
 
 /// Years of cash for a deposit of `tonnes` at `grade`.
@@ -266,7 +278,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
 }
 
 fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
-    let s = Settings::from(q);
+    let s = Settings::for_project(p, q);
     let r = run(p, &s);
     let pp = s.plant;
     html! {
@@ -313,7 +325,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("price_sd", "Price uncertainty", s.price_sd * 100.0, 0.0, 40.0, 1.0, "%"))
                         (slider("opex", "Operating cost", s.opex_t, 10.0, 80.0, 0.5, "US$/t"))
                         (slider("capex", "Initial capital", s.capex_m, 10.0, 600.0, 5.0, "US$m"))
-                        (slider("closure", "Closure cost", s.closure_m, 0.0, 80.0, 1.0, "US$m"))
+                        (slider("closure", "Closure cost", s.closure_m, 0.0, s.closure_m.max(80.0).ceil(), 0.1, "US$m"))
                         (slider("royalty", "State royalty (PMC to confirm)", s.royalty_pct, 0.0, 15.0, 0.25, "%"))
                         (slider("disc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
                         (slider("payable", "Payable gold", s.payable * 100.0, 90.0, 100.0, 0.1, "%"))

@@ -392,7 +392,7 @@ pub fn data_hero() -> Markup {
 // ------------------------------------------------------------- Gold plant
 
 pub fn gold_json(p: &Project, q: &HashMap<String, String>) -> Value {
-    let s = processing::Settings::from(q);
+    let s = processing::Settings::for_project(p, q);
     let o = match processing::run(p, &s) {
         Ok(o) => o,
         Err(e) => return json!({ "error": e }),
