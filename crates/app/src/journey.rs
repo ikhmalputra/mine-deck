@@ -3,14 +3,15 @@
 
 use std::collections::HashMap;
 
-use maud::{html, Markup};
+use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, route, voi};
 use mine_deck_platform::Realisation;
 
 use crate::project::{self, Project};
 use crate::store::num;
 use crate::{
-    choose_page, data, discovery, exploration, peninsula, processing, ree_page, route_page,
+    choose_page, data, discovery, exploration, peninsula, place, processing, ree_page, route_page,
+    space,
 };
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
@@ -123,6 +124,11 @@ pub struct ReeTarget {
     pub of: usize,
 }
 
+/// Whether a cell of the model meets the rare-earth rule.
+pub fn ree_fits(c: &peninsula::Cell) -> bool {
+    c.x[5] == 1.0 && (REE_SLOPE.0..=REE_SLOPE.1).contains(&c.x[1])
+}
+
 /// Among the corridor cells that meet the rule, the one with the least
 /// relief: weathering is deepest under subdued ground.
 pub fn ree_target() -> Option<ReeTarget> {
@@ -136,9 +142,7 @@ pub fn ree_target() -> Option<ReeTarget> {
     let fits: Vec<usize> = corridor
         .iter()
         .copied()
-        .filter(|&k| {
-            m.cells[k].x[5] == 1.0 && (REE_SLOPE.0..=REE_SLOPE.1).contains(&m.cells[k].x[1])
-        })
+        .filter(|&k| ree_fits(&m.cells[k]))
         .collect();
     let best = *fits
         .iter()
@@ -166,7 +170,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
                 level: "low",
                 reason: "No list of rare-earth deposits exists to check the rule against, so it is a lead, not a find. JMG's rare-earth potential areas would check it.".into(),
             },
-            next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in step 2.".into(),
+            next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in the Data centre.".into(),
             source: format!(
                 "Expert rule fixed before any check: Mesozoic granite (world geology map) on {:.0} to {:.0} degree slopes (Copernicus GLO-90), least relief first",
                 REE_SLOPE.0, REE_SLOPE.1
@@ -423,7 +427,7 @@ pub fn where_to_test() -> Step {
                 pg * 100.0
             ),
         },
-        next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in step 2.".into(),
+        next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in the Data centre.".into(),
         source: format!(
             "E5 prospectivity model learned from {} public gold sites (USGS) with Copernicus terrain, distance to granite and world geology",
             m.sites.len()
@@ -1013,13 +1017,26 @@ fn checklist(p: &Project) -> Markup {
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let ree = q.get("c").is_some_and(|c| c == "ree");
+    if place::front(p, q) {
+        return place::deck(p, ree);
+    }
+    let practice = q.contains_key("practice");
+    let keep = if practice { "&practice=1" } else { "" };
+    let drilled = p.is_yours("collars") || p.is_yours("assays");
     let steps = if ree { ree_steps(p) } else { steps(p) };
     html! {
-        h1 { "Lipis corridor, Pahang" }
-        p.lede { "From open data to a decision in five steps. Each step gives an answer, how far to trust it, and the one thing to do next." }
+        style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) }
+        @if practice {
+            h1 { "Practice run" }
+            p.lede { "Step 1 is a real spot. Steps 2 to 5 run on an invented deposit that is not at that spot or anywhere else." }
+            p { a href={ "/?c=" (if ree { "ree" } else { "gold" }) } { "← The real spot to test" } }
+        } @else {
+            h1 { "Your five steps" }
+            p.lede { "Step 1 is from public data. The other steps use the data you have loaded, and the demo data where you have not." }
+        }
         nav.tabs {
-            a href="/?c=gold" class=[(!ree).then_some("on")] { "Gold" }
-            a href="/?c=ree" class=[ree.then_some("on")] { "Rare earths" }
+            a href={ "/?c=gold" (keep) } class=[(!ree).then_some("on")] { "Gold" }
+            a href={ "/?c=ree" (keep) } class=[ree.then_some("on")] { "Rare earths" }
         }
         div.journey {
             @for (i, s) in steps.iter().enumerate() {
@@ -1041,7 +1058,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @if !ree && s.answer.starts_with("Not drilled yet") && crate::field::origin(p).is_some() {
                         p.small { "Next field work: " a href="/field-plan.csv?c=next" { "infill soil samples as CSV" } " · " a href="/field-plan.gpx?c=next" { "GPX with the infill and the first hole" } }
                     }
-                    p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
+                    p.small.muted { "Source: " (s.source) ". " a href=(if s.working == "/exploration" && !drilled { "/exploration?practice=1" } else { s.working }) { "See the working →" } }
                     @if s.title == "Your data" { (checklist(p)) }
                 }
             }
@@ -1270,9 +1287,13 @@ mod tests {
     #[test]
     fn the_page_switches_between_gold_and_rare_earths() {
         let p = Project::demo();
-        let gold = page(&p, &HashMap::new()).into_string();
-        let ree = page(&p, &HashMap::from([("c".to_string(), "ree".to_string())])).into_string();
-        assert!(gold.contains("href=\"/?c=ree\"") && ree.contains("href=\"/?c=gold\""));
+        let at = |c: &str| {
+            let q = [("c", c), ("practice", "1")].map(|(k, v)| (k.to_string(), v.to_string()));
+            page(&p, &HashMap::from(q)).into_string()
+        };
+        let (gold, ree) = (at("gold"), at("ree"));
+        assert!(gold.contains("href=\"/?c=ree&amp;practice=1\""));
+        assert!(ree.contains("href=\"/?c=gold&amp;practice=1\""));
         assert!(ree.contains("breaks even") && !gold.contains("breaks even"));
         // The checklist names the REE inputs too.
         assert!(gold.contains(ree_page::TABLE) && gold.contains(ree_page::D_TABLE));
@@ -1425,7 +1446,8 @@ mod tests {
 
     #[test]
     fn the_page_shows_every_step_and_labels_the_demo() {
-        let h = page(&Project::demo(), &HashMap::new()).into_string();
+        let q = HashMap::from([("practice".to_string(), "1".to_string())]);
+        let h = page(&Project::demo(), &q).into_string();
         for t in ["Where to test", "Is it worth it", "Next", "See the working"] {
             assert!(h.contains(t), "missing {t}");
         }

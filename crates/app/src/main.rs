@@ -23,6 +23,7 @@ mod live;
 mod minerals_page;
 mod ops_page;
 mod peninsula;
+mod place;
 mod processing;
 mod project;
 mod project_file;
@@ -59,7 +60,11 @@ fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String
 
 async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Deck, "Lipis corridor", journey::page(&p, &q))
+    // The one-spot front page holds public data only: no demo name or banner there.
+    let front = place::front(&p, &q);
+    let name = if front { "Public data" } else { &p.name };
+    let demo = p.demo && !front;
+    Html(layout::page(Nav::Deck, "Deck", name, demo, journey::page(&p, &q)).into_string())
 }
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
@@ -82,8 +87,13 @@ async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
 async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     // The screen's own source chip says whose data it is: no banner.
-    let body = exploration::page(&p, &q);
-    Html(layout::page(Nav::Exploration, "Exploration centre", &p.name, false, body).into_string())
+    let body = place::exploration(&p, &q);
+    let name = if place::real_mine(&p, &q) {
+        "Public data"
+    } else {
+        &p.name
+    };
+    Html(layout::page(Nav::Exploration, "Exploration centre", name, false, body).into_string())
 }
 
 async fn classes(State(s): State<Shared>, Query(mut q): Q) -> Html<String> {
@@ -597,6 +607,24 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn the_deck_shows_the_demo_banner_only_on_the_invented_run() {
+        let s: Shared = std::sync::Arc::new(std::sync::RwLock::new(Project::demo()));
+        let open = |m: HashMap<String, String>| home(State(s.clone()), Query(m));
+        let front = open(q(&[])).await.0;
+        assert!(!front.contains("<b>Demo data.</b>") && !front.contains(">Demo tenement"));
+        let mine = exploration(State(s.clone()), Query(q(&[]))).await.0;
+        assert!(!mine.contains(">Demo tenement"));
+        let practice = exploration(State(s.clone()), Query(q(&[("practice", "1")])))
+            .await
+            .0;
+        assert!(practice.contains(">Demo tenement"));
+        assert!(open(q(&[("practice", "1")]))
+            .await
+            .0
+            .contains("<b>Demo data.</b>"));
+    }
+
+    #[tokio::test]
     async fn planned_hole_rows_follow_the_tables_columns() {
         let s: Shared = Arc::new(RwLock::new(Project::demo()));
         s.write()
@@ -622,7 +650,7 @@ mod tests {
     fn every_centre_renders_on_the_demo_tenement() {
         let p = Project::demo();
         let empty = HashMap::new();
-        assert!(journey::page(&p, &HashMap::new())
+        assert!(journey::page(&p, &q(&[("practice", "1")]))
             .into_string()
             .contains("Where to test"));
         assert!(home::engines()

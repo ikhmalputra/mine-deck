@@ -18,6 +18,14 @@ and 10 have four question pages, linked from it (see *Operations questions* belo
 
 ## What each centre lets you do
 
+### The Deck (`/`)
+
+Until you load data, the Deck is one real place (`place.rs`): the spot to test next, with its
+latitude and longitude, its distance from a listed gold site, a close-up map with state names and
+a peninsula inset, how far to trust it, and the field plan. It shows no ounces and no value,
+because nothing has been sampled there. The five steps appear for **Practice with an invented
+deposit** (`/?practice=1`, with the demo banner) and as soon as you load any table.
+
 ### Discovery centre (`/discovery`)
 
 Discovery and Exploration share one screen (`space.rs`, drawn by `space.js`): the answer and how
@@ -138,7 +146,15 @@ The other tabs:
 
 ### Exploration centre (`/exploration`)
 
-The screen leads with the contained gold in words: the middle (P50) of the 500 realisations, with
+Until you load drill holes or assays, the centre opens on a real mine (`place.rs`): Selinsing, its
+position on the map, and the gold estimate after each public release, from the frozen replay
+(`/exploration/replay`). It says what the company did, and that the replay is not a blind test.
+
+The 3-D view below is for your own holes, and for practice on the invented deposit
+(`/exploration?practice=1`). Your collars are in local metres with no grid reference, so the 3-D
+view is not pinned to a map.
+
+The 3-D screen leads with the contained gold in words: the middle (P50) of the 500 realisations, with
 P90 and P10, or "too few holes" under three. Data come from `/exploration/scene.json`
 (`scene.rs`). The gold is drawn as smooth shells at the cut-off, 1.5 and 2 g/t; the smoothing is
 for the eye only, and hover reads the block's own grade. The tools:
@@ -403,8 +419,8 @@ Until real data is loaded, the app runs on an invented 4 × 3 km tenement in loc
 drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and duplicates). Shear B
 holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
 find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
-Every screen shows a "Demo data" banner; Discovery and Exploration carry the label on the scene
-instead. No number from the demo is a real measurement.
+Screens that use the demo show a "Demo data" banner; Discovery and the 3-D Exploration view carry
+the label on the scene instead. The Deck's one spot and the Selinsing screen use public data only. No number from the demo is a real measurement.
 
 ## How it is built
 

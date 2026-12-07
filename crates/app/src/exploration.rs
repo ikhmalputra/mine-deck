@@ -373,7 +373,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 panel: html! {
                     nav.places {
                         @if let Some(t) = q.get("from") { a href="/discovery?place=tenement" { "← Back to " (t) " on the tenement" } }
-                        a href="/exploration/replay" { "Proof: the Selinsing replay →" }
+                        @if p.is_yours("collars") || p.is_yours("assays") { a href="/exploration/replay" { "Proof: the Selinsing replay →" } }
+                        @else { a href="/exploration" { "← Selinsing, the real mine" } }
                     }
                     div.out #ex-head {
                         @if d.holes.len() < 3 {

@@ -17,7 +17,7 @@ pub struct Space<'a> {
 
 pub fn space(s: Space) -> Markup {
     html! {
-        style { (PreEscaped(CSS)) }
+        style { (PreEscaped(LIGHT)) (PreEscaped(CSS)) }
         div.space data-view=(s.view) {
             aside.panel { (s.panel) }
             div.world {
@@ -65,9 +65,15 @@ pub fn key(title: &str, rows: &[(&str, &str)]) -> Markup {
     }
 }
 
-const CSS: &str = r#"
+/// The light look: the colours, the header and the trust box.
+pub const LIGHT: &str = r#"
 :root{--bg:#fff;--panel:#fff;--panel2:#f1f5fd;--line:#dde4f0;--ink:#10203a;--muted:#566583;--acc:#1757ff;--acc2:#0f8f86}
 header.top{background:#fff}
+.trust{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#ffeae6;color:#8f1d0b;font-size:13.5px}
+.trust.fair,.trust.screening{background:#fff3d1;color:#6b4a00}.trust.good{background:#d9f7e8;color:#066a41}
+"#;
+
+const CSS: &str = r#"
 main{padding:0;max-width:none}
 .space{display:grid;grid-template-columns:392px minmax(0,1fr);height:calc(100vh - 54px);min-height:600px;border-bottom:1px solid var(--line)}
 .space .panel{overflow:auto;padding:20px 22px 28px;border-right:1px solid var(--line);background:#fff}
@@ -77,8 +83,6 @@ main{padding:0;max-width:none}
 .places{display:flex;gap:6px;flex-wrap:wrap}
 .places a{padding:7px 14px;border-radius:99px;background:var(--panel2);color:var(--muted)!important;text-decoration:none;font-weight:600;font-size:13px}
 .places a.on{background:var(--ink);color:#fff!important}
-.trust{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:#ffeae6;color:#8f1d0b;font-size:13.5px}
-.trust.fair,.trust.screening{background:#fff3d1;color:#6b4a00}.trust.good{background:#d9f7e8;color:#066a41}
 .tool{margin-top:18px;padding-top:16px;border-top:1px solid var(--line);display:grid;grid-template-columns:28px minmax(0,1fr);column-gap:12px}
 .tool .n{width:28px;height:28px;border-radius:50%;background:var(--acc);color:#fff;font-weight:700;display:grid;place-items:center}
 .tool h2{font-size:16px;line-height:28px;margin:0}
