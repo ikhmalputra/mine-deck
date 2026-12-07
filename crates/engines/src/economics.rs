@@ -94,6 +94,30 @@ pub fn after_tax_cash_ita(years: &[Year], tax_rate: f64, ita: Ita) -> Vec<YearCa
         .collect()
 }
 
+/// Malaysian general plant and machinery allowances (Income Tax Act 1967,
+/// Schedule 3): initial and annual rate.
+pub const MY_PLANT_ALLOWANCES: (f64, f64) = (0.20, 0.14);
+
+/// The ECER investment tax allowance (Kelantan, Terengganu, Pahang and
+/// Mersing): 100% of capital, set off against up to 100% of statutory income.
+pub const ECER_ITA: Ita = Ita {
+    share: 1.0,
+    offset: 1.0,
+};
+
+/// After-tax cash for a project in Malaysia's ECER: plant allowances replace
+/// each year's depreciation line, and the ECER allowance applies.
+pub fn after_tax_cash_ecer(years: &[Year]) -> Vec<YearCash> {
+    let capex: Vec<f64> = years.iter().map(|y| y.capex).collect();
+    let (initial, annual) = MY_PLANT_ALLOWANCES;
+    let ys: Vec<Year> = years
+        .iter()
+        .zip(capital_allowances(&capex, initial, annual))
+        .map(|(y, depreciation)| Year { depreciation, ..*y })
+        .collect();
+    after_tax_cash_ita(&ys, MY_CORPORATE_TAX, ECER_ITA)
+}
+
 /// Capital allowances per year (Malaysia, Income Tax Act 1967, Schedule 3):
 /// each year's capital earns `initial` + `annual` in the year it is spent,
 /// then `annual` each later year, until all of it is claimed.
@@ -340,6 +364,23 @@ mod tests {
             after_tax_cash_ita(&years, 0.24, Ita::NONE),
             after_tax_cash(&years, 0.24)
         );
+    }
+
+    #[test]
+    fn ecer_cash_uses_plant_allowances_and_the_full_ecer_allowance() {
+        let y = |revenue, capex| Year {
+            revenue,
+            opex: if revenue > 0.0 { 50.0 } else { 0.0 },
+            capex,
+            depreciation: 999.0, // replaced by the allowances
+            ..Year::default()
+        };
+        let c = after_tax_cash_ecer(&[y(0.0, 100.0), y(200.0, 0.0), y(200.0, 0.0)]);
+        // Year 0: allowance 34, a loss of 34. Year 1: 150 - 14 - 34 = 102
+        // statutory, 100 set off by the ECER allowance. Year 2: 136.
+        assert_eq!(c[0].tax, 0.0);
+        assert!((c[1].tax - 0.24 * 2.0).abs() < 1e-9);
+        assert!((c[2].tax - 0.24 * 136.0).abs() < 1e-9);
     }
 
     #[test]

@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::economics::{self, Year, MY_CORPORATE_TAX};
+use mine_deck_engines::economics::{self, Year};
 use mine_deck_engines::gold_plant::{self, Balance, Plant, GRAMS_PER_TROY_OZ};
 use mine_deck_engines::royalty;
 use mine_deck_platform::Realisation;
@@ -90,7 +90,6 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<
         ..Year::default()
     }];
     let life = (tonnes / tpy).ceil().max(1.0) as usize;
-    let dep_years = life.min(5);
     let bp = (s.royalty_pct * 100.0).round() as u32;
     for y in 0..life {
         let t = left.min(tpy);
@@ -104,11 +103,8 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<
             royalty,
             opex: t * s.opex_t,
             capex: 0.0,
-            depreciation: if y < dep_years {
-                capex / dep_years as f64
-            } else {
-                0.0
-            },
+            // after_tax_cash_ecer sets the allowances.
+            depreciation: 0.0,
             closure: if y + 1 == life {
                 s.closure_m * 1e6
             } else {
@@ -120,7 +116,7 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<
 }
 
 fn flows(ys: &[Year]) -> Vec<f64> {
-    economics::after_tax_cash(ys, MY_CORPORATE_TAX)
+    economics::after_tax_cash_ecer(ys)
         .iter()
         .map(|c| c.cash)
         .collect()
@@ -313,7 +309,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("holes", "More drill holes", s.holes, 1.0, 60.0, 1.0, "holes"))
                         (slider("hole_m", "Length of each hole", s.hole_m, 20.0, 400.0, 10.0, "m"))
                         (slider("drill_usd_m", "Drilling cost, all-in", s.drill_usd_m, 50.0, 600.0, 10.0, "US$/m"))
-                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward. Set the gold price to today's price; it is an input, not a forecast." }
+                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and the ECER investment tax allowance, which covers Pahang. Set the gold price to today's price; it is an input, not a forecast." }
                     }
                 }
                 div.out #proc {
@@ -417,7 +413,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
                 table.t {
                     thead { tr { th { "Year" } th.n { "Revenue" } th.n { "Royalty" } th.n { "Opex" } th.n { "Capex" } th.n { "Closure" } th.n { "Tax" } th.n { "Cash" } } }
                     tbody {
-                        @for (i, (y, c)) in o.base_years.iter().zip(economics::after_tax_cash(&o.base_years, MY_CORPORATE_TAX)).enumerate() {
+                        @for (i, (y, c)) in o.base_years.iter().zip(economics::after_tax_cash_ecer(&o.base_years)).enumerate() {
                             tr { td { (i) } td.n { (money(y.revenue)) } td.n { (money(y.royalty)) } td.n { (money(y.opex)) } td.n { (money(y.capex)) } td.n { (money(y.closure)) } td.n { (money(c.tax)) } td.n { b { (money(c.cash)) } } }
                         }
                     }
@@ -552,4 +548,19 @@ fn flowsheet(b: &Balance) -> String {
     arrow(&mut s, "M670 225H708", "", 0.0, 0.0);
     s.push_str("</svg>");
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {
+        let o = run(&Project::demo(), &Settings::from(&HashMap::new())).expect("demo runs");
+        let want: Vec<f64> = economics::after_tax_cash_ecer(&o.base_years)
+            .iter()
+            .map(|c| c.cash)
+            .collect();
+        assert_eq!(o.base_flows, want);
+    }
 }
