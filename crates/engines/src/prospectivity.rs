@@ -109,7 +109,7 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
     }
     let mut sum = vec![0.0; cells];
     let mut sum2 = vec![0.0; cells];
-    let mut top = vec![0u32; cells];
+    let mut top = vec![0.0; cells];
     let mut score = vec![0.0; cells];
     let mut order: Vec<usize> = (0..cells).collect();
     let k_top = ((cells as f64) * top_share).ceil().max(1.0) as usize;
@@ -132,10 +132,22 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
             sum[c] += score[c];
             sum2[c] += score[c] * score[c];
         }
-        // Ties go to the lower cell index, so any re-ranking agrees exactly.
-        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
-        for &c in &order[..k_top.min(cells)] {
-            top[c] += 1;
+        // Cells tied at the cut share the places left, so no cell wins a tie
+        // by its index (an unsampled block would otherwise read "100% sure").
+        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]));
+        let k = k_top.min(cells);
+        let cut = score[order[k - 1]];
+        let above = order.iter().take_while(|&&c| score[c] > cut).count();
+        let tied = order[above..]
+            .iter()
+            .take_while(|&&c| score[c] == cut)
+            .count();
+        let share = (k - above) as f64 / tied as f64;
+        for &c in &order[..above] {
+            top[c] += 1.0;
+        }
+        for &c in &order[above..above + tied] {
+            top[c] += share;
         }
     }
     if used == 0 {
@@ -148,7 +160,7 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
         .zip(&mean)
         .map(|(s2, m)| (s2 / nf - m * m).max(0.0).sqrt())
         .collect();
-    let p_top = top.iter().map(|&t| f64::from(t) / nf).collect();
+    let p_top = top.iter().map(|t| t / nf).collect();
     Some(Map {
         mean,
         sd,
@@ -314,6 +326,29 @@ mod tests {
             },
         ];
         assert_eq!(combine(&g, &l, 50, 9, 0.1), combine(&g, &l, 50, 9, 0.1));
+    }
+
+    #[test]
+    fn tied_cells_share_the_last_top_places() {
+        // One clear peak, then 99 equal cells for the 9 places left.
+        let mut vals = vec![0.25; 100];
+        vals[60] = 1.0;
+        let l = [Layer {
+            name: "a".into(),
+            values: vals,
+            weight: 1.0,
+            weight_sd: 0.0,
+        }];
+        let m = combine(&grid(), &l, 5, 1, 0.1).unwrap();
+        assert_eq!(m.p_top[60], 1.0);
+        for c in (0..100).filter(|&c| c != 60) {
+            assert!(
+                (m.p_top[c] - 9.0 / 99.0).abs() < 1e-12,
+                "cell {c}: {}",
+                m.p_top[c]
+            );
+        }
+        assert_eq!(targets(&grid(), &m, 1, 0.0)[0].cell, 60);
     }
 
     #[test]

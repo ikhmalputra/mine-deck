@@ -1191,6 +1191,14 @@ mod tests {
             .iter()
             .max_by(|a, b| a.score.total_cmp(&b.score))
             .unwrap();
+        // Discovery's own first target is the hotspot, not unsampled ground.
+        let first = &r.targets[0];
+        assert!(
+            (first.x - 1400.0).hypot(first.y - 1300.0) < 300.0,
+            "first target at {} {}",
+            first.x,
+            first.y
+        );
         assert!(
             (best.x - 1400.0).hypot(best.y - 1300.0) < 300.0,
             "best target at {} {}",

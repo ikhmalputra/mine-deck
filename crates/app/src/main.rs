@@ -719,7 +719,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        let mut count = vec![0u32; n];
+        let mut count = vec![0.0; n];
         let mut used = 0;
         for w in d["draws"].as_array().unwrap() {
             let w: Vec<f64> = w
@@ -736,19 +736,26 @@ mod tests {
             let score: Vec<f64> = (0..n)
                 .map(|c| vals.iter().zip(&w).map(|(v, w)| v[c] * w).sum::<f64>() / tot)
                 .collect();
-            let mut order: Vec<usize> = (0..n).collect();
-            order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
-            for &c in &order[..top] {
-                count[c] += 1;
+            // Cells tied at the cut share the places left.
+            let cut = {
+                let mut s = score.clone();
+                s.sort_by(|a, b| b.total_cmp(a));
+                s[top - 1]
+            };
+            let above = score.iter().filter(|&&v| v > cut).count();
+            let tied = score.iter().filter(|&&v| v == cut).count();
+            for c in 0..n {
+                if score[c] > cut {
+                    count[c] += 1.0;
+                } else if score[c] == cut {
+                    count[c] += (top - above) as f64 / tied as f64;
+                }
             }
         }
         let p_top = d["map"]["p_top"].as_array().unwrap();
         for c in 0..n {
             let want = p_top[c].as_f64().unwrap();
-            assert!(
-                (f64::from(count[c]) / f64::from(used) - want).abs() < 1e-3,
-                "cell {c}"
-            );
+            assert!((count[c] / f64::from(used) - want).abs() < 1e-3, "cell {c}");
         }
         assert!(!d["targets"].as_array().unwrap().is_empty());
 
