@@ -222,9 +222,9 @@ Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
-  E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
-  is still to be added.
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` lists them).
+  E10's 3-D rotation and block kriging also match GSLIB `kt3d` to 1e-5; its variogram fitting is
+  tested on its properties.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
   full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
   balance).
@@ -279,7 +279,7 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 1. Save and open projects (a project file now; the Postgres store later).
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
-3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
+3. E12 classification.
 4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE
    twin on a public Malaysian clay profile.
 5. Real public data in place of the demo tenement.

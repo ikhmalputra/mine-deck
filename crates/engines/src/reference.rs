@@ -80,6 +80,95 @@ fn voi_case() -> [(f64, f64, f64); 2] {
     [(pi, voi::evpi(&v), se_pi), (si, e.value, e.se)]
 }
 
+/// GSLIB `kt3d` 2.0 (opengeostat/gslib77, built with gfortran, output format
+/// widened) on 60 points and 3 × 3 × 2 blocks: ordinary kriging, nugget 0.2,
+/// spherical 0.8, ranges 80, 48, 24 m on the plane 040°, dip 55°, rake 25°
+/// (GSLIB angles 54.974, −20.254, 52.311). (estimate, variance) by block.
+const KT3D_POINT: [(f64, f64); 18] = [
+    (2.289983, 0.477165),
+    (1.856382, 0.539717),
+    (1.752253, 0.565998),
+    (1.403414, 0.530850),
+    (2.021435, 0.561567),
+    (1.741376, 0.569985),
+    (1.748057, 0.569200),
+    (1.505320, 0.523288),
+    (1.756902, 0.507954),
+    (1.997307, 0.551273),
+    (1.043313, 0.477724),
+    (2.256954, 0.487145),
+    (1.729967, 0.574231),
+    (1.810088, 0.662311),
+    (1.666032, 0.566288),
+    (2.152813, 0.512541),
+    (1.710819, 0.553583),
+    (1.803836, 0.565678),
+];
+const KT3D_BLOCK: [(f64, f64); 18] = [
+    (2.042015, 0.119613),
+    (1.793722, 0.133677),
+    (1.759770, 0.130461),
+    (1.543791, 0.145427),
+    (1.925394, 0.164160),
+    (1.768262, 0.164461),
+    (1.649832, 0.147679),
+    (1.601712, 0.122502),
+    (1.725846, 0.121007),
+    (1.842009, 0.147890),
+    (1.263776, 0.121362),
+    (1.982443, 0.126685),
+    (1.762663, 0.146978),
+    (1.781115, 0.199712),
+    (1.776763, 0.146351),
+    (1.949552, 0.114688),
+    (1.697620, 0.122947),
+    (1.766673, 0.128591),
+];
+
+/// The largest difference from `kt3d`, over estimates and variances.
+fn kt3d_gap(disc: usize, want: &[(f64, f64); 18]) -> f64 {
+    let pts: Vec<crate::estimate::Point> = (0..60u32)
+        .map(|i| crate::estimate::Point {
+            x: f64::from(i * 37 % 101),
+            y: f64::from(i * 53 % 103),
+            z: f64::from(i * 29 % 47),
+            grade: f64::from(i * 17 % 31) / 10.0,
+        })
+        .collect();
+    let m = kriging::Variogram {
+        nugget: 0.2,
+        sill: 0.8,
+        range: 80.0,
+        azimuth: 40.0,
+        dip: 55.0,
+        rake: 25.0,
+        minor_ratio: 0.6,
+        vert_ratio: 0.3,
+        ..kriging::Variogram::default()
+    };
+    let s = kriging::Search {
+        max: 12,
+        radius: 120.0,
+        disc: kriging::discretise(20.0, 20.0, 10.0, disc, disc, disc),
+    };
+    let mut gap: f64 = 0.0;
+    for (n, (est, var)) in want.iter().enumerate() {
+        let (i, j, k) = (n % 3, n / 3 % 3, n / 9);
+        let at = (
+            30.0 + 20.0 * i as f64,
+            30.0 + 20.0 * j as f64,
+            15.0 + 10.0 * k as f64,
+        );
+        let Some(got) = kriging::krige_at(&pts, at.0, at.1, at.2, &m, &s) else {
+            return f64::NAN;
+        };
+        gap = gap
+            .max((got.est - est).abs())
+            .max((got.variance - var).abs());
+    }
+    gap
+}
+
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
     let [voi_pi, voi_si] = voi_case();
@@ -317,6 +406,20 @@ pub fn checks() -> Vec<Check> {
             expected: 8.96,
             got: is_ok.as_ref().map(|k| k.variance).unwrap_or(f64::NAN),
             tolerance: Tolerance::Abs(0.005),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "GSLIB kt3d, tilted 3-D anisotropy, point kriging of 18 locations: largest difference",
+            expected: 0.0,
+            got: kt3d_gap(1, &KT3D_POINT),
+            tolerance: Tolerance::Abs(1e-5),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "GSLIB kt3d, the same as 2 × 2 × 2 block kriging with a nugget: largest difference",
+            expected: 0.0,
+            got: kt3d_gap(2, &KT3D_BLOCK),
+            tolerance: Tolerance::Abs(1e-5),
         },
         Check {
             engine: route::ENGINE,

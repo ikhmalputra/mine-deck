@@ -7,9 +7,11 @@
 //! gives the textbook variance. The variogram fit must recover the spherical
 //! model it was given.
 //!
-//! What it does not do: multiple nested structures, a 3-D rotation beyond
-//! azimuth, or a GSLIB `kt3d` regression on the GSLIB test data (that check
-//! is planned once the data set is in `fixtures/`).
+//! `reference.rs` also matches GSLIB `kt3d` on a tilted 3-D case, as point
+//! and as block kriging.
+//!
+//! What it does not do: multiple nested structures, or a `kt3d` run on
+//! GSLIB's own `cluster.dat`.
 
 use crate::estimate::{Blocks, Point};
 
@@ -639,6 +641,11 @@ pub fn krige_at(pts: &[Point], x: f64, y: f64, z: f64, m: &Variogram, s: &Search
         for d2 in &s.disc {
             cvv += m.cov(m.dist(d1.0 - d2.0, d1.1 - d2.1, d1.2 - d2.2));
         }
+    }
+    // A block averages the nugget away: GSLIB `kt3d` drops it where a
+    // discretisation point meets itself.
+    if s.disc.len() > 1 {
+        cvv -= nd * m.nugget;
     }
     cvv /= nd * nd;
     let est = (0..n).map(|i| w[i] * p[i].grade).sum();
