@@ -33,3 +33,13 @@ Choices made in the build:
   `reports/Southeast Asia open prospectivity data.md`).
 - The magnetic grid has no value over much of the Central Belt, so the model
   leaves magnetics out (the column is kept, empty where EMAG2 is empty).
+
+## Imagery for E30 and E31 (`imagery/`, `../../engines/fixtures/imagery/`)
+
+| What | Source | Licence |
+| --- | --- | --- |
+| Surface reflectance, 2018–2026, four 6 km windows | Copernicus Sentinel-2 L2A, AWS open-data COGs listed by Earth Search. Contains modified Copernicus Sentinel data 2018–2026 | Copernicus Sentinel licence (free, with attribution) |
+| NDVI cross-check | NASA MODIS MOD13Q1, ORNL DAAC subset service | Free and open |
+| Window centres | USGS 2024 (Raub); OpenStreetMap place and river points (Bukit Goh, Kechau, Sungai Yu) | ODbL for the OpenStreetMap points |
+
+Rebuilt by `tools/imagery/fetch.py`. Read on 2026-12-07.

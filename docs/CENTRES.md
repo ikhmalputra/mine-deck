@@ -13,7 +13,8 @@ estimate and the NPV all update.
 | **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
 | **Operations** | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
-The fifth centre has started: stage 8 and the closure bill are live; stages 9 and 10 follow.
+The fifth centre has started. Stage 8 and the closure bill are on the Operations page. Stages 9
+and 10 have four question pages, linked from it (see *Operations questions* below).
 
 ## What each centre lets you do
 
@@ -171,6 +172,35 @@ Under "How we know" (and a link to the Selinsing replay at `/exploration/replay`
 - Grade–tonnage table, and the E9 volumetric Monte Carlo of density, volume and mean grade
   (bootstrap), giving tonnes, grade and ounces at P90, P50 and P10.
 
+At the top of "How we know", two cards:
+
+- **Resource classes** (E12, `/exploration/classes`): each kriged block above the cut-off is
+  Measured, Indicated or Inferred (UNFC 221, 222, 223) by its slope of regression and how many
+  holes lie within a distance of it (to start: 3 within 35 m, 2 within 60 m, 1 within 100 m). A block reached only by the second search pass is at best Inferred. The
+  starting thresholds are assumptions; PMC's geologists save their own, and the journey's step 3
+  uses them. No Ore Reserve is shown: that needs at least a pre-feasibility study.
+- **Method** (E13, `/exploration/method`): hard screens first (no rare-earth mining in a
+  permanent forest reserve; no in-situ leaching without a proven confining floor and stable
+  slopes), then AHP weights (refused at a consistency ratio of 0.10 or more) and TOPSIS in 1,000
+  Monte Carlo runs: how often each method ranks first, and how that moves when one criterion
+  counts double. Gold ranks the routes E17 leaves in and never overrides its pick; if PMC's own
+  weights point elsewhere, step 4 says so and loses a level of confidence.
+
+Limits of E12 and E13:
+
+- The deck proposes classes. Only a Competent Person classifies for public reporting.
+- E12 does not test the prospects for eventual economic extraction, use simulation spread (there
+  is no simulation yet) or smooth blocks into domains. Rare earths are not classified: their
+  estimate is a bootstrap of auger holes, with no block model.
+- UNFC codes are from the CRIRSCO to UNFC bridging document of 1 May 2015, matching GSEU's 2024
+  training notes. The 2025 update has not been read (unece.org refuses automated fetches).
+- AHP reproduces Saaty's (2008) drinks example. The TOPSIS case is Hwang and Yoon's fighter
+  example quoted from memory, checked against an independent calculation, not against the book.
+- The rare-earth methods' costs, recoveries and harm scores, and every weight until PMC's
+  workshop, are assumptions. The screens rest on a ministerial statement and on reviews, not on
+  the text of a regulation, and set no slope angle or permeability limit.
+- Open pit against underground is not compared: there are no underground costs.
+
 ### Processing centre (`/processing`)
 
 Four tabs. The gold tab opens on the plant running (`goldsim.js`, data from
@@ -303,22 +333,55 @@ exactly; E26 reproduces Parker (2012), Table 9 (Antamina) within ±0.01; E27 rec
 pit of known volume within 0.1% without noise and within 2σ with it. Not yet done: a Nevada
 SRCE-style preset, footprint metrics, a real public pit pair, and the independent recalculation.
 
+## Operations questions
+
+Each page gives an answer, how far to trust it and what to do next. It reads your table when
+you have imported one in the Data centre, and says "Demo, invented" when you have not.
+
+- **Is the royalty right?** (`/operations/royalty`, E28, table `operator_returns`). Each return
+  goes through the E24 rate rows and is set against what was paid. Operators are ordered for
+  audit by six signals: royalty short, F1 or F2 under 0.95 in each of the last three returns of a tenement,
+  a volume mismatch, an assay more than 1% off the check, a late return, a missing plan,
+  haulage permit or export licence. The score is this deck's own method with no published
+  reference; the demo rates are "PMC to confirm". A flag is a query, not an accusation.
+- **Where did this lot come from?** (`/operations/lots`, E29, table `lots`). Lots made from the
+  same inputs are one step, balanced element by element within 1%. The certificate is the
+  lot's ancestors, hash-chained through the E1 ledger, with weak links named. Checked on
+  synthetic gold and rare earth chains: they close, and a 2% leak is flagged at its step only.
+  No LBMA or EU-passport field set yet.
+- **Is the land coming back?** (`/operations/closure`, E30, table `closure_domains`). Cells of
+  240 m seen half bare at any time are disturbed; the ratio is how much of that is green again.
+  A domain is put forward for bond release only with monitoring status, greenness, field plots
+  and water together. Yearly Sentinel-2 NDVI is within 0.10 of NASA MODIS. The 6 km windows
+  hold towns and roads too, because no closure boundaries are loaded; no LiDAR canopy height.
+- **Is anyone mining illegally?** (`/operations/watch`, E31). Forest in 2018 that is open ground
+  in 2026, touching cells joined, new muddy water first. A screening rule: it does not
+  reproduce Earth Genome's detector scores, uses no radar or licence boundaries, misses less
+  than about 0.9 ha in a cell, and has no measured accuracy in Malaysia.
+
+The imagery is four windows of Sentinel-2 L2A (cells for 2018, 2022 and 2026; yearly medians
+2018–2026), built by `tools/imagery/fetch.py` into `crates/engines/fixtures/imagery/`.
+Contains modified Copernicus Sentinel data.
+
 ## How far each number can be trusted
 
 Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24, E25, E26, E27, E33; `mine-deck check`
-  runs them all).
-  E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
-  is still to be added.
+  variance 8.96), E13 AHP against Saaty, E16, E19 cascade against Kremser, E20, E24, E25, E26, E27,
+  E33; `mine-deck check` runs every engine's check).
+  E10's 3-D rotation and block kriging also match GSLIB `kt3d` to 1e-5; its variogram fitting is
+  tested on its properties.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
   full published regression is still to be added (E3 QA/QC, E11 project file, E17 plant balance,
-  E18 front-end balance; E8, exact only when there is no walking).
+  E18 front-end balance; E8, exact only when there is no walking; E28 royalty audit, E29 lot
+  balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
+  E12 classes, E13 method ranking,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
-  battery, E21 and E22 on the testwork named above, E34 on synthetic holes).
+  battery, E21 and E22 on the testwork named above, E30 closure imagery, E31 watch, E34 on
+  synthetic holes).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate),
@@ -369,7 +432,8 @@ instead. No number from the demo is a real measurement.
 
 1. E11: the Postgres store, signed files, and block columns for domain, geomet and class.
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
-3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
+3. E12: read the 2025 bridging update; simulation spread once E10 simulates. E13: PMC's weights,
+   testwork figures for the rare-earth methods, and open pit against underground.
 4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE
    twin on a public Malaysian clay profile.
 5. Real public data in place of the demo tenement.

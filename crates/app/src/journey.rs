@@ -9,7 +9,9 @@ use mine_deck_platform::Realisation;
 
 use crate::project::{self, Project};
 use crate::store::num;
-use crate::{data, discovery, exploration, peninsula, processing, ree_page, route_page};
+use crate::{
+    choose_page, data, discovery, exploration, peninsula, processing, ree_page, route_page,
+};
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
 const LON: (f64, f64) = (101.45, 102.05);
@@ -296,6 +298,26 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
         working: "/processing?tab=ree",
         inputs: &["ree_auger", "sx_distribution", "settings:ree"],
     };
+    let choice = choose_page::Choice::from(&p.saved("method"));
+    let (method, allowed) = choose_page::ree_sentence(&choice);
+    let process = if allowed {
+        Step {
+            answer: format!("{} {method}", process.answer),
+            ..process
+        }
+    } else {
+        Step {
+            answer: method.clone(),
+            confidence: Confidence {
+                level: "low",
+                reason: "The law rules the ground out, whatever the clay holds.".into(),
+            },
+            next: "Test clay outside the forest reserve.".into(),
+            source: "E13 hard screens".into(),
+            working: "/exploration/method",
+            ..process
+        }
+    };
     // Step 5: the money, and the call.
     let worth = match o.summary {
         Some(s) => {
@@ -332,8 +354,25 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
         }
         None => not_yet("Is it worth it", "/processing?tab=ree", inputs),
     };
+    let worth = if allowed {
+        worth
+    } else {
+        Step {
+            answer: format!("Walk away. {method}"),
+            confidence: Confidence {
+                level: "good",
+                reason: "No price or grade changes a screened-out site.".into(),
+            },
+            next: "Test the next target from step 1.".into(),
+            source: "E13 hard screens".into(),
+            working: "/exploration/method",
+            ..worth
+        }
+    };
     let mut steps = vec![first, data_step, there, process, worth];
-    cap_the_call(&mut steps);
+    if allowed {
+        cap_the_call(&mut steps);
+    }
     steps
 }
 
@@ -474,8 +513,9 @@ pub fn steps(p: &Project) -> Vec<Step> {
     let there = Step {
         title: "What is there",
         answer: format!(
-            "About {} oz of gold. There is a 9 in 10 chance of at least {} oz and a 1 in 10 chance of more than {} oz.",
-            crate::svg::short(mid), crate::svg::short(low), crate::svg::short(high)
+            "About {} oz of gold. There is a 9 in 10 chance of at least {} oz and a 1 in 10 chance of more than {} oz.{}",
+            crate::svg::short(mid), crate::svg::short(low), crate::svg::short(high),
+            choose_page::class_sentence(p)
         ),
         confidence: Confidence {
             level: match spread {
@@ -559,6 +599,16 @@ pub fn steps(p: &Project) -> Vec<Step> {
             inputs: &["ore_tests", "settings:route"],
         },
     };
+    let mut process = process;
+    let (weighed, elsewhere) =
+        choose_page::gold_sentence(&choose_page::Choice::from(&p.saved("method")), &ranked);
+    process.answer.push_str(&weighed);
+    if elsewhere {
+        process.confidence.level = match process.confidence.level {
+            "good" => "fair",
+            _ => "low",
+        };
+    }
     // Step 5: the money, and the call.
     let (chosen, gs) = valued_route(p);
     let valued = chosen
@@ -701,8 +751,8 @@ pub fn steps(p: &Project) -> Vec<Step> {
 }
 
 /// Step 4's routes, ranked, with the route settings and any ore tests.
-type OreTests = Option<(route::Diagnostic, Option<f64>, usize)>;
-fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
+pub(crate) type OreTests = Option<(route::Diagnostic, Option<f64>, usize)>;
+pub(crate) fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
     let rs = route_page::Settings::from(&p.saved("route"));
     let tests = ore_tests(p);
     let mut ore = rs.ore;
@@ -1440,5 +1490,85 @@ mod tests {
         let s = steps(&holes_on_soil(MIN_HOLES));
         assert!(s[2].answer.starts_with("About "), "{}", s[2].answer);
         assert!(!s[4].answer.starts_with("Not yet known"), "{}", s[4].answer);
+    }
+
+    #[test]
+    fn the_journey_says_how_sure_each_block_is_and_how_the_route_weighs_up() {
+        let s = steps(&Project::demo());
+        assert!(
+            s[2].answer.contains("Measured or Indicated"),
+            "{}",
+            s[2].answer
+        );
+        assert!(s[2].answer.contains("starting class rules"));
+        assert!(s[3].answer.contains("equal weights"), "{}", s[3].answer);
+    }
+
+    #[test]
+    fn the_rare_earth_journey_screens_the_method_before_the_money() {
+        let mut p = Project::demo();
+        let s = ree_steps(&p);
+        assert!(
+            s[3].answer.contains("In-situ leaching is ruled out"),
+            "{}",
+            s[3].answer
+        );
+        let forest = [("forest".to_string(), "yes".to_string())].into();
+        p.save_settings("method", &forest);
+        let s = ree_steps(&p);
+        assert!(
+            s[3].answer.starts_with("Do not mine here"),
+            "{}",
+            s[3].answer
+        );
+        assert!(s[4].answer.starts_with("Walk away"), "{}", s[4].answer);
+        assert_eq!(s[4].confidence.level, "good");
+    }
+
+    #[test]
+    fn only_pmcs_own_weights_can_unsettle_the_route() {
+        let ranked = route::select(
+            &route_page::Settings::from(&HashMap::new()).ore,
+            3600.0,
+            0.15,
+        );
+        let judged = |j: &[(&str, &str)]| {
+            let q = j
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            choose_page::gold_sentence(&choose_page::Choice::from(&q), &ranked)
+        };
+        assert!(!judged(&[]).1);
+        // Equal weights never unsettle it, even when they prefer another route.
+        let mut worst_first = ranked.clone();
+        worst_first.reverse();
+        worst_first.retain(|v| v.excluded.is_none());
+        let none = choose_page::Choice::from(&HashMap::new());
+        let (text, elsewhere) = choose_page::gold_sentence(&none, &worst_first);
+        assert!(
+            text.contains("ranks first more often") && !elsewhere,
+            "{text}"
+        );
+        // A judgement off the scale is ignored.
+        assert!(!choose_page::Choice::from(&[("j0".into(), "100".into())].into()).judged());
+        // Capital above all else points away from E17's pick, a dearer plant.
+        let (text, elsewhere) = judged(&[("j0", "1/9"), ("j3", "9"), ("j4", "9")]);
+        assert!(
+            elsewhere && text.contains("ranks first more often"),
+            "{text}"
+        );
+    }
+
+    #[test]
+    fn disagreeing_weights_cost_the_route_a_level_of_confidence() {
+        let mut p = Project::demo();
+        // A price high enough that E17's lead is wide, so it starts at "fair".
+        p.save_settings("route", &[("price".into(), "20000".into())].into());
+        assert_eq!(steps(&p)[3].confidence.level, "fair");
+        let capital_first =
+            [("j0", "1/9"), ("j3", "9"), ("j4", "9")].map(|(k, v)| (k.to_string(), v.to_string()));
+        p.save_settings("method", &capital_first.into_iter().collect());
+        assert_eq!(steps(&p)[3].confidence.level, "low");
     }
 }

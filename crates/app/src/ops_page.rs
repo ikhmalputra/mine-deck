@@ -792,6 +792,12 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             (step(p, 2, "Did the ground give what the model promised?", &[RETURNS, SURVEY], delivering_said(&ops, &s), delivering_working(&ops, &s)))
             (step(p, 3, "Is the closure money enough?", &[GROUND, PLAN], closure_said(&tenements, complete), closure_working(&tenements)))
         }
+        p { "Also: "
+            a href="/operations/royalty" { "Is the royalty right?" } " · "
+            a href="/operations/lots" { "Where did this lot come from?" } " · "
+            a href="/operations/closure" { "Is the land coming back?" } " · "
+            a href="/operations/watch" { "Is anyone mining illegally?" }
+        }
     }
 }
 

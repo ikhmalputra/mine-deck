@@ -7,9 +7,11 @@
 //! gives the textbook variance. The variogram fit must recover the spherical
 //! model it was given.
 //!
-//! What it does not do: multiple nested structures, a 3-D rotation beyond
-//! azimuth, or a GSLIB `kt3d` regression on the GSLIB test data (that check
-//! is planned once the data set is in `fixtures/`).
+//! `reference.rs` also matches GSLIB `kt3d` on a tilted 3-D case, as point
+//! and as block kriging.
+//!
+//! What it does not do: multiple nested structures, or a `kt3d` run on
+//! GSLIB's own `cluster.dat`.
 
 use crate::estimate::{Blocks, Point};
 
@@ -595,6 +597,9 @@ pub struct Krige {
     pub idx: Vec<usize>,
     /// Lagrange multiplier.
     pub mu: f64,
+    /// Slope of the true value regressed on the estimate: 1 means no
+    /// conditional bias.
+    pub slope: f64,
 }
 
 /// Ordinary kriging at (x, y, z).
@@ -640,6 +645,11 @@ pub fn krige_at(pts: &[Point], x: f64, y: f64, z: f64, m: &Variogram, s: &Search
             cvv += m.cov(m.dist(d1.0 - d2.0, d1.1 - d2.1, d1.2 - d2.2));
         }
     }
+    // A block averages the nugget away: GSLIB `kt3d` drops it where a
+    // discretisation point meets itself.
+    if s.disc.len() > 1 {
+        cvv -= nd * m.nugget;
+    }
     cvv /= nd * nd;
     let est = (0..n).map(|i| w[i] * p[i].grade).sum();
     let wc: f64 = (0..n).map(|i| w[i] * rhs[i]).sum();
@@ -649,6 +659,12 @@ pub fn krige_at(pts: &[Point], x: f64, y: f64, z: f64, m: &Variogram, s: &Search
         weights: w[..n].to_vec(),
         idx: nb.iter().map(|&(i, _)| i).collect(),
         mu: w[n],
+        // Cov(Z, Z*) = Σwb and Var(Z*) = Σwb − μ, since Cw = b − μ.
+        slope: if wc - w[n] > 0.0 {
+            wc / (wc - w[n])
+        } else {
+            0.0
+        },
     })
 }
 
@@ -764,6 +780,29 @@ mod tests {
     fn weights_sum_to_one() {
         let k = krige_at(&four(), 20.0, 20.0, 0.0, &unit(), &point_search()).unwrap();
         assert!((k.weights.iter().sum::<f64>() - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn slope_of_regression_is_the_covariance_over_the_estimate_variance() {
+        let m = Variogram {
+            nugget: 0.2,
+            sill: 0.8,
+            ..unit()
+        };
+        let pts = four();
+        let k = krige_at(&pts, 20.0, 30.0, 0.0, &m, &point_search()).unwrap();
+        let cov = |a: &Point, x: f64, y: f64| m.cov(m.dist(a.x - x, a.y - y, 0.0));
+        let (mut to_truth, mut spread) = (0.0, 0.0);
+        for (wi, &i) in k.weights.iter().zip(&k.idx) {
+            to_truth += wi * cov(&pts[i], 20.0, 30.0);
+            for (wj, &j) in k.weights.iter().zip(&k.idx) {
+                spread += wi * wj * cov(&pts[i], pts[j].x, pts[j].y);
+            }
+        }
+        assert!((k.slope - to_truth / spread).abs() < 1e-10, "{k:?}");
+        // At a datum with no nugget the estimate is the truth.
+        let at = krige_at(&pts, 50.0, 0.0, 0.0, &unit(), &point_search()).unwrap();
+        assert!((at.slope - 1.0).abs() < 1e-8);
     }
 
     #[test]

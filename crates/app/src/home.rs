@@ -28,12 +28,12 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "ref",
     ),
     ("E11", "Block store", "Data", "rule"),
-    ("E12", "Resource classification", "Exploration", "planned"),
+    ("E12", "Resource classification", "Exploration", "screen"),
     (
         "E13",
         "Mining and processing method ranking",
         "Exploration",
-        "planned",
+        "screen",
     ),
     (
         "E14",
@@ -98,20 +98,20 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "E28",
         "Royalty assessment and risk score",
         "Operations (later)",
-        "planned",
+        "rule",
     ),
     (
         "E29",
         "Lot genealogy and mass balance",
         "Operations (later)",
-        "planned",
+        "rule",
     ),
-    ("E30", "Closure monitoring", "Operations (later)", "planned"),
+    ("E30", "Closure monitoring", "Operations (later)", "screen"),
     (
         "E31",
         "Watch: illegal mining triage",
         "Operations (later)",
-        "planned",
+        "screen",
     ),
     ("E32", "Auger rig simulator", "Discovery", "assume"),
     ("E33", "Anchor capacity", "Discovery", "ref"),
@@ -150,6 +150,10 @@ pub fn engines() -> Markup {
                         p.small { a href="/operations" { "Operations →" } " Is the mine delivering?" }
                         p.small.muted { "Stages 9 and 10 (collect and trace, watch) come after." }
                         p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
+                        p.small { a href="/operations/royalty" { "Is the royalty right? →" } }
+                        p.small { a href="/operations/lots" { "Where did this lot come from? →" } }
+                        p.small { a href="/operations/closure" { "Is the land coming back? →" } }
+                        p.small { a href="/operations/watch" { "Is anyone mining illegally? →" } }
                     }
                 }
             }

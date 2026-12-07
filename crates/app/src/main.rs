@@ -7,6 +7,8 @@
 #![allow(missing_docs)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+mod assure_pages;
+mod choose_page;
 mod claims_page;
 mod data;
 mod demo;
@@ -80,6 +82,20 @@ async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     // The screen's own source chip says whose data it is: no banner.
     let body = exploration::page(&p, &q);
     Html(layout::page(Nav::Exploration, "Exploration centre", &p.name, false, body).into_string())
+}
+
+async fn classes(State(s): State<Shared>, Query(mut q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    q.insert("tab".into(), "class".into());
+    let body = choose_page::classes_page(&p, &with_saved(&p, &q));
+    render(&p, Nav::Exploration, "Resource classes", body)
+}
+
+async fn method_choice(State(s): State<Shared>, Query(mut q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    q.insert("tab".into(), "method".into());
+    let body = choose_page::method_page(&p, &with_saved(&p, &q));
+    render(&p, Nav::Exploration, "Method", body)
 }
 
 async fn claims(State(s): State<Shared>) -> Html<String> {
@@ -206,7 +222,11 @@ async fn save_settings(
     let mut p = s.write().expect("lock");
     let tab = f.get("tab").cloned().unwrap_or_else(|| "gold".into());
     let n = p.save_settings(&tab, &f);
-    let back = format!("/processing?tab={}", data::enc(&tab));
+    let back = match tab.as_str() {
+        "class" => "/exploration/classes".into(),
+        "method" => "/exploration/method".into(),
+        _ => format!("/processing?tab={}", data::enc(&tab)),
+    };
     back_with(
         None,
         back,
@@ -470,6 +490,8 @@ async fn main() {
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
         .route("/exploration/replay", get(replay))
+        .route("/exploration/classes", get(classes))
+        .route("/exploration/method", get(method_choice))
         .route("/exploration/scene.json", get(scene_json))
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
@@ -495,6 +517,7 @@ async fn main() {
             "/assets/goldsim.js",
             get(|| async { js(include_str!("goldsim.js")) }),
         )
+        .merge(assure_pages::routes())
         .with_state(state);
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
@@ -600,6 +623,24 @@ mod tests {
         }
         let ex = exploration::page(&p, &empty).into_string();
         assert!(ex.contains("Significant intercepts"), "{ex}");
+        assert!(ex.contains("Resource classes") && ex.contains("/exploration/method"));
+        let cl = choose_page::classes_page(&p, &empty).into_string();
+        assert!(
+            cl.contains("Measured") && cl.contains("Competent Person"),
+            "{cl}"
+        );
+        let me = choose_page::method_page(&p, &empty).into_string();
+        assert!(
+            me.contains("Consistency ratio") && me.contains("is out"),
+            "{me}"
+        );
+        // Judgements that go round in a circle give no ranking.
+        let bad = q(&[("j0", "9"), ("j3", "9"), ("j1", "1/9")]);
+        let me = choose_page::method_page(&p, &bad).into_string();
+        assert!(
+            me.contains("contradict") && !me.contains("Ranks first"),
+            "{me}"
+        );
         let rp = replay_page::page().into_string();
         assert!(
             rp.contains("Batch by batch") && rp.contains("Pass mark") && !rp.contains("US$-"),

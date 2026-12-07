@@ -50,7 +50,10 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
   with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
   shells by floating cone and E15 schedule (screening).
-- `cargo run -p mine-deck-cli -- check` runs the 20 reference checks.
+- `crates/engines` holds E28 royalty audit, E29 lot genealogy, E30 closure monitoring from
+  public Sentinel-2 imagery and E31 watch, each with its limits in
+  [`docs/CENTRES.md`](docs/CENTRES.md).
+- `cargo run -p mine-deck-cli -- check` runs the reference checks.
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program.
 

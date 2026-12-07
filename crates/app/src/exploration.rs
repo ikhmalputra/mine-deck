@@ -475,6 +475,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             div.proofs {
                 h2 { "How we know" }
                 p.small.muted { "The gold shape above is smoothed for the eye. Tonnes, grades and ounces come from the block model below it." }
+                div.out #ex-class { (crate::choose_page::cards(p, s.cutoff, s.density)) }
                 @if !d.issues.is_empty() {
                     details.card.tight style="margin-bottom:12px" { summary { (d.issues.len()) " data issues found while reading the holes (they were left out)" } @for i in d.issues.iter().take(30) { div.small.muted { (i) } } }
                 }

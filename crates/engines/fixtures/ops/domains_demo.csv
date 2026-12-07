@@ -1,0 +1,6 @@
+domain,area_ha,status,bond_rm,ndvi,reference_ndvi,species,reference_species,water,water_trigger
+North pit,42,active,2100000,0.18,0.86,,,,
+Waste dump 1,28,rehabilitating,900000,0.55,0.86,12,46,180,250
+Tailings dam,19,monitoring,1200000,0.74,0.86,,,310,250
+East backfill,15,monitoring,450000,0.79,0.86,39,46,120,250
+Camp and roads,6,accepted,0,0.82,0.86,41,46,90,250
