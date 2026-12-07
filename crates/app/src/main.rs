@@ -26,6 +26,7 @@ mod route_page;
 mod scene;
 mod store;
 mod svg;
+mod sx_proof_page;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -87,6 +88,13 @@ async fn claims(State(s): State<Shared>) -> Html<String> {
     // Real public data: the demo banner does not apply.
     let body = claims_page::page();
     Html(layout::page(Nav::Engines, "Claim checks", &p.name, false, body).into_string())
+}
+
+async fn sx_proof(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    // Published batteries and plants: the demo banner does not apply.
+    let body = sx_proof_page::page();
+    Html(layout::page(Nav::Engines, "SX batteries", &p.name, false, body).into_string())
 }
 
 async fn replay(State(s): State<Shared>) -> Html<String> {
@@ -377,6 +385,7 @@ async fn main() {
         .route("/field-plan.csv", get(field_csv))
         .route("/field-plan.gpx", get(field_gpx))
         .route("/engines/claims", get(claims))
+        .route("/engines/sx", get(sx_proof))
         .route("/discovery", get(discovery))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
@@ -500,6 +509,12 @@ mod tests {
         );
         let cl = claims_page::page().into_string();
         assert!(cl.contains("Pass mark") && cl.contains("Met"), "{cl}");
+        let sx = sx_proof_page::page().into_string();
+        assert!(
+            sx.contains("Missed") && sx.contains("SX-5") && sx.contains("×4.62"),
+            "{sx}"
+        );
+        assert!(home::engines().into_string().contains("/engines/sx"));
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
         let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();

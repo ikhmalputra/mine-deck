@@ -30,5 +30,6 @@ pub mod replay;
 pub mod route;
 pub mod royalty;
 pub mod study;
+pub mod sx_proof;
 pub mod twins;
 pub mod voi;

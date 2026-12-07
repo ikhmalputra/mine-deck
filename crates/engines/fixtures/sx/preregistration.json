@@ -1,0 +1,91 @@
+{
+  "proof": "E · SX batteries (docs/PLAN.md, Proof tests, row E): a continuous bench battery predicted with published β, and plant scale per circuit",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "c2296ad",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "cascade": "E19 SX cascade: cascade::solve, constant D per element, stage-by-stage tridiagonal balance",
+    "design": "E19 SX design: ree::fenske"
+  },
+  "sources": {
+    "turgeon_2023": "Turgeon K., Boulanger J.-F., Bazin C. (2023), Minerals 13:714, CC BY. Table 1 (P507 equilibrium constants, p.10); Table 9 (design of the 9-product plant, p.21).",
+    "cetem_2016": "Vera Y., Scal M., Seruff L. (2016), Light rare earths extraction in continuous regime using P507 extractant and lactic acid, Hydroprocess 2016, CETEM. Methodology and Fig. 1 (p.3); Table 1 (p.4); Table 2 (p.6).",
+    "aclara_2026": "Trade press, Oct 2026 (Metal Tech News, Fastmarkets, Engineering News): Aclara's Louisiana separation plant rose from about 340 to 478 mixer-settlers when Y, Gd and Sm were added to an NdPr, Dy and Tb slate. No breakdown per circuit is published.",
+    "blasi_2014": "The 24-stage bench battery the plan named. Not reachable: Wiley returned 403 and OneMine showed a bot check. Replaced by the CETEM battery, with the user's OK."
+  },
+  "seen_before_freeze": "All three papers were read in full. No engine was run on these inputs before this freeze. The methods are simple enough that rough outcomes were estimated by hand while the plan was written: the Pr prediction looked near its mark, the La prediction looked likely to miss, and most Turgeon circuits looked near 2 × the Fenske minimum. The rules below (the 2 × multiple from the textbook rule of thumb and the factor of 1.5 from docs/PLAN.md) were chosen on principle and were not changed after those estimates.",
+  "p507_k": {
+    "source": "Turgeon 2023 Table 1, P507 column, kerosene at 25 °C. With ideal solutions, D_i ∝ K_i at a common acidity and free extractant, so β(i/j) = K_i / K_j.",
+    "La": 1.95e-3,
+    "Ce": 2.86e-3,
+    "Pr": 4.28e-3,
+    "Nd": 5.33e-3,
+    "Sm": 1.81e-2,
+    "Eu": 1.32e-1,
+    "Gd": 1.98e-1,
+    "Tb": 1.15,
+    "Dy": 3.24,
+    "Ho": 6.48,
+    "Er": 17.7,
+    "Tm": 59.1,
+    "Yb": 210.0,
+    "Lu": 375.0,
+    "Y": 12.4
+  },
+  "e1": {
+    "what": "CETEM 10-stage countercurrent extraction, no scrub section, P507 0.6 mol/L in isoparaffin, feed pH 3.5, no lactic acid, A/O 1:1 (30 mL/min each).",
+    "stages": 10,
+    "organic_over_feed": 1.0,
+    "feed_g_per_l": {
+      "La": 20.3,
+      "Pr": 4.7,
+      "Nd": 16.3
+    },
+    "feed_note": "As La2O3, Pr6O11 and Nd2O3. The constant-D solver is linear, so the feed level does not change the extracted shares.",
+    "measured_extraction_pct": {
+      "La": 2.4,
+      "Pr": 22.3,
+      "Nd": 30.3
+    },
+    "measured_note": "Table 2, A/O 1:1. La is found by difference (total REE by titration less Pr + Nd by UV-Vis), so it carries the largest error.",
+    "method": "D_i = s × K_i. One scale s is fitted so the solver's Nd extraction equals 30.3% (bisection on log s). La and Pr are then predicted with no further fitting.",
+    "pass": "Each predicted extraction (La and Pr) is within a factor of 1.5 of the measured value. Both must pass.",
+    "factor": 1.5,
+    "limits": "The solver holds D constant across stages. The battery's pH rose from about 0.9 to 1.3 along the stages (Fig. 4), which scales every D by the same amount per stage and is not modelled."
+  },
+  "e2": {
+    "what": "Size each circuit of Turgeon's 9-product plant with the shortcut designer and compare with the paper's extraction + scrub stages.",
+    "purity": 0.995,
+    "purity_source": "Turgeon 2023 p.20: each circuit is tuned to 99.5+% purity of both products.",
+    "multiple": 2.0,
+    "multiple_source": "Rule of thumb: operating stages ≈ 2 × the minimum at total reflux (Gilliland at R ≈ 1.2–1.5 R_min; Seader, Henley and Roper, Separation Process Principles).",
+    "designed_stages": "ceil(multiple × fenske(β_key, purity, purity)), with β_key = K_heavy / K_light for the key pair at the cut",
+    "compared_with": "The paper's extraction + scrub stages. Strip stages are not a separation design and are not compared.",
+    "factor": 1.5,
+    "pass": "Every circuit's designed stages are within a factor of 1.5 of the paper's, and so is the sum over the 10 circuits.",
+    "circuits": [
+      { "name": "SX-1", "split": "LREE/HREE", "light": "Nd", "heavy": "Sm", "extract": 14, "scrub": 10, "strip": 17 },
+      { "name": "SX-2", "split": "Sm-Dy/Ho-Lu-Y", "light": "Dy", "heavy": "Ho", "extract": 20, "scrub": 20, "strip": 17 },
+      { "name": "SX-3", "split": "Ho/Er-Lu-Y", "light": "Ho", "heavy": "Y", "extract": 15, "scrub": 15, "strip": 17 },
+      { "name": "SX-4", "split": "Er-Lu/Y", "light": "Y", "heavy": "Er", "extract": 30, "scrub": 30, "strip": 17 },
+      { "name": "SX-5", "split": "Sm-Gd/Tb-Dy", "light": "Gd", "heavy": "Tb", "extract": 10, "scrub": 10, "strip": 20 },
+      { "name": "SX-6", "split": "Tb/Dy", "light": "Tb", "heavy": "Dy", "extract": 16, "scrub": 8, "strip": 20 },
+      { "name": "SX-7", "split": "Sm-Eu/Gd", "light": "Eu", "heavy": "Gd", "extract": 30, "scrub": 30, "strip": 10 },
+      { "name": "SX-8", "split": "Sm/Eu", "light": "Sm", "heavy": "Eu", "extract": 8, "scrub": 6, "strip": 4 },
+      { "name": "SX-9", "split": "La-Ce/Pr-Nd", "light": "Ce", "heavy": "Pr", "extract": 30, "scrub": 40, "strip": 4 },
+      { "name": "SX-10", "split": "La/Ce", "light": "La", "heavy": "Ce", "extract": 24, "scrub": 40, "strip": 4 }
+    ],
+    "limits": "Turgeon's stage counts come from their own mass-action simulator, not from plant data, so this compares a shortcut with a full model using the same K. The designer has no pH, loading or reflux detail."
+  },
+  "e2_aclara": {
+    "what": "Aclara's total mixer-settlers for two product slates. Weaker: the split sequence is assumed, not published.",
+    "stages_per_circuit": "The e2 designed stages plus Turgeon's strip stages for the same circuit",
+    "slates": [
+      { "name": "NdPr, Dy, Tb", "circuits": ["SX-1", "SX-9", "SX-2", "SX-5", "SX-6"], "published": 340 },
+      { "name": "NdPr, Dy, Tb, Y, Gd, Sm", "circuits": ["SX-1", "SX-9", "SX-2", "SX-5", "SX-6", "SX-3", "SX-4", "SX-7", "SX-8"], "published": 478 }
+    ],
+    "factor": 1.5,
+    "pass": "Each slate's total is within a factor of 1.5 of the published count.",
+    "limits": "Aclara's split sequence, purity targets, parallel trains and strip design are not published. The sequence here is Turgeon's, cut to the products sold. A match shows the right order of magnitude, nothing more."
+  }
+}

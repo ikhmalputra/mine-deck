@@ -19,9 +19,12 @@
 //! D = D₀ · φ³ with φ the free share of the extractant, 1 − loading ÷
 //! capacity, at constant acidity. The stage profile and φ are solved
 //! together by damped iteration. What it still does not do: acidity that
-//! changes from stage to stage as H⁺ is released. Relative distribution ratios come from a ladder of adjacent
-//! separation factors: the sourced ones are marked, the rest are assumptions
-//! to be replaced by measured D for the plant's own extractant.
+//! changes from stage to stage as H⁺ is released.
+//!
+//! Relative distribution ratios come from a ladder of adjacent separation
+//! factors. Ce/La and Nd/Pr are measured β; the rest are ratios
+//! of Turgeon et al. (2023)'s P507 equilibrium constants (Minerals 13:714,
+//! Table 1). Replace them with measured D for the plant's own extractant.
 
 use crate::ree::ELEMENTS;
 
@@ -35,21 +38,21 @@ pub const LADDER: [usize; 15] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 14, 10, 11, 12, 1
 /// Separation factor of each ladder element over the one before it (the
 /// first entry is unused), and whether the value is sourced.
 pub const ADJACENT_BETA: [(f64, bool); 15] = [
-    (1.0, true),  // La
-    (3.0, true),  // Ce/La: PC88A, US 10227676
-    (2.0, false), // Pr/Ce
-    (1.47, true), // Nd/Pr: P507, Hydrometallurgy 2019
-    (5.0, false), // Sm/Nd
-    (2.0, false), // Eu/Sm
-    (1.5, false), // Gd/Eu
-    (3.0, false), // Tb/Gd
-    (2.0, false), // Dy/Tb
-    (1.8, false), // Ho/Dy
-    (1.3, false), // Y/Ho
-    (1.3, false), // Er/Y
-    (2.5, false), // Tm/Er
-    (2.5, false), // Yb/Tm
-    (1.8, false), // Lu/Yb
+    (1.0, true),           // La
+    (3.0, true),           // Ce/La: PC88A, US 10227676
+    (4.28 / 2.86, true),   // Pr/Ce: P507 K ratio, Turgeon et al. 2023 Table 1
+    (1.47, true),          // Nd/Pr: P507, Hydrometallurgy 2019
+    (18.1 / 5.33, true),   // Sm/Nd: Turgeon 2023 Table 1, as below
+    (132.0 / 18.1, true),  // Eu/Sm
+    (0.198 / 0.132, true), // Gd/Eu
+    (1.15 / 0.198, true),  // Tb/Gd
+    (3.24 / 1.15, true),   // Dy/Tb
+    (6.48 / 3.24, true),   // Ho/Dy
+    (12.4 / 6.48, true),   // Y/Ho
+    (17.7 / 12.4, true),   // Er/Y
+    (59.1 / 17.7, true),   // Tm/Er
+    (210.0 / 59.1, true),  // Yb/Tm
+    (375.0 / 210.0, true), // Lu/Yb
 ];
 
 /// Distribution ratios in [`ELEMENTS`] order, scaled so the element at ladder
