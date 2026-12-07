@@ -27,7 +27,7 @@ pub fn space(s: Space) -> Markup {
                 div #tip hidden {}
                 span class={"src " (s.source.0)} { (s.source.1) }
                 div.how {
-                    b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else if s.view == "holes" { "Point at a gold bar to read it" } @else { "Click any spot to ask why" } }
+                    b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else if s.view == "holes" { "Click a hole to read it" } @else { "Click any spot to ask why" } }
                     @if s.view == "malaysia" { " · drag to move · scroll to zoom" }
                     @else { " · drag to turn · scroll to zoom · right-drag to move" }
                 }
@@ -117,6 +117,9 @@ main{padding:0;max-width:none}
 .space .locator{width:100%;display:block;border:1px solid var(--line);border-radius:12px}
 .space .locator text{font-size:22px;fill:#10203a;paint-order:stroke;stroke:#fff;stroke-width:5px}
 [data-view=holes] .wkey b{margin-top:6px}
+[data-view=holes] .wchart{width:460px;display:none}[data-view=holes] .wchart.on{display:block}
+[data-view=holes] .wchart text{font-size:13px;fill:#33415c}
+.tool .do>input[type=range]{width:100%}
 .tool .row{font-size:13px;color:var(--ink)}
 .tool .do>input[type=range]{margin-top:6px}
 button.bar{display:grid;grid-template-columns:30px 1fr 40px;gap:8px;align-items:center;width:100%;background:none;color:var(--ink);padding:2px 0;font-weight:600;font-size:12px;text-align:left}

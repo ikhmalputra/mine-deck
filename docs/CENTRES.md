@@ -154,7 +154,12 @@ releases. The page says which positions it changed or could not read.
 Under the holes is the ground from Copernicus DEM (2011–2015), with contour lines every 10 m,
 wearing a Sentinel-2 picture of 7 April 2026. Pits dug after 2015 show in the picture but not in
 the shape. The holes and gold are drawn through the ground. `tools/selinsing/terrain.py` cuts the
-shape and `tools/selinsing/picture.py` cuts the picture. The engine test stays at
+shape and `tools/selinsing/picture.py` cuts the picture.
+
+On that screen a click on a hole flies to it and lists its gold by depth, grade and release. A
+100 m cut across the drilled line shows its holes and gold from the side. Gold can be narrowed by
+grade or by the release that announced it, with a replay of the three releases. Buttons look from
+above, from the side or from the start; switches hide the picture, contour lines and planned holes. The engine test stays at
 `/exploration/replay`.
 
 The 3-D view below is for your own holes, and for practice on the invented deposit

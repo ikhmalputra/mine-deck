@@ -188,7 +188,7 @@ o=vec4(min(c,1.)*al,al);}`));
     const n = ++asking;
     fetch(url).then((r) => (r.ok ? r.text() : null)).then((h) => { if (n === asking && h !== null) { cardBody(h); card.scrollTop = 0; } }).catch(() => {});
   }
-  function shut() { asking++; card.hidden = true; mark(null); }
+  function shut() { asking++; card.hidden = true; mark(null); if (scene && scene.shut) scene.shut(); }
   card.addEventListener('click', (e) => {
     if (e.target.closest('.x')) { shut(); return; }
     const a = e.target.closest('a.dive');
@@ -950,7 +950,6 @@ o=vec4(min(c,1.)*al,al);}`));
   function holes(D, picture) {
     const up = (p) => [p[0], p[1], p[2] * D.tall];
     const half = (s) => up(lerp(s.a, s.b, 0.5));
-    const gold = (g) => hex(g >= 3 ? '#ff2d78' : g >= 1 ? '#ff7a00' : '#ffd02a');
     const drawn = T(), caps = T(), plan = T();
     for (const h of D.holes) {
       tube(drawn, up(h.a), up(h.b), 3, hex('#a9bbee'), 6);
@@ -959,7 +958,7 @@ o=vec4(min(c,1.)*al,al);}`));
     for (const [a, b] of D.planned) tube(plan, up(a), up(b), 2, hex('#7c88b8'), 5);
     // The ground wearing the satellite picture, shaded as if lit from the
     // north-west, with its contour lines. Holes and gold are drawn over it.
-    const G = D.ground, land = T(), lines = T();
+    const G = D.ground, land = T(), bare = T(), lines = T();
     const z = (i, j) => G.z[clamp(j, 0, G.ny - 1) * G.nx + clamp(i, 0, G.nx - 1)];
     const slope = (i, j) => norm([-(z(i + 1, j) - z(i - 1, j)) * D.tall / (2 * G.step), -(z(i, j + 1) - z(i, j - 1)) * D.tall / (2 * G.step), 1]);
     const shade = (i, j) => clamp(0.35 + dot(slope(i, j), norm([-1, 1, 1.2])), 0.7, 1.08);
@@ -974,13 +973,16 @@ o=vec4(min(c,1.)*al,al);}`));
       const lit = (shade(i, j) * (1 - u) + shade(i + 1, j) * u) * (1 - v) + (shade(i, j + 1) * (1 - u) + shade(i + 1, j + 1) * u) * v;
       // The picture's first row is the north.
       const at = ((deep - 1 - b) * wide + a) * 4;
-      return [[G.x0 + x * G.step, G.y0 + y * G.step, h * D.tall], [0, 1, 2].map((k) => Math.min((picture.data[at + k] / 255) ** 0.88 * lit, 1))];
+      return [[G.x0 + x * G.step, G.y0 + y * G.step, h * D.tall], [0, 1, 2].map((k) => Math.min((picture.data[at + k] / 255) ** 0.88 * lit, 1)), scl(hex('#4f7f69'), lit)];
     };
     const corners = [];
     for (let b = 0; b < deep; b++) for (let a = 0; a < wide; a++) corners.push(corner(a, b));
     for (let b = 0; b < deep - 1; b++) for (let a = 0; a < wide - 1; a++) {
       const k = b * wide + a;
-      for (const at of [k, k + 1, k + wide + 1, k, k + wide + 1, k + wide]) push(land, corners[at][0], [0, 0, 1], corners[at][1]);
+      for (const at of [k, k + 1, k + wide + 1, k, k + wide + 1, k + wide]) {
+        push(land, corners[at][0], [0, 0, 1], corners[at][1]);
+        push(bare, corners[at][0], [0, 0, 1], corners[at][2]);
+      }
     }
     for (let j = 0; j < G.ny - 1; j++) for (let i = 0; i < G.nx - 1; i++) {
       const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
@@ -999,35 +1001,110 @@ o=vec4(min(c,1.)*al,al);}`));
     }
     const bar = T();
     tube(bar, add(up(D.scale.from), [0, 0, 12]), add(up(D.scale.to), [0, 0, 12]), 8, hex('#ffffff'), 8);
-    const m = { land: mesh(land, { flat: 1 }), lines: mesh(lines, { a: 0.28, flat: 1 }), bar: mesh(bar, { flat: 1, over: true }),
-      drawn: mesh(drawn, { over: true }), caps: mesh(caps, { flat: 1, over: true }), hits: null, plan: mesh(plan, { a: 0.4, over: true }) };
+    const m = { land: mesh(land, { flat: 1 }), bare: mesh(bare, { flat: 1 }), lines: mesh(lines, { a: 0.28, flat: 1 }), bar: mesh(bar, { flat: 1, over: true }),
+      drawn: mesh(drawn, { over: true }), caps: mesh(caps, { flat: 1, over: true }), hits: null, pick: null, plan: mesh(plan, { a: 0.4, over: true }) };
+
+    const checked = (name) => $(`input[name=${name}]:checked`);
+    const box = (k) => $(`[data-show=${k}]`);
+    // Whether a point lies in the cut, when there is one.
+    const inSlab = (p) => !scene.slab || Math.abs(p[0] * scene.slab[0] + p[1] * scene.slab[1] - scene.slab[2]) <= scene.slab[3];
     let rich = D.hits;
     const paint = () => {
-      const t = T();
-      for (const x of rich) tube(t, up(x.a), up(x.b), 11 + Math.min(x.au, 6) * 1.5, gold(x.au), 10);
-      free(m.hits); m.hits = mesh(t, { over: true }); draw();
+      const t = T(), min = checked('min'), by = +checked('by').value;
+      rich = D.hits.filter((x) => x.au >= +min.value && x.release <= by);
+      for (const x of rich) tube(t, up(x.a), up(x.b), 11 + Math.min(x.au, 6) * 1.5, hex(x.colour), 10);
+      free(m.hits); m.hits = mesh(t, { over: true });
+      $('#hitsay').textContent = D.say[by][+min.dataset.i];
+      draw();
     };
     const words = (t) => `<b>${esc(t[0])}</b><br>${esc(t[1])}`;
-    scene = {
-      meshes: () => Object.values(m),
-      tip(x, y) {
-        const hit = nearest(rich, half, x, y, 12) || nearest(D.holes, (h) => up(h.a), x, y, 10);
-        return hit ? words(hit.tip) : null;
-      },
+    // Points down each hole, so a click anywhere along one finds it.
+    const along = D.holes.flatMap((h, i) => Array.from({ length: 9 }, (_, k) => ({ i, p: up(lerp(h.a, h.b, k / 8)) })));
+    const under = (x, y) => {
+      const hit = nearest(rich.filter((g) => inSlab(g.a)), half, x, y, 12);
+      if (hit) return { i: hit.hole, tip: hit.tip };
+      const near = nearest(along.filter((a) => inSlab(a.p)), (a) => a.p, x, y, 10);
+      return near ? { i: near.i, tip: D.holes[near.i].tip } : null;
     };
-    document.querySelectorAll('input[name=min]').forEach((r) => r.addEventListener('change', () => {
-      rich = D.hits.filter((x) => x.au >= +r.value);
-      $('#hitsay').textContent = r.dataset.say;
-      paint();
-    }));
-    const planned = $('[data-show=planned]');
-    planned.addEventListener('change', () => { m.plan.on = planned.checked; draw(); });
-    m.plan.on = planned.checked;
+    const unpick = () => { free(m.pick); m.pick = null; draw(); };
+    scene = {
+      slab: null,
+      meshes: () => Object.values(m),
+      tip(x, y) { const u = under(x, y); cv.style.cursor = u ? 'pointer' : ''; return u ? words(u.tip) : null; },
+      // A click on a hole lights it, reads it out and flies to it.
+      click(x, y) {
+        const u = under(x, y);
+        if (!u) return;
+        const h = D.holes[u.i], t = T();
+        tube(t, up(h.a), up(h.b), 7, hex('#ffffff'), 10);
+        unpick(); m.pick = mesh(t, { a: 0.55, over: true });
+        cardBody(h.card); card.scrollTop = 0; showTip(null);
+        fly({ yaw: cam.yaw, pitch: cam.pitch, dist: 1100, t: up(lerp(h.a, h.b, 0.45)) });
+      },
+      shut: unpick,
+    };
+
     const mid = lerp(D.scale.from, D.scale.to, 0.5);
-    pins(D.labels.map((l) => ({ at: up(l.at), text: l.text, bg: l.text === 'North' ? '#ffffff' : '#10203a', fg: l.text === 'North' ? '#10203a' : '#ffffff' }))
-      .concat({ at: add(up(mid), [0, 0, 30]), text: D.scale.text, bg: '#ffffff', fg: '#10203a' }));
-    home({ yaw: 1.15, pitch: 0.7, dist: 4100, t: [0, -690, 250] });
+    const labels = D.labels.map((l) => ({ at: up(l.at), text: l.text, bg: l.text === 'North' ? '#ffffff' : '#10203a', fg: l.text === 'North' ? '#10203a' : '#ffffff' }))
+      .concat({ at: add(up(mid), [0, 0, 30]), text: D.scale.text, bg: '#ffffff', fg: '#10203a' });
+    // The middle of the drilling that is in view.
+    const centre = () => {
+      const seen = D.holes.filter((h) => inSlab(h.a)).map((h) => up(lerp(h.a, h.b, 0.4)));
+      return scl(seen.reduce(add, [0, 0, 0]), 1 / Math.max(seen.length, 1));
+    };
+    const START = { yaw: 1.15, pitch: 0.7, dist: 4100, t: [0, -690, 250] };
+    // Level with the ground, looking along the drilled line.
+    const sideways = (dist) => ({ yaw: 0.14, pitch: 0.1, dist, t: centre() });
+    const look = { above: () => ({ yaw: 0, pitch: 1.5, dist: 5600, t: [0, -400, 0] }), side: () => sideways(2000), start: () => START };
+    // Seen from the side the ground would stand in front of the holes, so it fades.
+    const fade = (on) => {
+      m.land.a = m.bare.a = on ? 0.14 : 1;
+      // Contour lines seen edge on are only clutter.
+      m.lines.a = on ? 0 : 0.28;
+      pins(on || scene.slab ? [] : labels);
+    };
+    document.querySelectorAll('[data-look]').forEach((b) => b.addEventListener('click', () => { fade(b.dataset.look === 'side'); fly(look[b.dataset.look]()); }));
+
+    const cutat = $('#cutat');
+    const slice = (turn) => {
+      const on = box('cut').checked, c = D.cuts[+cutat.value];
+      scene.slab = on ? c.slab : null;
+      $('.wchart').classList.toggle('on', on);
+      $('#section').innerHTML = c.svg;
+      $('#cutsay').textContent = on ? c.say : '';
+      m.bar.on = !on;
+      layers();
+      fade(false);
+      if (turn) fly(on ? sideways(1500) : START);
+    };
+    box('cut').addEventListener('change', () => slice(true));
+    cutat.addEventListener('input', () => { const was = box('cut').checked; box('cut').checked = true; slice(!was); if (was) fly({ ...cam, t: centre() }); });
+
+    const layers = () => {
+      m.land.on = box('picture').checked; m.bare.on = !m.land.on;
+      m.lines.on = box('contours').checked;
+      // A planned hole is not in the side view, so not in the cut either.
+      m.plan.on = box('planned').checked && !scene.slab;
+      draw();
+    };
+    for (const k of ['picture', 'contours', 'planned']) box(k).addEventListener('change', layers);
+
+    let timer = 0;
+    const stop = () => { clearInterval(timer); timer = 0; };
+    document.querySelectorAll('input[name=min], input[name=by]').forEach((r) => r.addEventListener('change', () => { stop(); paint(); }));
+    // The three releases in turn.
+    $('#replay').addEventListener('click', () => {
+      stop();
+      const steps = [...document.querySelectorAll('input[name=by]')];
+      let k = 0;
+      const step = () => { steps[k].checked = true; paint(); if (++k === steps.length) stop(); };
+      timer = setInterval(step, 1500);
+      step();
+    });
+
+    home(START);
     paint();
+    slice(false);
   }
 
   const view = root.dataset.view;
