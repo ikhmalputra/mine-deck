@@ -77,7 +77,12 @@ async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     let body = discovery::page(&p, &q);
     // The screen says where its numbers come from, so no banner.
-    Html(layout::page(Nav::Discovery, "Discovery centre", &p.name, false, body).into_string())
+    let name = if discovery::on_tenement(&q) {
+        &p.name
+    } else {
+        "Public data"
+    };
+    Html(layout::page(Nav::Discovery, "Discovery centre", name, false, body).into_string())
 }
 
 async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -624,6 +629,15 @@ mod tests {
         assert!(!front.contains("<b>Demo data.</b>") && !front.contains(">Demo tenement"));
         let mine = exploration(State(s.clone()), Query(q(&[]))).await.0;
         assert!(!mine.contains(">Demo tenement"));
+        let map = discovery(State(s.clone()), Query(q(&[]))).await.0;
+        assert!(
+            !map.contains(">Demo tenement, "),
+            "demo name over the real map"
+        );
+        let ground = discovery(State(s.clone()), Query(q(&[("place", "tenement")])))
+            .await
+            .0;
+        assert!(ground.contains(">Demo tenement, "));
         let practice = exploration(State(s.clone()), Query(q(&[("practice", "1")])))
             .await
             .0;

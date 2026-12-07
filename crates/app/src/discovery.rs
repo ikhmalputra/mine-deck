@@ -458,8 +458,13 @@ fn places(p: &Project, tenement: bool) -> Markup {
     }
 }
 
+/// The screen opens on real Malaysia; the tenement is asked for by name.
+pub fn on_tenement(q: &HashMap<String, String>) -> bool {
+    q.get("place").is_some_and(|v| v == "tenement")
+}
+
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
-    if q.get("place").is_none_or(|v| v != "tenement") {
+    if !on_tenement(q) {
         return html! {
             (crate::peninsula::screen(places(p, false)))
             div.proofs {
