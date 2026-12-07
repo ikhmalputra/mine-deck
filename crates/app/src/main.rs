@@ -7,6 +7,7 @@
 #![allow(missing_docs)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+mod assure_pages;
 mod claims_page;
 mod data;
 mod demo;
@@ -421,6 +422,7 @@ async fn main() {
             "/assets/goldsim.js",
             get(|| async { js(include_str!("goldsim.js")) }),
         )
+        .merge(assure_pages::routes())
         .with_state(state);
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());

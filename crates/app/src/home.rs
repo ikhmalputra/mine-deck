@@ -98,20 +98,20 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "E28",
         "Royalty assessment and risk score",
         "Operations (later)",
-        "planned",
+        "rule",
     ),
     (
         "E29",
         "Lot genealogy and mass balance",
         "Operations (later)",
-        "planned",
+        "rule",
     ),
-    ("E30", "Closure monitoring", "Operations (later)", "planned"),
+    ("E30", "Closure monitoring", "Operations (later)", "screen"),
     (
         "E31",
         "Watch: illegal mining triage",
         "Operations (later)",
-        "planned",
+        "screen",
     ),
     ("E32", "Auger rig simulator", "Discovery", "planned"),
     ("E33", "Anchor capacity", "Discovery", "planned"),
@@ -146,6 +146,10 @@ pub fn engines() -> Markup {
                     @if c == "Operations (later)" {
                         p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." }
                         p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
+                        p.small { a href="/operations/royalty" { "Is the royalty right? →" } }
+                        p.small { a href="/operations/lots" { "Where did this lot come from? →" } }
+                        p.small { a href="/operations/closure" { "Is the land coming back? →" } }
+                        p.small { a href="/operations/watch" { "Is anyone mining illegally? →" } }
                     }
                 }
             }

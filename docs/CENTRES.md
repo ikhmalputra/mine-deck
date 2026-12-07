@@ -13,7 +13,9 @@ estimate and the NPV all update.
 | **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
 | Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
-Stages 8 to 10 become a fifth centre after the four are in use.
+Stages 8 to 10 become a fifth centre after the four are in use. Four of its questions are
+already answered, each on its own page linked from the Engines tab (see *Operations
+questions* below).
 
 ## What each centre lets you do
 
@@ -216,21 +218,52 @@ measured one, and the key pair's β follows the measured D).
 - NPV for every realisation, pairing the deposit's realisation with its own gold price, giving
   P90/P50/P10, the chance NPV is above zero, CVaR, and a go / sample more / stop call.
 
+## Operations questions
+
+Each page gives an answer, how far to trust it and what to do next. It reads your table when
+you have imported one in the Data centre, and says "Demo, invented" when you have not.
+
+- **Is the royalty right?** (`/operations/royalty`, E28, table `operator_returns`). Each return
+  goes through the E24 rate rows and is set against what was paid. Operators are ordered for
+  audit by six signals: royalty short, F1 or F2 under 0.95 in each of the last three returns of a tenement,
+  a volume mismatch, an assay more than 1% off the check, a late return, a missing plan,
+  haulage permit or export licence. The score is this deck's own method with no published
+  reference; the demo rates are "PMC to confirm". A flag is a query, not an accusation.
+- **Where did this lot come from?** (`/operations/lots`, E29, table `lots`). Lots made from the
+  same inputs are one step, balanced element by element within 1%. The certificate is the
+  lot's ancestors, hash-chained through the E1 ledger, with weak links named. Checked on
+  synthetic gold and rare earth chains: they close, and a 2% leak is flagged at its step only.
+  No LBMA or EU-passport field set yet.
+- **Is the land coming back?** (`/operations/closure`, E30, table `closure_domains`). Cells of
+  240 m seen half bare at any time are disturbed; the ratio is how much of that is green again.
+  A domain is put forward for bond release only with monitoring status, greenness, field plots
+  and water together. Yearly Sentinel-2 NDVI is within 0.10 of NASA MODIS. The 6 km windows
+  hold towns and roads too, because no closure boundaries are loaded; no LiDAR canopy height.
+- **Is anyone mining illegally?** (`/operations/watch`, E31). Forest in 2018 that is open ground
+  in 2026, touching cells joined, new muddy water first. A screening rule: it does not
+  reproduce Earth Genome's detector scores, uses no radar or licence boundaries, misses less
+  than about 0.9 ha in a cell, and has no measured accuracy in Malaysia.
+
+The imagery is four windows of Sentinel-2 L2A (cells for 2018, 2022 and 2026; yearly medians
+2018–2026), built by `tools/imagery/fetch.py` into `crates/engines/fixtures/imagery/`.
+Contains modified Copernicus Sentinel data.
+
 ## How far each number can be trusted
 
 Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs every
+  engine's check).
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
   full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
-  balance).
+  balance, E28 royalty audit, E29 lot balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
-  battery).
+  battery, E30 closure imagery, E31 watch).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).

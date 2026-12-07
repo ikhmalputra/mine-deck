@@ -37,9 +37,9 @@ pub struct CustodyEvent {
 
 /// A chained entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct Entry {
+pub struct Entry<E = CustodyEvent> {
     /// The event.
-    pub event: CustodyEvent,
+    pub event: E,
     /// Hash of the previous entry (all zeros for the first), hex.
     pub prev: String,
     /// Hash of this entry, hex.
@@ -48,7 +48,7 @@ pub struct Entry {
 
 const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
 
-fn entry_hash(prev: &str, event: &CustodyEvent) -> String {
+fn entry_hash<E: Serialize>(prev: &str, event: &E) -> String {
     let mut h = Sha256::new();
     h.update(prev.as_bytes());
     h.update(
@@ -59,20 +59,29 @@ fn entry_hash(prev: &str, event: &CustodyEvent) -> String {
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
 }
 
-/// An append-only custody ledger.
-#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
-pub struct Ledger {
-    entries: Vec<Entry>,
+/// An append-only custody ledger, of sample events unless told otherwise
+/// (E29 chains lots through it).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Ledger<E = CustodyEvent> {
+    entries: Vec<Entry<E>>,
 }
 
-impl Ledger {
+impl<E> Default for Ledger<E> {
+    fn default() -> Self {
+        Ledger {
+            entries: Vec::new(),
+        }
+    }
+}
+
+impl<E: Serialize> Ledger<E> {
     /// An empty ledger.
     pub fn new() -> Self {
         Self::default()
     }
 
     /// Append an event and return its hash.
-    pub fn append(&mut self, event: CustodyEvent) -> &str {
+    pub fn append(&mut self, event: E) -> &str {
         let prev = self
             .entries
             .last()
@@ -83,13 +92,13 @@ impl Ledger {
     }
 
     /// The entries, oldest first.
-    pub fn entries(&self) -> &[Entry] {
+    pub fn entries(&self) -> &[Entry<E>] {
         &self.entries
     }
 
     /// Mutable access, for tests that tamper with history.
     #[doc(hidden)]
-    pub fn entries_mut(&mut self) -> &mut [Entry] {
+    pub fn entries_mut(&mut self) -> &mut [Entry<E>] {
         &mut self.entries
     }
 

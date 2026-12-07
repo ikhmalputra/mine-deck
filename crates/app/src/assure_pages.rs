@@ -1,0 +1,584 @@
+//! E28–E31 as four questions: is the royalty right, where did this lot come
+//! from, is the land coming back, and is anyone mining illegally? Each page
+//! reads your table if you have loaded one, and says so when it has not.
+
+use std::collections::{BTreeSet, HashMap};
+
+use axum::extract::{Path, Query, State};
+use axum::http::{header, StatusCode};
+use axum::response::{Html, IntoResponse, Response};
+use axum::routing::get;
+use axum::Router;
+use maud::{html, Markup};
+use mine_deck_engines::{closure, imagery, lots, royalty_audit, watch};
+
+use crate::layout::{self, badge, Nav};
+use crate::project::Project;
+use crate::Shared;
+
+type Q = Query<HashMap<String, String>>;
+
+/// The sites E30 follows and E31 watches.
+const CLOSURE_SITES: [(&str, &str); 2] = [
+    ("bukit_goh", "Bukit Goh, Kuantan (bauxite area)"),
+    ("raub", "Bukit Koman, Raub"),
+];
+const WATCH_SITES: [(&str, &str); 2] = [
+    ("kechau", "Sungai Kechau, Lipis"),
+    ("sungai_yu", "Sungai Yu, Lipis"),
+];
+
+macro_rules! pictures {
+    ($($name:literal),+) => {
+        [$(($name, include_bytes!(concat!("../data/imagery/", $name, ".png")) as &[u8])),+]
+    };
+}
+
+const PICTURES: [(&str, &[u8]); 8] = pictures!(
+    "bukit_goh_2018",
+    "bukit_goh_2026",
+    "raub_2018",
+    "raub_2026",
+    "kechau_2018",
+    "kechau_2026",
+    "sungai_yu_2018",
+    "sungai_yu_2026"
+);
+
+pub fn routes() -> Router<Shared> {
+    Router::new()
+        .route(
+            "/operations/royalty",
+            get(|State(s): State<Shared>| async move {
+                shell(&s, "Royalty", royalty(&s.read().expect("lock")))
+            }),
+        )
+        .route(
+            "/operations/lots",
+            get(|State(s): State<Shared>, Query(q): Q| async move {
+                shell(&s, "Lots", lot(&s.read().expect("lock"), &q))
+            }),
+        )
+        .route(
+            "/operations/closure",
+            get(|State(s): State<Shared>, Query(q): Q| async move {
+                shell(&s, "Closure", land(&s.read().expect("lock"), &q))
+            }),
+        )
+        .route(
+            "/operations/watch",
+            get(|State(s): State<Shared>, Query(q): Q| async move {
+                shell(&s, "Watch", watching(&q))
+            }),
+        )
+        .route("/operations/image/{name}", get(picture))
+}
+
+/// The demo-tenement banner does not apply: each page labels its own data.
+fn shell(s: &Shared, title: &str, body: Markup) -> Html<String> {
+    let name = s.read().map(|p| p.name.clone()).unwrap_or_default();
+    Html(layout::page(Nav::Engines, title, &name, false, body).into_string())
+}
+
+async fn picture(Path(name): Path<String>) -> Response {
+    match PICTURES.iter().find(|p| p.0 == name) {
+        Some((_, bytes)) => ([(header::CONTENT_TYPE, "image/png")], *bytes).into_response(),
+        None => (StatusCode::NOT_FOUND, "no such image").into_response(),
+    }
+}
+
+/// One step of the journey: the answer, how far to trust it, what to do next.
+fn step(title: &str, answer: &str, level: &str, reason: &str, next: &str, work: Markup) -> Markup {
+    let pill = match level {
+        "good" => "pass",
+        "fair" => "warn",
+        _ => "fail",
+    };
+    html! {
+        section.card.step {
+            h2 { (title) }
+            p.answer { (answer) }
+            p { span class={ "pill " (pill) } { "Confidence: " (level) } " " (reason) }
+            p { b { "Next: " } (next) }
+            (work)
+        }
+    }
+}
+
+/// The rows of your table, or the demo's when you have not loaded one. The
+/// flag is true for yours.
+fn rows_of<T>(
+    p: &Project,
+    table: &str,
+    parse: impl Fn(&[String], &[Vec<String>]) -> Result<Vec<T>, String>,
+    demo: impl Fn() -> Vec<T>,
+) -> (Result<Vec<T>, String>, bool) {
+    match p.table(table) {
+        // No rows would assess as "nothing wrong".
+        Some(t) if t.rows.is_empty() => (Err("it has no rows".into()), true),
+        Some(t) => (parse(&t.columns, &t.rows), true),
+        None => (Ok(demo()), false),
+    }
+}
+
+fn which_data(yours: bool, table: &str, columns: &[&str]) -> Markup {
+    html! {
+        @if yours {
+            p.note { "Reading your " code { (table) } " table." }
+        } @else {
+            p.note {
+                b { "Demo, invented. " }
+                "To use your own, import a table named " code { (table) } " in the "
+                a href="/data?tab=import" { "Data centre" } " with the columns " code { (columns.join(", ")) } "."
+            }
+        }
+    }
+}
+
+fn unreadable(table: &str, why: &str) -> Markup {
+    html! { p.flash.err { "Your " code { (table) } " table could not be read: " (why) ". Nothing is assessed from it." } }
+}
+
+fn rm(sen: i64) -> String {
+    let whole = (sen.unsigned_abs() + 50) / 100;
+    let digits = whole.to_string();
+    let mut out = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    format!("{}RM{out}", if sen < 0 { "−" } else { "" })
+}
+
+fn royalty(p: &Project) -> Markup {
+    const TABLE: &str = "operator_returns";
+    let (read, yours) = rows_of(p, TABLE, royalty_audit::parse, royalty_audit::demo);
+    let rates = royalty_audit::rates();
+    let queue = read.and_then(|r| royalty_audit::queue(&r, &rates));
+    html! {
+        h1 { "Is the royalty right?" }
+        p.lede { "Each monthly return is assessed against the rate table, set against what was paid, and the operators are ordered for audit." }
+        (which_data(yours, TABLE, &royalty_audit::COLUMNS))
+        @match queue {
+            Err(e) => (unreadable(TABLE, &e)),
+            Ok(q) => {
+                @let short: Vec<&royalty_audit::Operator> = q.iter().filter(|o| o.short_sen() > 0).collect();
+                @let flagged: Vec<&royalty_audit::Operator> = q.iter().filter(|o| !o.signals.is_empty()).collect();
+                div.journey {
+                    (step(
+                        "1. Paid against due",
+                        &if short.is_empty() {
+                            "Yes: every operator paid at least what the rate table gives.".to_string()
+                        } else {
+                            format!(
+                                "Not for {} of {} operators: {} less was paid than the rate table gives.",
+                                short.len(), q.len(), rm(short.iter().map(|o| o.short_sen()).sum())
+                            )
+                        },
+                        "fair",
+                        "The arithmetic is exact to the sen, but the rates are not confirmed by PMC and the quantities are the operator's own.",
+                        "Ask PMC legal to confirm the rate for each mineral.",
+                        html! {
+                            div style="overflow-x:auto" { table.t {
+                                thead { tr { th { "Operator" } th.n { "Due" } th.n { "Paid" } th.n { "Short" } } }
+                                tbody { @for o in &q { tr { td { (o.name) } td.n { (rm(o.due_sen)) } td.n { (rm(o.paid_sen)) } td.n { (rm(o.short_sen())) } } } }
+                            } }
+                            ul.small { @for r in &rates { li { (r.mineral) ": " (r.source) ". " span.muted { "PMC to confirm." } } } }
+                        },
+                    ))
+                    (step(
+                        "2. Whom to audit first",
+                        &match flagged.first() {
+                            Some(o) => format!("Start with {}: {} things to query.", o.name, o.signals.len()),
+                            None => "Nobody: no signal fired.".to_string(),
+                        },
+                        "fair",
+                        "The score is this deck's own method. A flag is a query, not an accusation.",
+                        "Ask each flagged operator for the record behind the first line.",
+                        html! {
+                            ol {
+                                @for o in &flagged {
+                                    li {
+                                        b { (o.name) }
+                                        ul.small {
+                                            @for s in &o.signals { li { (s) } }
+                                            @if !o.not_checked.is_empty() { li.muted { "Not checked for want of data: " (o.not_checked.join(", ")) } }
+                                        }
+                                    }
+                                }
+                            }
+                            @for o in q.iter().filter(|o| o.signals.is_empty()) {
+                                p.small.muted { (o.name) ": nothing to query" @if !o.not_checked.is_empty() { " (not checked: " (o.not_checked.join(", ")) ")" } "." }
+                            }
+                        },
+                    ))
+                }
+            }
+        }
+        p.small { (badge("rule")) " " (royalty_audit::ENGINE) ". " a href="/engines/claims" { "Do the public figures add up? (Proof F) →" } }
+    }
+}
+
+fn lot(p: &Project, q: &HashMap<String, String>) -> Markup {
+    const TABLE: &str = "lots";
+    let (read, yours) = rows_of(p, TABLE, lots::parse, lots::demo);
+    html! {
+        h1 { "Where did this lot come from?" }
+        p.lede { "Pick a lot. The deck walks it back to the ground, checks the metal at every step and says where the certificate is weak. Quantities are contained metal in the unit recorded (demo: grams of gold, kilograms of Nd and Th)." }
+        (which_data(yours, TABLE, &lots::COLUMNS))
+        @match read.and_then(|l| lots::balance(&l).map(|n| (l, n))) {
+            Err(e) => (unreadable(TABLE, &e)),
+            Ok((all, nodes)) => (lot_answer(&all, &nodes, q.get("lot"))),
+        }
+    }
+}
+
+fn lot_answer(all: &[lots::Lot], nodes: &[lots::Node], asked: Option<&String>) -> Markup {
+    let mut ids: Vec<&str> = all.iter().map(|l| l.lot.as_str()).collect();
+    ids.dedup();
+    // Without a choice: the demo's bar, or the last lot recorded.
+    let id = asked
+        .map(String::as_str)
+        .or_else(|| ids.iter().copied().find(|i| *i == "BAR-0917"))
+        .or_else(|| ids.last().copied())
+        .unwrap_or("");
+    let cert = lots::certificate(all, id);
+    html! {
+        form method="get" action="/operations/lots" class="row" {
+            label { "Lot" select name="lot" { @for i in &ids { option value=(i) selected[*i == id] { (i) } } } }
+            button { "Trace it" }
+        }
+        @match cert {
+            Err(e) => p.flash.err { (e) },
+            Ok(c) => {
+                @let entries = c.chain.entries();
+                @let origins: BTreeSet<&str> = entries.iter().filter(|e| e.event.from.is_empty()).map(|e| e.event.lot.as_str()).collect();
+                @let count = entries.iter().map(|e| e.event.lot.as_str()).collect::<BTreeSet<_>>().len();
+                div.journey {
+                    (step(
+                        "1. The path back",
+                        &format!("{id} comes from {}, through {count} recorded lots.", origins.into_iter().collect::<Vec<_>>().join(" and ")),
+                        if c.weak.is_empty() { "good" } else { "fair" },
+                        "It is as good as the custody records behind it. The hashes show that no row was changed after this certificate was made, not that a row was true.",
+                        "Hand the certificate to the buyer with its hash.",
+                        html! {
+                            div style="overflow-x:auto" { table.t {
+                                thead { tr { th { "Lot" } th { "Step" } th { "Element" } th.n { "Quantity" } th { "When" } th { "Who" } th { "Evidence" } th { "Hash" } } }
+                                tbody { @for e in entries { tr {
+                                    td { (e.event.lot) } td { (e.event.step) } td { (e.event.element) } td.n { (e.event.qty) }
+                                    td { (e.event.at) } td { (e.event.actor) } td { (e.event.evidence) }
+                                    td.hash { (e.hash.get(..12).unwrap_or(&e.hash)) }
+                                } } }
+                            } }
+                            p.small style="word-break:break-all" { "Certificate hash " span.hash { (entries.last().map_or("", |e| e.hash.as_str())) } }
+                        },
+                    ))
+                    (step(
+                        "2. Weak links",
+                        &if c.weak.is_empty() { "None found.".to_string() } else { format!("{} to fix before relying on it.", c.weak.len()) },
+                        if c.weak.is_empty() { "good" } else { "low" },
+                        "Every lot needs a name and a document, and every step on the path must balance.",
+                        "Get the missing record, or say on the certificate that it is missing.",
+                        html! { ul.small { @for w in &c.weak { li { (w) } } } },
+                    ))
+                    @let off = nodes.iter().filter(|n| !n.balanced()).count();
+                    (step(
+                        "3. Does the metal add up, everywhere?",
+                        &if off == 0 {
+                            format!("Yes: all {} step balances agree within {}%.", nodes.len(), lots::TOLERANCE_PCT)
+                        } else {
+                            format!("No: {off} of {} step balances are out by more than {}%.", nodes.len(), lots::TOLERANCE_PCT)
+                        },
+                        "fair",
+                        "Assay and weighing error inside the tolerance cannot be told from a small loss.",
+                        "Re-assay the first step that is out.",
+                        html! {
+                            div style="overflow-x:auto" { table.t {
+                                thead { tr { th { "From" } th { "To" } th { "Element" } th.n { "In" } th.n { "Out" } th.n { "Unaccounted" } } }
+                                tbody { @for n in nodes { tr {
+                                    td { (n.inputs.join(" + ")) } td { (n.outputs.join(" + ")) } td { (n.element) }
+                                    td.n { (n.qty_in) } td.n { (format!("{:.1}", n.qty_out)) }
+                                    td.n { span class={ "pill " (if n.balanced() { "pass" } else { "fail" }) } { (format!("{:+.2}%", n.gap_pct())) } }
+                                } } }
+                            } }
+                        },
+                    ))
+                }
+            }
+        }
+        p.small { (badge("rule")) " " (lots::ENGINE) }
+    }
+}
+
+fn site<'a>(q: &HashMap<String, String>, sites: &[(&'a str, &'a str)]) -> (&'a str, &'a str) {
+    let asked = q.get("site").map(String::as_str);
+    *sites
+        .iter()
+        .find(|s| Some(s.0) == asked)
+        .unwrap_or(&sites[0])
+}
+
+fn tabs(path: &str, on: &str, sites: &[(&str, &str)]) -> Markup {
+    html! {
+        nav.tabs { @for (key, label) in sites { a href={ (path) "?site=" (key) } class=[(*key == on).then_some("on")] { (label) } } }
+    }
+}
+
+/// A window's picture, with numbered boxes over the alerts.
+fn view(site: &str, year: i32, alerts: &[watch::Alert]) -> Markup {
+    html! {
+        figure style="margin:0" {
+            svg viewBox="0 0 300 300" role="img" aria-label=(format!("Satellite view, {year}")) {
+                image href=(format!("/operations/image/{site}_{year}")) width="300" height="300" {}
+                @for (i, a) in alerts.iter().enumerate() {
+                    @let c0 = a.cells.iter().map(|c| c.0).min().unwrap_or(0);
+                    @let r0 = a.cells.iter().map(|c| c.1).min().unwrap_or(0);
+                    @let c1 = a.cells.iter().map(|c| c.0).max().unwrap_or(0);
+                    @let r1 = a.cells.iter().map(|c| c.1).max().unwrap_or(0);
+                    rect x=(c0 * 12) y=(r0 * 12) width=((c1 - c0 + 1) * 12) height=((r1 - r0 + 1) * 12)
+                        fill="none" stroke=(if a.mine_like() { "#ffffff" } else { "#ffe27a" }) stroke-width="1.5" {}
+                    text x=(c0 * 12 + 1) y=((r0 * 12).max(9)) style="fill:#fff;font-weight:700;font-size:10px;paint-order:stroke;stroke:#000;stroke-width:2px" { (i + 1) }
+                }
+            }
+            figcaption.small.muted { (year) ". Green is vegetation; pink and purple are bare ground; black is water or a gap left by cloud. 6 km across." }
+        }
+    }
+}
+
+fn pct(v: Option<f64>) -> String {
+    v.map_or("–".into(), |v| format!("{:.0}%", 100.0 * v))
+}
+
+fn land(p: &Project, q: &HashMap<String, String>) -> Markup {
+    const TABLE: &str = "closure_domains";
+    let (key, label) = site(q, &CLOSURE_SITES);
+    let series = closure::series(&imagery::cells(), key);
+    let windows: Vec<imagery::Window> = imagery::windows()
+        .into_iter()
+        .filter(|w| w.site == key)
+        .collect();
+    let (read, yours) = rows_of(p, TABLE, closure::parse, closure::demo);
+    let widest = windows
+        .iter()
+        .map(|w| (w.s2_ndvi - w.modis_ndvi).abs())
+        .fold(0.0, f64::max);
+    let answer = match (series.first(), series.last()) {
+        (Some(first), Some(last)) if last.disturbed_ha > 0.0 => format!(
+            "Bare ground went from {:.0} ha in {} to {:.0} ha in {}. Of {:.0} ha seen half bare at some time, {} is green again.",
+            first.bare_ha,
+            first.year,
+            last.bare_ha,
+            last.year,
+            last.disturbed_ha,
+            pct(last.ratio())
+        ),
+        _ => "No disturbed land was seen in this window.".into(),
+    };
+    html! {
+        h1 { "Is the land coming back?" }
+        p.lede { "Public satellite images show what greened up. Your closure plan says what can be signed off." }
+        (tabs("/operations/closure", key, &CLOSURE_SITES))
+        div.journey {
+            (step(
+                &format!("1. From the sky: {label}"),
+                &answer,
+                "low",
+                "Green is not forest: oil palm and scrub count. Towns and roads in the 6 km window count as bare land, because no closure boundaries are loaded.",
+                "Load the closure domain boundaries so that only mined land is counted.",
+                html! {
+                    div.grid.g2e { (view(key, 2018, &[])) (view(key, 2026, &[])) }
+                    div style="overflow-x:auto" { table.t {
+                        thead { tr { th { "Year" } th.n { "Bare now, ha" } th.n { "Disturbed so far, ha" } th.n { "Green again, ha" } th.n { "Ratio" } } }
+                        tbody { @for y in &series { tr { td { (y.year) } td.n { (format!("{:.0}", y.bare_ha)) } td.n { (format!("{:.0}", y.disturbed_ha)) } td.n { (format!("{:.0}", y.green_ha)) } td.n { (pct(y.ratio())) } } } }
+                    } }
+                    p.small.muted { "Cross-check: the window's yearly Sentinel-2 NDVI is within " (format!("{widest:.2}")) " of NASA MODIS in all " (windows.len()) " years compared (tolerance 0.10). Contains modified Copernicus Sentinel data." }
+                },
+            ))
+        }
+        (which_data(yours, TABLE, &closure::COLUMNS))
+        @match read {
+            Err(e) => (unreadable(TABLE, &e)),
+            Ok(domains) => div.journey {
+                (step(
+                    "2. Against your closure plan",
+                    &format!(
+                        "{} of disturbed hectares are under rehabilitation or accepted. {} of {} domains can be put forward for release.",
+                        pct(closure::domain_ratio(&domains)),
+                        domains.iter().filter(|d| d.status == 2 && closure::blockers(d).is_empty()).count(),
+                        domains.len()
+                    ),
+                    "fair",
+                    "No bond is released on greenness alone: it needs monitoring status, field plots and water together.",
+                    "Collect the first missing reading for the domain with the largest bond.",
+                    html! {
+                        div style="overflow-x:auto" { table.t {
+                            thead { tr { th { "Domain" } th.n { "ha" } th { "Status" } th.n { "Bond held" } th { "What stands in the way of release" } } }
+                            tbody { @for d in &domains { tr {
+                                td { (d.name) } td.n { (d.area_ha) } td { (closure::STATUSES[d.status]) } td.n { (rm((d.bond_rm * 100.0).round() as i64)) }
+                                td.wrap {
+                                    @if d.status == 3 { "accepted" }
+                                    @else if closure::blockers(d).is_empty() { "nothing: ready to put forward" }
+                                    @else { (closure::blockers(d).join("; ")) }
+                                }
+                            } } }
+                        } }
+                    },
+                ))
+            }
+        }
+        p.small { (badge("screen")) " " (closure::ENGINE) }
+    }
+}
+
+fn watching(q: &HashMap<String, String>) -> Markup {
+    let (key, label) = site(q, &WATCH_SITES);
+    let alerts = watch::alerts(&imagery::cells(), key);
+    let mine_like = alerts.iter().filter(|a| a.mine_like()).count();
+    let windows: Vec<imagery::Window> = imagery::windows()
+        .into_iter()
+        .filter(|w| w.site == key)
+        .collect();
+    let now = windows.iter().find(|w| w.year == 2026);
+    let then = windows.iter().find(|w| w.year == 2018);
+    let here: Vec<imagery::Cell> = imagery::cells()
+        .into_iter()
+        .filter(|c| c.site == key && c.year == 2026)
+        .collect();
+    let hidden = here.iter().filter(|c| c.clear < imagery::MIN_CLEAR).count();
+    // Only the first ten are drawn and listed.
+    let top = &alerts[..alerts.len().min(10)];
+    html! {
+        h1 { "Is anyone mining illegally?" }
+        p.lede { "The images cannot say what is legal. They say where forest became open ground, and which of those places to visit first." }
+        (tabs("/operations/watch", key, &WATCH_SITES))
+        div.journey {
+            (step(
+                &format!("1. What changed: {label}"),
+                &if alerts.is_empty() {
+                    "No place turned from forest into open ground between 2018 and 2026.".to_string()
+                } else {
+                    format!(
+                        "Places where forest became open ground since 2018: {} (with new muddy water: {mine_like}). Visit number 1 first.",
+                        alerts.len()
+                    )
+                },
+                "low",
+                "A screening rule with no measured accuracy in Malaysia. Replanting, quarries, roads and licensed work look the same from above.",
+                "Check the first places against tenement and forest permit boundaries, then send a drone or a ranger.",
+                html! {
+                    div.grid.g2e { (view(key, 2018, &[])) (view(key, 2026, top)) }
+                    div style="overflow-x:auto" { table.t {
+                        thead { tr { th { "#" } th { "Where" } th.n { "Open now, ha" } th.n { "Muddy water, ha" } th { "Since" } th { "Looks like" } } }
+                        tbody { @for (i, a) in top.iter().enumerate() {
+                            @let at = now.map(|w| imagery::position(w, a.cells[0].0, a.cells[0].1));
+                            tr {
+                                td { (i + 1) }
+                                td { @if let Some((lat, lon)) = at { (format!("{lat:.4} N, {lon:.4} E")) } }
+                                td.n { (format!("{:.1}", a.open_ha)) }
+                                td.n { (format!("{:.1}", a.turbid_ha)) }
+                                td { "by " (a.since) }
+                                td { @if a.mine_like() { "clearing with a muddy pond" } @else { "clearing" } }
+                            }
+                        } }
+                    } }
+                    p.small.muted { "Hidden by cloud in 2026, so not judged: " (pct(Some(hidden as f64 / here.len().max(1) as f64))) " of the window." }
+                    @if alerts.len() > top.len() { p.small.muted { (alerts.len() - top.len()) " smaller places are not listed." } }
+                    details {
+                        summary { "Evidence: the images behind this" }
+                        ul.small {
+                            @for w in [then, now].into_iter().flatten() { li { (w.year) ": " (w.scenes) } }
+                        }
+                        p.small.muted { "Sentinel-2 L2A scene IDs, median of the clear pixels. Contains modified Copernicus Sentinel data." }
+                    }
+                },
+            ))
+        }
+        p.small { (badge("screen")) " " (watch::ENGINE) ". This is a list of places to check, not a finding against anyone." }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::store::Table;
+
+    fn q(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn each_page_answers_its_question() {
+        let p = Project::demo();
+        let has = |page: Markup, words: &[&str]| {
+            let s = page.into_string();
+            for w in words {
+                assert!(s.contains(w), "{w}: {s}");
+            }
+        };
+        has(
+            royalty(&p),
+            &["Demo, invented", "Start with Operator C", "PMC to confirm"],
+        );
+        has(
+            lot(&p, &q(&[])),
+            &["BAR-0917 comes from BLK-14", "STK-A (Stockpile)"],
+        );
+        has(lot(&p, &q(&[("lot", "OXIDE-5")])), &["comes from CLAY-3"]);
+        has(lot(&p, &q(&[("lot", "NOPE")])), &["no lot called NOPE"]);
+        has(
+            land(&p, &q(&[])),
+            &["Bare ground went from", "Bukit Goh", "East backfill"],
+        );
+        has(
+            watching(&q(&[])),
+            &["Sungai Kechau", "not a finding against anyone"],
+        );
+    }
+
+    #[test]
+    fn your_table_replaces_the_demo_and_a_bad_one_is_not_assessed() {
+        let mut p = Project::demo();
+        let mut t = Table::new("lots", "test", &lots::COLUMNS);
+        t.push(
+            ["X1", "Pit block", "Au", "5", "", "2026", "me", "sheet"]
+                .map(String::from)
+                .to_vec(),
+        );
+        p.tables.push(t);
+        let s = lot(&p, &q(&[])).into_string();
+        assert!(
+            s.contains("X1 comes from X1") && !s.contains("BAR-0917"),
+            "{s}"
+        );
+        p.table_mut("lots").unwrap().rows[0][3] = "lots".into();
+        let s = lot(&p, &q(&[])).into_string();
+        assert!(
+            s.contains("could not be read") && !s.contains("comes from"),
+            "{s}"
+        );
+    }
+
+    #[test]
+    fn an_empty_table_is_not_a_clean_bill() {
+        let mut p = Project::demo();
+        p.tables.push(Table::new(
+            "operator_returns",
+            "test",
+            &royalty_audit::COLUMNS,
+        ));
+        let s = royalty(&p).into_string();
+        assert!(s.contains("it has no rows") && !s.contains("Yes:"), "{s}");
+    }
+
+    #[test]
+    fn money_reads_in_ringgit() {
+        assert_eq!(rm(1_234_567_89), "RM1,234,568");
+        assert_eq!(rm(-100), "−RM1");
+        assert_eq!(rm(0), "RM0");
+    }
+}

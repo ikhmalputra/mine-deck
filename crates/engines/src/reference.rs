@@ -390,6 +390,9 @@ pub fn checks() -> Vec<Check> {
             tolerance: Tolerance::Abs(3.0 * voi_si.2),
         },
     ]
+    .into_iter()
+    .chain(crate::assure_checks::checks())
+    .collect()
 }
 
 #[cfg(test)]
