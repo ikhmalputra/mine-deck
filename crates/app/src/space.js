@@ -1019,7 +1019,7 @@ o=vec4(min(c,1.)*al,al);}`));
   // ====================================================================
   // Real drill holes: where each went, where it hit gold, what was planned.
   // ====================================================================
-  function holes(D) {
+  function holes(D, picture) {
     const up = (p) => [p[0], p[1], p[2] * D.tall];
     const half = (s) => up(lerp(s.a, s.b, 0.5));
     const gold = (g) => hex(g >= 3 ? '#ff2d78' : g >= 1 ? '#ff7a00' : '#ffd02a');
@@ -1029,32 +1029,49 @@ o=vec4(min(c,1.)*al,al);}`));
       tube(caps, up(h.a), add(up(h.a), [0, 0, 12]), 6, hex('#ffffff'), 10);
     }
     for (const [a, b] of D.planned) tube(plan, up(a), up(b), 2, hex('#7c88b8'), 5);
-    // The ground, shaded as if lit from the north-west, with its contour lines
-    // cut from the same triangles. Holes and gold are drawn over it.
+    // The ground wearing the satellite picture, shaded as if lit from the
+    // north-west, with its contour lines. Holes and gold are drawn over it.
     const G = D.ground, land = T(), lines = T();
-    const TINT = [[60, '#1c5c53'], [100, '#2f7d62'], [150, '#62a574'], [220, '#a8cf95'], [320, '#eef5dd']];
     const z = (i, j) => G.z[clamp(j, 0, G.ny - 1) * G.nx + clamp(i, 0, G.nx - 1)];
-    const vert = (i, j) => [G.x0 + i * G.step, G.y0 + j * G.step, z(i, j) * D.tall];
     const slope = (i, j) => norm([-(z(i + 1, j) - z(i - 1, j)) * D.tall / (2 * G.step), -(z(i, j + 1) - z(i, j - 1)) * D.tall / (2 * G.step), 1]);
+    const shade = (i, j) => clamp(0.35 + dot(slope(i, j), norm([-1, 1, 1.2])), 0.7, 1.08);
+    // One corner at the middle of each picture pixel. Its height lies on the
+    // same two triangles of the height cell that the contour lines are cut from.
+    const fine = G.step / 10, wide = picture.width, deep = picture.height;
+    const corner = (a, b) => {
+      const x = (a + 0.5) / fine, y = (b + 0.5) / fine;
+      const i = Math.min(Math.floor(x), G.nx - 2), j = Math.min(Math.floor(y), G.ny - 2), u = x - i, v = y - j;
+      const h = v <= u ? z(i, j) + u * (z(i + 1, j) - z(i, j)) + v * (z(i + 1, j + 1) - z(i + 1, j))
+        : z(i, j) + v * (z(i, j + 1) - z(i, j)) + u * (z(i + 1, j + 1) - z(i, j + 1));
+      const lit = (shade(i, j) * (1 - u) + shade(i + 1, j) * u) * (1 - v) + (shade(i, j + 1) * (1 - u) + shade(i + 1, j + 1) * u) * v;
+      // The picture's first row is the north.
+      const at = ((deep - 1 - b) * wide + a) * 4;
+      return [[G.x0 + x * G.step, G.y0 + y * G.step, h * D.tall], [0, 1, 2].map((k) => Math.min((picture.data[at + k] / 255) ** 0.88 * lit, 1))];
+    };
+    const corners = [];
+    for (let b = 0; b < deep; b++) for (let a = 0; a < wide; a++) corners.push(corner(a, b));
+    for (let b = 0; b < deep - 1; b++) for (let a = 0; a < wide - 1; a++) {
+      const k = b * wide + a;
+      for (const at of [k, k + 1, k + wide + 1, k, k + wide + 1, k + wide]) push(land, corners[at][0], [0, 0, 1], corners[at][1]);
+    }
     for (let j = 0; j < G.ny - 1; j++) for (let i = 0; i < G.nx - 1; i++) {
       const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
       for (const tri of [[0, 1, 2], [0, 2, 3]]) {
         const v = tri.map((k) => q[k]);
-        for (const [a, b] of v) push(land, vert(a, b), slope(a, b), scl(ramp(TINT, z(a, b) + G.base), clamp(0.35 + dot(slope(a, b), norm([-1, 1, 1.2])), 0.55, 1.25)));
-        const h = v.map(([a, b]) => z(a, b) + G.base), p = v.map(([a, b]) => vert(a, b));
+        const h = v.map(([a, b]) => z(a, b) + G.base), p = v.map(([a, b]) => [G.x0 + a * G.step, G.y0 + b * G.step, z(a, b) * D.tall]);
         for (let level = Math.ceil(Math.min(...h) / G.contour) * G.contour; level <= Math.max(...h); level += G.contour) {
           const cross2 = [];
           for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
             if ((h[a] < level) !== (h[b] < level)) cross2.push(add(lerp(p[a], p[b], (level - h[a]) / (h[b] - h[a])), [0, 0, 2]));
           }
           const bold = level % (G.contour * 5) === 0;
-          if (cross2.length === 2) tube(lines, cross2[0], cross2[1], bold ? 2.4 : 1.1, hex(bold ? '#e8fff0' : '#9fd0b2'), 4);
+          if (cross2.length === 2) tube(lines, cross2[0], cross2[1], bold ? 2.2 : 1, hex(bold ? '#ffffff' : '#cfe6d8'), 4);
         }
       }
     }
     const bar = T();
     tube(bar, add(up(D.scale.from), [0, 0, 12]), add(up(D.scale.to), [0, 0, 12]), 8, hex('#ffffff'), 8);
-    const m = { land: mesh(land, { flat: 1 }), lines: mesh(lines, { a: 0.5, flat: 1 }), bar: mesh(bar, { flat: 1, over: true }),
+    const m = { land: mesh(land, { flat: 1 }), lines: mesh(lines, { a: 0.28, flat: 1 }), bar: mesh(bar, { flat: 1, over: true }),
       drawn: mesh(drawn, { over: true }), caps: mesh(caps, { flat: 1, over: true }), hits: null, plan: mesh(plan, { a: 0.4, over: true }) };
     let rich = D.hits;
     const paint = () => {
@@ -1086,7 +1103,17 @@ o=vec4(min(c,1.)*al,al);}`));
   }
 
   const view = root.dataset.view;
-  if (view === 'holes') getJson('/exploration/holes.json').then(holes).catch(fail);
+  // A picture's pixels, so the ground's corners can take their colours from it.
+  const pixels = async (src) => {
+    const img = new Image();
+    img.src = src;
+    await img.decode();
+    const c = Object.assign(document.createElement('canvas'), { width: img.width, height: img.height });
+    const pen = c.getContext('2d');
+    pen.drawImage(img, 0, 0);
+    return pen.getImageData(0, 0, img.width, img.height);
+  };
+  if (view === 'holes') getJson('/exploration/holes.json').then(async (d) => holes(d, await pixels(d.ground.picture))).catch(fail);
   if (view === 'malaysia') getJson('/discovery/peninsula.json').then((d) => { scene = malaysia(d); draw(); }).catch(fail);
   if (view === 'tenement') tenement();
   if (view === 'deposit') deposit();

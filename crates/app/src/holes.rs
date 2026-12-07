@@ -15,6 +15,8 @@ const HITS: &str = include_str!("../data/selinsing_hits.csv");
 const PLANNED: &str = include_str!("../data/selinsing_planned.csv");
 /// Copernicus DEM heights on a grid in map metres (`tools/selinsing/terrain.py`).
 const GROUND: &str = include_str!("../data/selinsing_ground.json");
+/// Sentinel-2 picture of the same ground, 10 m a pixel (`tools/selinsing/picture.py`).
+pub const PICTURE: &[u8] = include_bytes!("../data/selinsing_picture.png");
 const RELEASES: [(&str, &str); 3] = [
     ("3 December 2025", "https://monumentmining.com/news-media/news/2025/monument-announces-first-16-drill-hole-results-of-selinsing-mine-expansion-drilling-program/"),
     ("18 February 2026", "https://monumentmining.com/news-media/news/2026/monument-announces-additional-assay-results-from-the-buffalo-reef-felda-areas-of-selinsing-gold-mine/"),
@@ -215,7 +217,7 @@ pub fn json() -> Value {
     json!({
         "holes": holes, "hits": hits, "planned": planned,
         "ground": { "x0": corner[0], "y0": corner[1], "step": g.step, "nx": g.nx, "ny": g.ny, "z": heights,
-            "contour": CONTOUR, "base": ORIGIN[2] },
+            "contour": CONTOUR, "base": ORIGIN[2], "picture": "/exploration/ground.png" },
         "labels": [
             { "at": on(MINE.0, MINE.1), "text": "Selinsing mine" },
             { "at": on(peak.0, peak.1), "text": format!("Hill, {:.0} m", g.z[top]) },
@@ -301,7 +303,8 @@ pub fn page() -> Markup {
                 div.chips { label { input type="checkbox" data-show="planned" checked; span { "Planned holes" } } }
             }))
             (tool(3, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#1757ff")], |_| None)))
-            p.small.muted { "The ground was measured from space in 2011 to 2015 (Copernicus DEM, 90 m). Pits dug since then are not in it, so some holes start below the surface shown. Trees can add a few metres." }
+            p.small.muted { "Satellite picture of 7 April 2026 (Sentinel-2, 10 m). Contains modified Copernicus Sentinel data 2026." }
+            p.small.muted { "The shape of the ground was measured from space in 2011 to 2015 (Copernicus DEM, 90 m). Pits dug since then show in the picture but not in the shape, so some holes start below the surface drawn." }
             p.small.muted {
                 "Left out or changed: the release prints a wrong map position for " (moved) " holes, so they are placed from the company's own local grid. "
                 @for h in &unsure { (format!("The two printed positions of hole {} differ by {:.0} m; the map position is used. ", h.id, h.off)) }
@@ -312,7 +315,6 @@ pub fn page() -> Markup {
         key: html! {
             (key("Gold, in grams per tonne of rock", &[("#ffd02a", "under 1 g/t"), ("#ff7a00", "1 to 3 g/t"), ("#ff2d78", "3 g/t or more")]))
             (key("Marks", &[("#a9bbee", "drilled hole"), ("#ffffff", "where it starts"), ("#7c88b8", "planned hole")]))
-            (key("Ground", &[("#1c5c53", "low"), ("#62a574", "higher"), ("#eef5dd", "highest")]))
             div { (format!("Contour lines every {CONTOUR:.0} m. Heights drawn {TALL:.0}× taller.")) }
             div { "Holes and gold show through the ground." }
         },
@@ -406,6 +408,18 @@ mod tests {
             .is_some_and(|z| z.len() == 51 * 69));
     }
 
+    /// The satellite picture has one pixel for each 10 m of the ground cut, so
+    /// it lies on the ground without being stretched or shifted.
+    #[test]
+    fn the_picture_covers_the_same_ground_as_the_heights() {
+        assert_eq!(&PICTURE[1..4], b"PNG");
+        let side = |at: usize| u32::from_be_bytes(PICTURE[at..at + 4].try_into().unwrap());
+        let g = cut();
+        let px = |n: usize| ((n - 1) as f64 * g.step / 10.0) as u32;
+        assert_eq!((side(16), side(20)), (px(g.nx), px(g.ny)));
+        assert_eq!(json()["ground"]["picture"], "/exploration/ground.png");
+    }
+
     #[test]
     fn the_screen_says_where_what_and_what_is_missing() {
         let h = page().into_string();
@@ -427,6 +441,8 @@ mod tests {
             "<svg",
             "Contour lines every 10 m",
             "measured from space in 2011 to 2015",
+            "Satellite picture of 7 April 2026",
+            "Contains modified Copernicus Sentinel data 2026",
             "dug since",
         ] {
             assert!(h.contains(want), "no {want}");

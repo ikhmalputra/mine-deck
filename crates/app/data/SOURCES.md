@@ -67,3 +67,10 @@ Cut from Copernicus DEM GLO-90 (tile N04 E101; licence and credit as in the tabl
 `tools/selinsing/terrain.py`: heights every 50 m, 2.5 km by 3.4 km, in MRSO map metres. Where
 holes start at 95 m or higher, it agrees with their surveyed heights within about 6 m (median).
 It was measured in 2011 to 2015, so later pits are not in it.
+
+## selinsing_picture.png
+
+Contains modified Copernicus Sentinel data 2026. Cut by `tools/selinsing/picture.py` from the
+true-colour file of Sentinel-2C scene S2C_47NRE_20260407 (7 April 2026, open copy on AWS; free to
+use with that credit). One pixel for each 10 m of the same ground as `selinsing_ground.json`.
+Checked by marking the drill holes on it: those that start below 95 m fall inside the pit.

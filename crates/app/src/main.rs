@@ -527,6 +527,10 @@ async fn main() {
         .route("/exploration/method", get(method_choice))
         .route("/exploration/scene.json", get(scene_json))
         .route(
+            "/exploration/ground.png",
+            get(|| async { ([(header::CONTENT_TYPE, "image/png")], holes::PICTURE) }),
+        )
+        .route(
             "/exploration/holes.json",
             get(|| async {
                 (

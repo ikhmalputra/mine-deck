@@ -151,9 +151,10 @@ Monument Mining drilled at Buffalo Reef, Selinsing, in 2025 and 2026, in 3-D whe
 put them, with each gold hit coloured by grade, the company's planned holes drawn faintly, and a
 small map. It shows no total of ounces, because the older holes' positions are not in those
 releases. The page says which positions it changed or could not read.
-Under the holes is the ground from Copernicus DEM (2011–2015), with contour lines every 10 m. Pits
-dug since then are not in it, and the holes and gold are drawn through it. The ground is cut by
-`tools/selinsing/terrain.py`. The engine test stays at
+Under the holes is the ground from Copernicus DEM (2011–2015), with contour lines every 10 m,
+wearing a Sentinel-2 picture of 7 April 2026. Pits dug after 2015 show in the picture but not in
+the shape. The holes and gold are drawn through the ground. `tools/selinsing/terrain.py` cuts the
+shape and `tools/selinsing/picture.py` cuts the picture. The engine test stays at
 `/exploration/replay`.
 
 The 3-D view below is for your own holes, and for practice on the invented deposit
