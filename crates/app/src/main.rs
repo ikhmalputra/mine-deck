@@ -292,8 +292,8 @@ async fn project_save(State(s): State<Shared>) -> Response {
         .into_response()
 }
 
-/// Largest project file Open accepts, bytes.
-const MAX_PROJECT: usize = 200 * 1024 * 1024;
+/// Largest file Import and Open accept, bytes (axum stops at 2 MB by default).
+const MAX_UPLOAD: usize = 200 * 1024 * 1024;
 
 async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
     let text = match mp.next_field().await {
@@ -436,12 +436,15 @@ async fn main() {
         .route("/discovery", get(discovery))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
-        .route("/data/import", post(data_import))
+        .route(
+            "/data/import",
+            post(data_import).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
         .route("/data/reset", post(data_reset))
         .route("/project/save", get(project_save))
         .route(
             "/project/open",
-            post(project_open).layer(DefaultBodyLimit::max(MAX_PROJECT)),
+            post(project_open).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
