@@ -9,7 +9,7 @@ use mine_deck_engines::reference::{checks, Tolerance};
 use mine_deck_engines::twins;
 
 fn usage() -> ExitCode {
-    eprintln!("usage: mine-deck <check|twins|twins v1|twins calibrate|version>");
+    eprintln!("usage: mine-deck <check|twins|twins v1|twins v2|twins calibrate|version>");
     ExitCode::from(2)
 }
 
@@ -105,7 +105,8 @@ fn twins(arg: Option<&str>) -> ExitCode {
             }
             ExitCode::SUCCESS
         }
-        None => twins_report(twins::PREREGISTRATION_V2, twins::FROZEN_HASH_V2),
+        None => twins_report(twins::PREREGISTRATION_V3, twins::FROZEN_HASH_V3),
+        Some("v2") => twins_report(twins::PREREGISTRATION_V2, twins::FROZEN_HASH_V2),
         Some("v1") => twins_report(twins::PREREGISTRATION, twins::FROZEN_HASH),
         _ => usage(),
     }

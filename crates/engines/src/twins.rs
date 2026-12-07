@@ -15,7 +15,9 @@
 //! away rich cells, so gold calls stopped almost every economic twin.
 //! Version 2, frozen after that result, reads each kriged cell as a
 //! lognormal grade with the kriging sd, and runs on version 1's twins and on
-//! fresh twins.
+//! fresh twins. Version 3, frozen after version 2's result, picks VOI holes
+//! that most cut the area mean's kriging variance, the preposterior answer
+//! for version 2's one-factor call.
 //!
 //! What it does not do: the twins come from the same prior and variogram the
 //! decision uses, which is the best case for both strategies; a hole gives
@@ -54,8 +56,11 @@ pub const FROZEN_HASH_V3: &str = "1af33c340060bc64";
 /// The result of `mine-deck twins v1`, saved once and pinned.
 pub const RESULT: &str = include_str!("../fixtures/twins/result.json");
 
-/// The result of `mine-deck twins` (version 2), saved once and pinned.
+/// The result of `mine-deck twins v2`, saved once and pinned.
 pub const RESULT_V2: &str = include_str!("../fixtures/twins/result_v2.json");
+
+/// The result of `mine-deck twins` (version 3), saved once and pinned.
+pub const RESULT_V3: &str = include_str!("../fixtures/twins/result_v3.json");
 
 /// Cells per side of the square.
 pub const N: usize = 40;
@@ -72,6 +77,8 @@ pub struct Mineral {
     pub seed: u64,
     /// Seed of a second, fresh set of twins (version 2).
     pub fresh_seed: Option<u64>,
+    /// Seed of a third set of twins (version 3).
+    pub fresh_seed_2: Option<u64>,
     /// How many twins.
     pub twins: usize,
     /// Radius of the moving-average disc, in cells.
@@ -116,6 +123,7 @@ impl Mineral {
             name: m["name"].as_str().expect("name").to_string(),
             seed: m["seed"].as_u64().expect("seed"),
             fresh_seed: m["fresh_seed"].as_u64(),
+            fresh_seed_2: m["fresh_seed_2"].as_u64(),
             twins: m["twins"].as_u64().expect("twins") as usize,
             kernel_cells: m["field"]["kernel_cells"].as_u64().expect("kernel") as usize,
             nugget: f(&m["field"]["log_nugget_share"], "nugget"),
@@ -370,6 +378,8 @@ pub struct Rules {
     pub quantiles: usize,
     /// Version 2: read each kriged cell as a lognormal grade.
     pub lognormal: bool,
+    /// Version 3: VOI holes cut the area mean's kriging variance.
+    pub voi_variance: bool,
 }
 
 /// The rules from a pre-registration text.
@@ -393,6 +403,7 @@ pub fn rules(text: &str) -> Rules {
         max_data: u("max_data") as usize,
         quantiles: u("npv_quantiles") as usize,
         lognormal: r["decision_method"] == "lognormal",
+        voi_variance: r["voi_method"] == "area_mean_variance",
     }
 }
 
@@ -624,6 +635,112 @@ pub fn voi_batch(m: &Mineral, r: &Rules, e: &Estimate, holes: &[usize], n: usize
     out
 }
 
+/// For every cell, how much a hole there would cut the area mean's
+/// ordinary-kriging variance (relative units); 0 for drilled cells.
+pub fn variance_cuts(m: &Mineral, holes: &[usize]) -> Vec<f64> {
+    let v = m.variogram.expect("frozen variogram");
+    let side = N as f64 * CELL;
+    let disc = kriging::discretise(side, side, 0.0, 8, 8, 1);
+    let cov = |a: (f64, f64), b: (f64, f64)| v.cov(v.dist(a.0 - b.0, a.1 - b.1, 0.0));
+    // Mean covariance of a point with the whole-square block, as krige_at forms it.
+    let cbar = |p: (f64, f64)| {
+        disc.iter()
+            .map(|d| cov(p, (side / 2.0 + d.0, side / 2.0 + d.1)))
+            .sum::<f64>()
+            / disc.len() as f64
+    };
+    let k = holes.len();
+    let pts: Vec<(f64, f64)> = holes.iter().map(|&c| centre(c)).collect();
+    let mut a = vec![vec![1.0; k + 1]; k + 1];
+    a[k][k] = 0.0;
+    for i in 0..k {
+        for j in 0..k {
+            a[i][j] = cov(pts[i], pts[j]);
+        }
+    }
+    let mut b: Vec<f64> = pts.iter().map(|&p| cbar(p)).collect();
+    b.push(1.0);
+    let inv = invert(a).expect("kriging system is regular");
+    let dot = |x: &[f64], y: &[f64]| x.iter().zip(y).map(|(p, q)| p * q).sum::<f64>();
+    let w: Vec<f64> = inv.iter().map(|row| dot(row, &b)).collect();
+    let c0 = v.cov(0.0);
+    (0..N * N)
+        .map(|c| {
+            if holes.contains(&c) {
+                return 0.0;
+            }
+            let x = centre(c);
+            let mut av: Vec<f64> = pts.iter().map(|&p| cov(x, p)).collect();
+            av.push(1.0);
+            let ia: Vec<f64> = inv.iter().map(|row| dot(row, &av)).collect();
+            // Bordered-system update: the new datum's share of b'ᵀA'⁻¹b'.
+            (cbar(x) - dot(&av, &w)).powi(2) / (c0 - dot(&av, &ia))
+        })
+        .collect()
+}
+
+/// The inverse of a square matrix by Gauss–Jordan elimination with partial
+/// pivoting; `None` if it is singular.
+fn invert(mut a: Vec<Vec<f64>>) -> Option<Vec<Vec<f64>>> {
+    let n = a.len();
+    let mut inv: Vec<Vec<f64>> = (0..n)
+        .map(|i| (0..n).map(|j| if i == j { 1.0 } else { 0.0 }).collect())
+        .collect();
+    for c in 0..n {
+        let piv = (c..n).max_by(|&i, &j| a[i][c].abs().total_cmp(&a[j][c].abs()))?;
+        if a[piv][c].abs() < 1e-14 {
+            return None;
+        }
+        a.swap(piv, c);
+        inv.swap(piv, c);
+        let p = a[c][c];
+        a[c].iter_mut().for_each(|x| *x /= p);
+        inv[c].iter_mut().for_each(|x| *x /= p);
+        let (ac, ic) = (a[c].clone(), inv[c].clone());
+        for r in (0..n).filter(|&r| r != c) {
+            let f = a[r][c];
+            if f != 0.0 {
+                a[r].iter_mut().zip(&ac).for_each(|(x, y)| *x -= f * y);
+                inv[r].iter_mut().zip(&ic).for_each(|(x, y)| *x -= f * y);
+            }
+        }
+    }
+    Some(inv)
+}
+
+/// Version 3's VOI batch: greedy picks that most cut the area mean's
+/// kriging variance, each clear of every hole and earlier pick.
+pub fn voi_variance_batch(m: &Mineral, r: &Rules, holes: &[usize], n: usize) -> Vec<usize> {
+    let clear = r.clearance_cells * CELL;
+    let mut chosen = holes.to_vec();
+    let mut out = Vec::with_capacity(n);
+    for _ in 0..n {
+        let cuts = variance_cuts(m, &chosen);
+        let far = |c: usize| {
+            let (x, y) = centre(c);
+            chosen.iter().all(|&o| {
+                let (ox, oy) = centre(o);
+                (x - ox).hypot(y - oy) >= clear
+            })
+        };
+        // Ties go to the lower cell index.
+        let best = |ok: &dyn Fn(usize) -> bool| {
+            (0..N * N)
+                .filter(|&c| !chosen.contains(&c) && ok(c))
+                .max_by(|&a, &b| cuts[a].total_cmp(&cuts[b]).then(b.cmp(&a)))
+        };
+        // shortcut: when no cell is clear, the clearance is dropped for that pick.
+        match best(&far).or_else(|| best(&|_| true)) {
+            Some(c) => {
+                chosen.push(c);
+                out.push(c);
+            }
+            None => break,
+        }
+    }
+    out
+}
+
 /// Where the holes go.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Strategy {
@@ -661,16 +778,28 @@ pub fn drill(m: &Mineral, r: &Rules, t: &Twin, s: Strategy) -> Run {
             };
         }
         let n = r.batch.min(r.cap - holes.len());
-        let next = match s {
-            Strategy::Grid => order
-                .iter()
-                .copied()
-                .filter(|c| !holes.contains(c))
-                .take(n)
-                .collect(),
-            Strategy::Voi => voi_batch(m, r, &e, &holes, n),
-        };
+        let next = next_batch(m, r, &e, &holes, n, s);
         holes.extend(next);
+    }
+}
+
+/// The next `n` holes a strategy drills, given the holes so far.
+pub fn next_batch(
+    m: &Mineral,
+    r: &Rules,
+    e: &Estimate,
+    holes: &[usize],
+    n: usize,
+    s: Strategy,
+) -> Vec<usize> {
+    match s {
+        Strategy::Grid => grid_order(r)
+            .into_iter()
+            .filter(|c| !holes.contains(c))
+            .take(n)
+            .collect(),
+        Strategy::Voi if r.voi_variance => voi_variance_batch(m, r, holes, n),
+        Strategy::Voi => voi_batch(m, r, e, holes, n),
     }
 }
 
@@ -848,6 +977,8 @@ pub fn report(m: &Mineral, r: &Rules, n: usize) -> Report {
         name: m.name.clone(),
         set: if Some(m.seed) == m.fresh_seed {
             "fresh"
+        } else if Some(m.seed) == m.fresh_seed_2 {
+            "fresh 2"
         } else {
             "same"
         }
@@ -913,8 +1044,11 @@ pub fn sets(text: &str) -> Vec<Mineral> {
     minerals(text)
         .iter()
         .flat_map(|m| {
-            let fresh = m.fresh_seed.map(|seed| Mineral { seed, ..m.clone() });
-            std::iter::once(m.clone()).chain(fresh)
+            let more = [m.fresh_seed, m.fresh_seed_2]
+                .into_iter()
+                .flatten()
+                .map(|seed| Mineral { seed, ..m.clone() });
+            std::iter::once(m.clone()).chain(more)
         })
         .collect()
 }
@@ -1260,6 +1394,9 @@ mod tests {
         let v: Value = serde_json::from_str(RESULT_V2).expect("result parses");
         assert_eq!(v["preregistration_hash"], FROZEN_HASH_V2);
         assert_eq!(v["minerals"].as_array().map(Vec::len), Some(4));
+        let v: Value = serde_json::from_str(RESULT_V3).expect("result parses");
+        assert_eq!(v["preregistration_hash"], FROZEN_HASH_V3);
+        assert_eq!(v["minerals"].as_array().map(Vec::len), Some(6));
     }
 
     /// Slow (about a minute in release): `cargo test -p mine-deck-engines -- --ignored`.
@@ -1270,6 +1407,7 @@ mod tests {
         for (text, hash, saved) in [
             (PREREGISTRATION, FROZEN_HASH, RESULT),
             (PREREGISTRATION_V2, FROZEN_HASH_V2, RESULT_V2),
+            (PREREGISTRATION_V3, FROZEN_HASH_V3, RESULT_V3),
         ] {
             let now = serde_json::to_string_pretty(&result_json(hash, &run_all(text)))
                 .expect("serialises");
@@ -1334,6 +1472,107 @@ mod tests {
             ]
         );
         assert_eq!(sets(PREREGISTRATION).len(), 2);
+    }
+
+    fn area_variance(m: &Mineral, holes: &[usize]) -> f64 {
+        let pts: Vec<Point> = holes
+            .iter()
+            .map(|&c| {
+                let (x, y) = centre(c);
+                Point {
+                    x,
+                    y,
+                    z: 0.0,
+                    grade: 1.0,
+                }
+            })
+            .collect();
+        let side = N as f64 * CELL;
+        let s = Search {
+            max: pts.len(),
+            radius: f64::INFINITY,
+            disc: kriging::discretise(side, side, 0.0, 8, 8, 1),
+        };
+        kriging::krige_at(&pts, side / 2.0, side / 2.0, 0.0, &m.variogram.unwrap(), &s)
+            .unwrap()
+            .variance
+    }
+
+    #[test]
+    fn the_variance_cut_equals_a_full_re_krige() {
+        let r = rules(PREREGISTRATION_V3);
+        for m in [gold(), ree()] {
+            let holes = grid_order(&r)[..17].to_vec();
+            let cuts = variance_cuts(&m, &holes);
+            let before = area_variance(&m, &holes);
+            for c in [0, 401, 777, 1599] {
+                let mut with = holes.clone();
+                with.push(c);
+                let want = before - area_variance(&m, &with);
+                assert!(
+                    (cuts[c] - want).abs() < 1e-9,
+                    "{} cell {c}: {} vs {want}",
+                    m.name,
+                    cuts[c]
+                );
+            }
+            assert!(holes.iter().all(|&h| cuts[h] == 0.0));
+        }
+    }
+
+    #[test]
+    fn version_3_voi_takes_the_biggest_cut_first_and_keeps_clear() {
+        let (m, r) = (ree(), rules(PREREGISTRATION_V3));
+        assert!(r.voi_variance && !rules(PREREGISTRATION_V2).voi_variance);
+        let holes = grid_order(&r)[..9].to_vec();
+        let cuts = variance_cuts(&m, &holes);
+        let best = (0..N * N)
+            .max_by(|&a, &b| cuts[a].total_cmp(&cuts[b]).then(b.cmp(&a)))
+            .unwrap();
+        let b = voi_variance_batch(&m, &r, &holes, 8);
+        assert_eq!(b.len(), 8);
+        assert_eq!(b[0], best);
+        // Every pick is the best clear cut once the earlier picks are drilled,
+        // at the frozen clearance and at a wider one that binds.
+        for cells in [r.clearance_cells, 7.0] {
+            let r = Rules {
+                clearance_cells: cells,
+                ..r.clone()
+            };
+            let b = voi_variance_batch(&m, &r, &holes, 8);
+            let mut with = holes.clone();
+            for &pick in &b {
+                let cuts = variance_cuts(&m, &with);
+                let clear = |c: usize| {
+                    let (x, y) = centre(c);
+                    with.iter().all(|&o| {
+                        let (ox, oy) = centre(o);
+                        (x - ox).hypot(y - oy) >= cells * CELL
+                    })
+                };
+                let want = (0..N * N)
+                    .filter(|&c| clear(c))
+                    .max_by(|&a, &b| cuts[a].total_cmp(&cuts[b]).then(b.cmp(&a)))
+                    .unwrap();
+                assert_eq!(pick, want, "clearance {cells}");
+                with.push(pick);
+            }
+        }
+        // The drill loop uses this rule for version 3 and the screening score before.
+        let e = estimate(&m, &r, &twin(&m, 0).assay, &holes);
+        assert_eq!(next_batch(&m, &r, &e, &holes, 8, Strategy::Voi), b);
+        let r2 = rules(PREREGISTRATION_V2);
+        assert_eq!(
+            next_batch(&m, &r2, &e, &holes, 8, Strategy::Voi),
+            voi_batch(&m, &r2, &e, &holes, 8)
+        );
+        // The grid arm is version 2's, so the two versions pair.
+        let t = twin(&m, 0);
+        assert_eq!(
+            drill(&m, &r, &t, Strategy::Grid),
+            drill(&m, &r2, &t, Strategy::Grid)
+        );
+        assert_eq!(sets(PREREGISTRATION_V3).len(), 6);
     }
 
     #[test]
