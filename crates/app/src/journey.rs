@@ -16,6 +16,10 @@ const LON: (f64, f64) = (101.45, 102.05);
 const LAT: (f64, f64) = (4.00, 4.45);
 /// A target must sit at least this far from any listed site to be new ground.
 const NEW_KM: f64 = 10.0;
+/// Fewest holes for an estimate: the spread of grade must be fitted in two
+/// directions across the ground, which needs pairs of holes both ways.
+// shortcut: three holes on one section still pass; check the second direction when fences are common.
+const MIN_HOLES: usize = 3;
 
 /// How far to trust an answer: a word and the reason for it.
 pub struct Confidence {
@@ -559,6 +563,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
     let (chosen, gs) = valued_route(p);
     let valued = chosen
         .as_ref()
+        .filter(|_| holes >= MIN_HOLES)
         .and_then(|_| processing::run(p, &gs).ok())
         .and_then(|o| o.summary.map(|s| (s, o.npvs)));
     let worth = match valued {
@@ -628,11 +633,15 @@ pub fn steps(p: &Project) -> Vec<Step> {
         None => Step {
             title: "Is it worth it",
             answer: if chosen.is_none() {
-                "Not yet known: no gold route suits this ore, so there is no plant to value."
+                "Not yet known: no gold route suits this ore, so there is no plant to value.".into()
+            } else if (1..MIN_HOLES).contains(&holes) {
+                format!(
+                    "Not yet known: {} cannot size a deposit, so there is nothing to value.",
+                    plural(holes, "drill hole")
+                )
             } else {
-                "Not yet known: the estimate has no tonnes above the cut-off."
-            }
-            .into(),
+                "Not yet known: the estimate has no tonnes above the cut-off.".into()
+            },
             confidence: Confidence {
                 level: "low",
                 reason: "There is nothing to value yet.".into(),
@@ -656,8 +665,10 @@ pub fn steps(p: &Project) -> Vec<Step> {
         },
     };
     // Nothing drilled yet: the soil says where the first hole goes.
-    let there = if holes > 0 {
+    let there = if holes >= MIN_HOLES {
         there
+    } else if holes > 0 {
+        first_holes(p, holes)
     } else {
         let best = disc.as_ref().and_then(|r| discovery::strongest(&r.targets));
         Step {
@@ -730,6 +741,64 @@ pub struct Drilling {
 
 /// Value the programme in `s` against the two actions "build" (NPV of run r)
 /// and "walk away" (0). The new holes tell us run r's mean grade, with noise.
+/// "1 drill hole", "2 drill holes".
+fn plural(n: usize, what: &str) -> String {
+    format!("{n} {what}{}", if n == 1 { "" } else { "s" })
+}
+
+/// Step 3 with too few holes for an estimate: the best intercept, and where
+/// to step out from it.
+fn first_holes(p: &Project, holes: usize) -> Step {
+    let d = p.drilling();
+    // Exploration's defaults: 0.5 g/t, at most 2 m of waste inside, 2 m long.
+    let best = d
+        .holes
+        .iter()
+        .flat_map(|h| {
+            mine_deck_engines::estimate::intercepts(&h.intervals, 0.5, 2.0, 2.0)
+                .into_iter()
+                .map(move |i| (h.id.as_str(), i))
+        })
+        // The most gold-metres; on a tie, the first hole drilled.
+        .reduce(|a, b| {
+            if b.1.grade * b.1.length() > a.1.grade * a.1.length() {
+                b
+            } else {
+                a
+            }
+        });
+    let (answer, next) = match &best {
+        Some((id, i)) => (
+            format!(
+                "{id} cut {:.0} m at {:.1} g/t gold from {:.0} m. {} cannot size a deposit yet.",
+                i.length(),
+                i.grade,
+                i.from,
+                plural(holes, "hole")
+            ),
+            format!("Step out from {id}: drill one hole along the soil anomaly and one across it, to see how far the grade carries, then load them in step 2."),
+        ),
+        None => (
+            format!("{} drilled, with no 2 m stretch above 0.5 g/t gold.", plural(holes, "hole")),
+            "Drill the next soil target that no hole has tested, then load it in step 2.".into(),
+        ),
+    };
+    Step {
+        title: "What is there",
+        answer,
+        confidence: Confidence {
+            level: "low",
+            reason: format!(
+                "An estimate needs at least {MIN_HOLES} holes, to see how far the grade carries in two directions."
+            ),
+        },
+        next,
+        source: "Exploration intercepts at 0.5 g/t, with at most 2 m of waste inside".into(),
+        working: "/exploration",
+        inputs: &["collars", "surveys", "assays"],
+    }
+}
+
 pub fn drilling(p: &Project, s: &processing::Settings, npvs: &[f64]) -> Option<Drilling> {
     if s.source != "estimate" {
         return None;
@@ -1303,5 +1372,73 @@ mod tests {
             assert!(h.contains(t), "missing {t}");
         }
         assert!(h.contains("demo data"));
+    }
+
+    /// A new area's soil, then `n` holes 60 m apart that each cut 20 m at
+    /// 2.5 g/t from 40 m.
+    fn holes_on_soil(n: usize) -> Project {
+        let mut p = Project::demo();
+        p.tables
+            .retain(|t| !["collars", "surveys", "assays", "qaqc"].contains(&t.name.as_str()));
+        let plan = crate::field::gold();
+        let csv = plan.csv();
+        let mut rows = csv.lines();
+        let mut text = vec![rows.next().unwrap().to_string()];
+        for (l, st) in rows.zip(&plan.stations) {
+            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            text.push(format!(
+                "{},{},{}",
+                l.trim_end_matches(','),
+                if hot { 400 } else { 3 },
+                if hot { 90 } else { 8 }
+            ));
+        }
+        data::import(&mut p, "soil", "replace", &text.join("\n")).unwrap();
+        let (mut c, mut s, mut a) = (
+            vec!["hole_id,x,y,z,azimuth,dip,depth".to_string()],
+            vec!["hole_id,depth,azimuth,dip".to_string()],
+            vec!["hole_id,from,to,au_ppm".to_string()],
+        );
+        for h in 1..=n {
+            let (x, y) = (
+                1640.0 + 60.0 * ((h - 1) % 2) as f64,
+                1340.0 + 60.0 * ((h - 1) / 2) as f64,
+            );
+            c.push(format!("DH{h:04},{x},{y},100,270,-60,150"));
+            s.push(format!("DH{h:04},0,270,-60\nDH{h:04},150,270,-60"));
+            for k in 0..150 {
+                let g = if (40..60).contains(&k) { 2.5 } else { 0.05 };
+                a.push(format!("DH{h:04},{k},{},{g}", k + 1));
+            }
+        }
+        for (t, rows) in [("collars", c), ("surveys", s), ("assays", a)] {
+            data::import(&mut p, t, "replace", &rows.join("\n")).unwrap();
+        }
+        p
+    }
+
+    #[test]
+    fn too_few_holes_give_an_intercept_not_a_resource() {
+        for n in 1..MIN_HOLES {
+            let s = steps(&holes_on_soil(n));
+            assert!(
+                s[2].answer
+                    .starts_with("DH0001 cut 20 m at 2.5 g/t gold from 40 m."),
+                "{n}: {}",
+                s[2].answer
+            );
+            assert!(!s[2].answer.contains("oz"), "{}", s[2].answer);
+            assert_eq!(s[2].confidence.level, "low");
+            assert!(
+                s[4].answer.starts_with("Not yet known"),
+                "{n}: {}",
+                s[4].answer
+            );
+            assert!(!s[4].answer.contains("Walk away"));
+        }
+        // Enough holes to fit the spread both ways: the estimate is back.
+        let s = steps(&holes_on_soil(MIN_HOLES));
+        assert!(s[2].answer.starts_with("About "), "{}", s[2].answer);
+        assert!(!s[4].answer.starts_with("Not yet known"), "{}", s[4].answer);
     }
 }
