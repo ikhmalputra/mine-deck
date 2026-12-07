@@ -176,3 +176,27 @@ Jugan top 4%, Kapor and Pejiru Extension top 8%, Bogag-Pejiru top 13%, the
 central Bau cell (Sirenggok, Tai Parit, Bukit Young, Bekajang) top 17%, Taiton
 top 52%. This is one district, so it counts as about one test. The world geology
 map calls this ground Mesozoic granite; the study maps limestone and shale there.
+
+## Experiment: train E5 on Sabah and Sarawak too (7 December 2026)
+
+Each 25 km group of gold sites was hidden in turn, with 25 km of ground around
+it. The table counts the 20 hidden peninsula sites in the best 20% of
+peninsula ground.
+
+| Training ground and gold | 25/25 km | 10/10 | 10/25 | 50/50 |
+| --- | --- | --- | --- | --- |
+| Peninsula, peninsula gold (today) | 5 | 8 | 8 | 2 |
+| All Malaysia, all gold | 8 | 8 | 7 | 7 |
+| All Malaysia, peninsula gold only | 7 | 8 | 8 | 4 |
+
+The columns are the group link and the buffer. Result: do not pool.
+
+- The gain at 25/25 km mostly stays when the Borneo gold is removed. It comes
+  from adding 25,000 cells of Borneo ground as "no gold", not from the gold.
+  That ground has no record because no list places any, not because it is barren.
+- Hidden Mamut falls from the top 12% to the top 87% of Sabah and Sarawak.
+- Hidden Bau rises to the top 2%, but the world map calls Bau granite, which is
+  rare in Borneo and wrong there.
+- Trained on Sabah and Sarawak alone, hidden Bau ranks in the worst 2%.
+- The count for today's model moves from 2 to 8 with the settings alone, so 20
+  sites cannot prove a small gain.

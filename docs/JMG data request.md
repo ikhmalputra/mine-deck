@@ -46,6 +46,19 @@ Pahang Mining Corporation [Sdn. Bhd.]
 
 ---
 
+## Second request: Sabah and Sarawak
+
+Use this only if PMC wants the other two states mapped. The model cannot read 85% of their ground. Send one copy each to JMG Sabah and JMG Sarawak, with the same opening and closing as above. Replace the list with:
+
+1. **Geology and structure.** Geological map units and faults of [Sabah / Sarawak], as GIS vectors, at the finest scale held (1:250,000 or better), with the legend.
+2. **Mineral occurrences.** Gold and copper-gold occurrence, mine and prospect points, with commodity, deposit type and coordinate datum. For Sarawak this includes the Bau district. For Sabah it includes Mamut, the Tawau and Semporna ground and the Segama area.
+3. **Stream-sediment geochemistry.** Samples with coordinates, element suite, methods and detection limits.
+4. **Airborne magnetics and radiometrics.** Whatever surveys exist, with their outlines and years.
+5. **Use of the online rock maps.** Written permission to use the MyGEMS layers "Lithology of Sabah" and "Lithology of Sarawak" in PMC's software, with credit to JMG.
+6. **Terms.** The price of each item and the licence terms.
+
+---
+
 ## Before sending, check
 
 - The 1980 and 2016 survey details come from search summaries, not JMG documents. Ask JMG to confirm what exists rather than relying on these names.
