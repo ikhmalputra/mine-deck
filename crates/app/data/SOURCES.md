@@ -60,3 +60,10 @@ Typed from the tables in three Monument Mining news releases, read on 7 December
 - Known fault in the source: 12 holes (MBRDD618 to 631) have map positions 5 km away, with east
   and north swapped. The app places them from the local grid and says so.
 - MBRRC578: the two positions differ by 134 m. The app keeps the printed map position and says so.
+
+## selinsing_ground.json
+
+Cut from Copernicus DEM GLO-90 (tile N04 E101; licence and credit as in the table above) by
+`tools/selinsing/terrain.py`: heights every 50 m, 2.5 km by 3.4 km, in MRSO map metres. Where
+holes start at 95 m or higher, it agrees with their surveyed heights within about 6 m (median).
+It was measured in 2011 to 2015, so later pits are not in it.

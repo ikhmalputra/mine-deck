@@ -126,9 +126,13 @@ o=vec4(min(c,1.)*al,al);}`));
     gl.uniform3fv(U.eye, eye);
     gl.uniform4fv(U.cut, scene.slab || [0, 0, 0, 0]);
     gl.uniform1f(U.best, scene.best === undefined ? 1 : scene.best);
-    // Solid first; see-through after, without writing depth.
+    // Solid first; see-through after, without writing depth. Meshes marked
+    // `over` come last on a fresh depth, so rock cannot hide them.
     const list = scene.meshes().filter((m) => m && m.on);
-    for (const m of list.filter((m) => m.a >= 1).concat(list.filter((m) => m.a < 1))) {
+    const solid = (l) => l.filter((m) => m.a >= 1).concat(l.filter((m) => m.a < 1));
+    const order = solid(list.filter((m) => !m.over)).concat(solid(list.filter((m) => m.over)));
+    for (const [i, m] of order.entries()) {
+      if (m.over && !(order[i - 1] || {}).over) { gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); }
       gl.depthMask(m.a >= 1);
       gl.uniform1f(U.a, m.a); gl.uniform1f(U.flatc, m.flat); gl.uniform1f(U.glass, m.glass);
       gl.bindVertexArray(m.vao);
@@ -1019,21 +1023,44 @@ o=vec4(min(c,1.)*al,al);}`));
     const up = (p) => [p[0], p[1], p[2] * D.tall];
     const half = (s) => up(lerp(s.a, s.b, 0.5));
     const gold = (g) => hex(g >= 3 ? '#ff2d78' : g >= 1 ? '#ff7a00' : '#ffd02a');
-    const drawn = T(), caps = T(), plan = T(), floor = T();
+    const drawn = T(), caps = T(), plan = T();
     for (const h of D.holes) {
       tube(drawn, up(h.a), up(h.b), 3, hex('#a9bbee'), 6);
       tube(caps, up(h.a), add(up(h.a), [0, 0, 12]), 6, hex('#ffffff'), 10);
     }
     for (const [a, b] of D.planned) tube(plan, up(a), up(b), 2, hex('#7c88b8'), 5);
-    const [x0, y0, x1, y1] = D.floor.box, z = D.floor.z * D.tall, line = hex('#41519b');
-    for (let x = x0; x <= x1; x += D.square) tube(floor, [x, y0, z], [x, y1, z], 1.5, line, 4);
-    for (let y = y0; y <= y1; y += D.square) tube(floor, [x0, y, z], [x1, y, z], 1.5, line, 4);
-    const m = { floor: mesh(floor, { flat: 1 }), drawn: mesh(drawn, {}), caps: mesh(caps, { flat: 1 }), hits: null, plan: mesh(plan, { a: 0.45 }) };
+    // The ground, shaded as if lit from the north-west, with its contour lines
+    // cut from the same triangles. Holes and gold are drawn over it.
+    const G = D.ground, land = T(), lines = T();
+    const TINT = [[60, '#1c5c53'], [100, '#2f7d62'], [150, '#62a574'], [220, '#a8cf95'], [320, '#eef5dd']];
+    const z = (i, j) => G.z[clamp(j, 0, G.ny - 1) * G.nx + clamp(i, 0, G.nx - 1)];
+    const vert = (i, j) => [G.x0 + i * G.step, G.y0 + j * G.step, z(i, j) * D.tall];
+    const slope = (i, j) => norm([-(z(i + 1, j) - z(i - 1, j)) * D.tall / (2 * G.step), -(z(i, j + 1) - z(i, j - 1)) * D.tall / (2 * G.step), 1]);
+    for (let j = 0; j < G.ny - 1; j++) for (let i = 0; i < G.nx - 1; i++) {
+      const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+      for (const tri of [[0, 1, 2], [0, 2, 3]]) {
+        const v = tri.map((k) => q[k]);
+        for (const [a, b] of v) push(land, vert(a, b), slope(a, b), scl(ramp(TINT, z(a, b) + G.base), clamp(0.35 + dot(slope(a, b), norm([-1, 1, 1.2])), 0.55, 1.25)));
+        const h = v.map(([a, b]) => z(a, b) + G.base), p = v.map(([a, b]) => vert(a, b));
+        for (let level = Math.ceil(Math.min(...h) / G.contour) * G.contour; level <= Math.max(...h); level += G.contour) {
+          const cross2 = [];
+          for (const [a, b] of [[0, 1], [1, 2], [2, 0]]) {
+            if ((h[a] < level) !== (h[b] < level)) cross2.push(add(lerp(p[a], p[b], (level - h[a]) / (h[b] - h[a])), [0, 0, 2]));
+          }
+          const bold = level % (G.contour * 5) === 0;
+          if (cross2.length === 2) tube(lines, cross2[0], cross2[1], bold ? 2.4 : 1.1, hex(bold ? '#e8fff0' : '#9fd0b2'), 4);
+        }
+      }
+    }
+    const bar = T();
+    tube(bar, add(up(D.scale.from), [0, 0, 12]), add(up(D.scale.to), [0, 0, 12]), 8, hex('#ffffff'), 8);
+    const m = { land: mesh(land, { flat: 1 }), lines: mesh(lines, { a: 0.5, flat: 1 }), bar: mesh(bar, { flat: 1, over: true }),
+      drawn: mesh(drawn, { over: true }), caps: mesh(caps, { flat: 1, over: true }), hits: null, plan: mesh(plan, { a: 0.4, over: true }) };
     let rich = D.hits;
     const paint = () => {
       const t = T();
       for (const x of rich) tube(t, up(x.a), up(x.b), 11 + Math.min(x.au, 6) * 1.5, gold(x.au), 10);
-      free(m.hits); m.hits = mesh(t, {}); draw();
+      free(m.hits); m.hits = mesh(t, { over: true }); draw();
     };
     const words = (t) => `<b>${esc(t[0])}</b><br>${esc(t[1])}`;
     scene = {
@@ -1051,8 +1078,10 @@ o=vec4(min(c,1.)*al,al);}`));
     const planned = $('[data-show=planned]');
     planned.addEventListener('change', () => { m.plan.on = planned.checked; draw(); });
     m.plan.on = planned.checked;
-    pins([{ at: up(D.pit), text: 'Selinsing pit', bg: '#10203a' }, { at: up(D.north), text: 'North', bg: '#ffffff', fg: '#10203a' }]);
-    home({ yaw: 1.2, pitch: 0.55, dist: 3500, t: [0, -170, -150] });
+    const mid = lerp(D.scale.from, D.scale.to, 0.5);
+    pins(D.labels.map((l) => ({ at: up(l.at), text: l.text, bg: l.text === 'North' ? '#ffffff' : '#10203a', fg: l.text === 'North' ? '#10203a' : '#ffffff' }))
+      .concat({ at: add(up(mid), [0, 0, 30]), text: D.scale.text, bg: '#ffffff', fg: '#10203a' }));
+    home({ yaw: 1.15, pitch: 0.7, dist: 4100, t: [0, -660, 180] });
     paint();
   }
 

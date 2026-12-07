@@ -13,6 +13,8 @@ use crate::{place, states};
 const HOLES: &str = include_str!("../data/selinsing_holes.csv");
 const HITS: &str = include_str!("../data/selinsing_hits.csv");
 const PLANNED: &str = include_str!("../data/selinsing_planned.csv");
+/// Copernicus DEM heights on a grid in map metres (`tools/selinsing/terrain.py`).
+const GROUND: &str = include_str!("../data/selinsing_ground.json");
 const RELEASES: [(&str, &str); 3] = [
     ("3 December 2025", "https://monumentmining.com/news-media/news/2025/monument-announces-first-16-drill-hole-results-of-selinsing-mine-expansion-drilling-program/"),
     ("18 February 2026", "https://monumentmining.com/news-media/news/2026/monument-announces-additional-assay-results-from-the-buffalo-reef-felda-areas-of-selinsing-gold-mine/"),
@@ -27,7 +29,8 @@ const PIT: (f64, f64, f64, f64) = (421_500.0, 470_500.0, 4.2527, 101.7853);
 /// The 3-D picture: its origin in grid metres, the floor squares and how much
 /// taller than life heights are drawn.
 const ORIGIN: [f64; 3] = [421_280.0, 471_700.0, 80.0];
-const SQUARE: f64 = 200.0;
+/// Metres of height between contour lines.
+const CONTOUR: f64 = 10.0;
 const TALL: f64 = 2.0;
 
 /// A gold hit: from and to in metres down the hole, and grams a tonne.
@@ -133,6 +136,39 @@ fn local(p: [f64; 3]) -> [f64; 3] {
     [0, 1, 2].map(|k| ((p[k] - ORIGIN[k]) * 10.0).round() / 10.0)
 }
 
+/// Height of the ground in metres at a grid point, if the cut covers it.
+pub fn ground(east: f64, north: f64) -> Option<f64> {
+    let g = cut();
+    let (x, y) = ((east - g.east0) / g.step, (north - g.north0) / g.step);
+    if x < 0.0 || y < 0.0 || x > (g.nx - 1) as f64 || y > (g.ny - 1) as f64 {
+        return None;
+    }
+    // A point on the north or east edge reads from the last cell.
+    let i = x.floor().min((g.nx - 2) as f64);
+    let j = y.floor().min((g.ny - 2) as f64);
+    let (a, b, k) = (x - i, y - j, j as usize * g.nx + i as usize);
+    let low = g.z[k] * (1.0 - a) + g.z[k + 1] * a;
+    let high = g.z[k + g.nx] * (1.0 - a) + g.z[k + g.nx + 1] * a;
+    Some(low * (1.0 - b) + high * b)
+}
+
+/// The cut of ground: its south-west corner, spacing and heights, west to east
+/// then south to north.
+#[derive(serde::Deserialize)]
+struct Cut {
+    east0: f64,
+    north0: f64,
+    step: f64,
+    nx: usize,
+    ny: usize,
+    z: Vec<f64>,
+}
+
+fn cut() -> &'static Cut {
+    static G: OnceLock<Cut> = OnceLock::new();
+    G.get_or_init(|| serde_json::from_str(GROUND).expect("the typed-out ground file"))
+}
+
 /// What the 3-D view draws.
 pub fn json() -> Value {
     let holes: Vec<Value> = drilled()
@@ -164,12 +200,29 @@ pub fn json() -> Value {
             json!([local(start), local(end)])
         })
         .collect();
+    let g = cut();
+    let corner = local([g.east0, g.north0, 0.0]);
+    let heights: Vec<f64> = g.z.iter().map(|&h| local([0.0, 0.0, h])[2]).collect();
+    // A point on the ground, for the labels and the scale.
+    let on = |east: f64, north: f64| local([east, north, ground(east, north).unwrap_or(ORIGIN[2])]);
+    let top = (0..g.z.len())
+        .max_by(|&a, &b| g.z[a].total_cmp(&g.z[b]))
+        .unwrap_or(0);
+    let peak = (
+        g.east0 + (top % g.nx) as f64 * g.step,
+        g.north0 + (top / g.nx) as f64 * g.step,
+    );
     json!({
         "holes": holes, "hits": hits, "planned": planned,
-        "pit": local([PIT.0, PIT.1, 105.0]),
-        "north": local([ORIGIN[0], 472_800.0, -100.0]),
-        "floor": { "box": [-600.0, -2200.0, 800.0, 1400.0], "z": -260.0 },
-        "square": SQUARE, "tall": TALL,
+        "ground": { "x0": corner[0], "y0": corner[1], "step": g.step, "nx": g.nx, "ny": g.ny, "z": heights,
+            "contour": CONTOUR, "base": ORIGIN[2] },
+        "labels": [
+            { "at": on(PIT.0, PIT.1), "text": "Selinsing pit" },
+            { "at": on(peak.0, peak.1), "text": format!("Hill, {:.0} m", g.z[top]) },
+            { "at": on(ORIGIN[0], 472_500.0), "text": "North" },
+        ],
+        "scale": { "from": on(421_900.0, 470_900.0), "to": on(421_900.0, 471_400.0), "text": "500 m" },
+        "tall": TALL,
     })
 }
 
@@ -248,6 +301,7 @@ pub fn page() -> Markup {
                 div.chips { label { input type="checkbox" data-show="planned" checked; span { "Planned holes" } } }
             }))
             (tool(3, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#1757ff")], |_| None)))
+            p.small.muted { "The ground was measured from space in 2011 to 2015 (Copernicus DEM, 90 m). Pits dug since then are not in it, so some holes start below the surface shown. Trees can add a few metres." }
             p.small.muted {
                 "Left out or changed: the release prints a wrong map position for " (moved) " holes, so they are placed from the company's own local grid. "
                 @for h in &unsure { (format!("The two printed positions of hole {} differ by {:.0} m; the map position is used. ", h.id, h.off)) }
@@ -258,7 +312,9 @@ pub fn page() -> Markup {
         key: html! {
             (key("Gold, in grams per tonne of rock", &[("#ffd02a", "under 1 g/t"), ("#ff7a00", "1 to 3 g/t"), ("#ff2d78", "3 g/t or more")]))
             (key("Marks", &[("#a9bbee", "drilled hole"), ("#ffffff", "where it starts"), ("#7c88b8", "planned hole")]))
-            div { (format!("Floor squares are {SQUARE:.0} m. Heights drawn {TALL:.0}× taller.")) }
+            (key("Ground", &[("#1c5c53", "low"), ("#62a574", "higher"), ("#eef5dd", "highest")]))
+            div { (format!("Contour lines every {CONTOUR:.0} m. Heights drawn {TALL:.0}× taller.")) }
+            div { "Holes and gold show through the ground." }
         },
         chart: html! {},
     })
@@ -325,6 +381,29 @@ mod tests {
         assert!((end[2] - (h.rl - 86.60)).abs() < 0.1, "{end:?}");
     }
 
+    /// The ground must sit under the right holes: where holes start on ground
+    /// not yet dug, it agrees with their surveyed height.
+    #[test]
+    fn the_ground_lines_up_with_the_surveyed_holes() {
+        let mut off: Vec<f64> = drilled()
+            .iter()
+            .filter(|h| h.rl >= 95.0 && !h.moved)
+            .map(|h| ground(h.east, h.north).expect("ground under the hole") - h.rl)
+            .collect();
+        off.sort_by(f64::total_cmp);
+        assert!(off[off.len() / 2].abs() < 15.0, "{off:?}");
+        // The collars sit on a flat floor, so they cannot show a sideways shift.
+        // The hilltop and the hollow beside the mine can.
+        let at = |e, n| ground(e, n).map(f64::round);
+        assert_eq!(at(420_150.0, 473_000.0), Some(318.0));
+        assert_eq!(at(421_650.0, 470_050.0), Some(64.0));
+        assert!(ground(PIT.0, PIT.1).is_some());
+        assert!(ground(0.0, 0.0).is_none());
+        assert!(json()["ground"]["z"]
+            .as_array()
+            .is_some_and(|z| z.len() == 51 * 69));
+    }
+
     #[test]
     fn the_screen_says_where_what_and_what_is_missing() {
         let h = page().into_string();
@@ -344,6 +423,9 @@ mod tests {
             "name=\"min\"",
             "data-show=\"planned\"",
             "<svg",
+            "Contour lines every 10 m",
+            "measured from space in 2011 to 2015",
+            "dug since",
         ] {
             assert!(h.contains(want), "no {want}");
         }
