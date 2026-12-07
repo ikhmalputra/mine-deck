@@ -8,6 +8,7 @@
 //! how far it can be trusted until its published reference is added.
 
 mod assure_checks;
+pub mod beneficiation;
 pub mod cascade;
 pub mod cil;
 pub mod claims;
@@ -28,6 +29,7 @@ pub mod liability;
 pub mod lots;
 pub mod makuutu;
 pub mod metal;
+pub mod monazite;
 pub mod mwd;
 pub mod pit;
 pub mod prospectivity;

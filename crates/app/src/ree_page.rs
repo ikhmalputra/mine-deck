@@ -110,7 +110,7 @@ impl Settings {
 
     /// With measured distribution ratios: β of the key pair follows them
     /// when both keys were measured.
-    fn with_measured(mut self, m: Option<[Option<f64>; 15]>) -> Self {
+    pub fn with_measured(mut self, m: Option<[Option<f64>; 15]>) -> Self {
         if let Some(m) = m {
             let (l, h) = (
                 ELEMENTS.iter().position(|e| *e == SPLITS[self.split].light),
@@ -139,6 +139,11 @@ impl Settings {
                 })
         })
     }
+}
+
+/// E18's MREC by element, t/yr.
+fn mrec_of(r: &ree::FrontEndResult) -> [f64; 15] {
+    std::array::from_fn(|k| r.by_element[k].mrec)
 }
 
 /// Measured distribution ratios from the project's [`D_TABLE`].
@@ -569,7 +574,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         ideal,
         tuned,
         loaded,
-    } = design(s, &r);
+    } = design(s, &mrec_of(&r));
     let loaded_at = |o: f64| {
         let dl = e_scale / o;
         cascade::tune_loaded(
@@ -1014,7 +1019,7 @@ pub fn sx_json(p: &Project, q: &HashMap<String, String>) -> serde_json::Value {
     let s = Settings::from(q, data.is_some()).with_measured(measured(p));
     let base = base_clay(&s, data.as_deref());
     let (_, _, r) = npv_of(&s, &base, s.basket);
-    let z = design(&s, &r);
+    let z = design(&s, &mrec_of(&r));
     let st = cascade::split(&z.loaded.profile, z.cut);
     // Feed liquor flow: the year's MREC oxide at the feed concentration,
     // over 8,000 operating hours.
@@ -1072,7 +1077,9 @@ pub struct Design {
     pub loaded: cascade::Loaded,
 }
 
-pub fn design(s: &Settings, r: &ree::FrontEndResult) -> Design {
+/// Size the split for a mixed solution holding these oxides by element: what
+/// E18's MREC or E21's chloride liquor carries. Only the proportions matter.
+pub fn design(s: &Settings, mrec: &[f64; 15]) -> Design {
     let sp = SPLITS[s.split];
     let (ph, pl) = (
         cascade::ladder_pos(sp.heavy).unwrap_or(3),
@@ -1083,7 +1090,6 @@ pub fn design(s: &Settings, r: &ree::FrontEndResult) -> Design {
         ELEMENTS[cascade::LADDER[cut]],
         ELEMENTS[cascade::LADDER[cut + 1]],
     );
-    let mrec: [f64; 15] = std::array::from_fn(|k| r.by_element[k].mrec);
     let (dl, dh) = (mrec[cascade::LADDER[cut]], mrec[cascade::LADDER[cut + 1]]);
     let zf = dh / (dh + dl).max(1e-12);
     let mt = ree::mccabe_thiele(s.beta, s.purity, 1.0 - s.purity, zf, s.reflux);

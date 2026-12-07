@@ -4,8 +4,8 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    cascade, comminution, datums, drillhole, economics, fleet, kriging, liability, metal, mwd,
-    reconcile, ree, rig, route, royalty, study, voi, volumes,
+    beneficiation as bene, cascade, comminution, datums, drillhole, economics, fleet, kriging,
+    liability, metal, monazite, mwd, reconcile, ree, rig, route, royalty, study, voi, volumes,
 };
 
 /// How a result is compared with its reference.
@@ -148,6 +148,79 @@ fn pit_volume(noise: Option<u64>) -> (f64, volumes::Measured) {
     (truth, v.unwrap_or_default())
 }
 
+/// E21 and E22, each route against its published testwork.
+fn mineral_checks() -> Vec<Check> {
+    let check = |engine, reference, expected, got, tol| Check {
+        engine,
+        reference,
+        expected,
+        got,
+        tolerance: Tolerance::Abs(tol),
+    };
+    let rougher = bene::account(&[(38.78, 1.63), (61.22, 0.11)]).1[0] * 100.0;
+    let table = bene::account(&[
+        (2.37, 54.31),
+        (12.70, 0.81),
+        (38.34, 0.11),
+        (7.30, 1.66),
+        (25.96, 0.08),
+        (3.51, 1.35),
+        (9.82, 0.28),
+    ])
+    .1[0]
+        * 100.0;
+    let (t, v) = bene::separate(100.0, 0.0070, bene::SN_ROUGHER.0, bene::SN_ROUGHER.1);
+    let tin_pull = bene::separate(t, v / t, bene::SN_TABLE.0, bene::SN_TABLE.1).0;
+    let spiral_high = bene::account(&[(88.22, 99.18), (10.77, 99.36), (1.02, 98.84)]).1[0] * 100.0;
+    let spiral_low = bene::account(&[(68.55, 98.99), (22.09, 99.43), (9.36, 99.32)]).1[0] * 100.0;
+    let fines = [36.0, 44.0, 31.0]
+        .iter()
+        .zip(&bene::BUKIT_GOH)
+        .map(|(want, s)| (bene::passing(&s.1, bene::FINES_MM).unwrap_or(f64::NAN) - want).abs())
+        .fold(0.0, f64::max);
+    let mozley =
+        |k| bene::iron(&bene::Iron::mozley(k)).map_or(f64::NAN, |b| b.out[0].t / b.feed.t * 100.0);
+    let closure = [
+        bene::iron(&bene::Iron::magnetic()),
+        bene::bauxite(&bene::Bauxite::default()),
+        bene::tin(&bene::Tin::default()),
+        bene::silica(&bene::Silica::default()),
+    ]
+    .into_iter()
+    .map(|b| b.map_or(f64::NAN, |b| b.closure()))
+    .fold(0.0, |m: f64, c| if c.is_nan() { c } else { m.max(c) });
+    // 1 t of CePO4 as its Ce2O3 content.
+    let (cepo4, ce2o3) = (235.086, 2.0 * 140.116 + 3.0 * 15.999);
+    let mut ce = [0.0; 15];
+    ce[1] = ce2o3 / (2.0 * cepo4);
+    let e22 = bene::ENGINE;
+    vec![
+        check(
+            monazite::ENGINE,
+            "Steenkampskraal caustic crack (UCT 2017): 89% of TREO; stage efficiencies are set to it",
+            89.0,
+            monazite::crack(&monazite::Crack::default()).overall * 100.0,
+            0.5,
+        ),
+        check(
+            monazite::ENGINE,
+            "CePO4 + 3 NaOH: t of NaOH per t of CePO4",
+            3.0 * 39.997 / cepo4,
+            monazite::reagents(&ce, 0.0).0,
+            1e-9,
+        ),
+        check(e22, "Tin, Falcon test (PPMP 57(1) 2021, Table 4): Sn recovery 90.37%", 90.37, rougher, 0.1),
+        check(e22, "Tin, shaking table (same, Table 5): Sn recovery 78.03%", 78.03, table, 0.1),
+        check(e22, "Tin, both stages run in turn (same, Table 8): 0.92% of the mass", 0.92, tin_pull, 0.02),
+        check(e22, "Silica spiral, high yield (Open J. Geol. 13(7) 2023): SiO2 recovery 88.19%", 88.19, spiral_high, 0.1),
+        check(e22, "Silica spiral, low yield (same): SiO2 recovery 68.47%", 68.47, spiral_low, 0.1),
+        check(e22, "Bukit Goh sieves (IOP MSE 318 012025): fines of 3 samples, largest error in points", 0.0, fines, 1.0),
+        check(e22, "Kuala Lipis Mozley table, sample A (MJM 18(2) 2022): 33.50% to concentrate", 33.50, mozley(0), 0.05),
+        check(e22, "Kuala Lipis Mozley table, sample C (same): 42.20% to concentrate", 42.20, mozley(1), 0.05),
+        check(e22, "Every route's mass balance closes: largest imbalance, t", 0.0, closure, 1e-6),
+    ]
+}
+
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
     let [voi_pi, voi_si] = voi_case();
@@ -286,7 +359,7 @@ pub fn checks() -> Vec<Check> {
     let ok_var = 1.0 - vg.cov(30.0) - (vg.cov(30.0) - (1.0 + vg.cov(60.0)) / 2.0);
     let x = (-60.0 + 27_600f64.sqrt()) / 120.0;
 
-    vec![
+    let mut all = vec![
         Check {
             engine: comminution::ENGINE,
             reference: "Bond worked example: Wi 16.5, F80 2,000 µm, P80 75 µm → 15.4 kWh/t",
@@ -541,10 +614,10 @@ pub fn checks() -> Vec<Check> {
             got: pit_noisy.value,
             tolerance: Tolerance::Abs(2.0 * pit_noisy.sigma),
         },
-    ]
-    .into_iter()
-    .chain(crate::assure_checks::checks())
-    .collect()
+    ];
+    all.extend(mineral_checks());
+    all.extend(crate::assure_checks::checks());
+    all
 }
 
 #[cfg(test)]

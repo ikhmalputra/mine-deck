@@ -239,6 +239,22 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     })
 }
 
+/// Go, sample more or stop: the word, its pill class and why.
+pub(crate) fn verdict(
+    sm: Option<economics::NpvSummary>,
+) -> (&'static str, &'static str, &'static str) {
+    match sm {
+        Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),
+        Some(x) if x.p_positive >= 0.5 => (
+            "Sample more",
+            "warn",
+            "more likely positive than not, but the range crosses zero",
+        ),
+        Some(_) => ("Stop", "fail", "negative in most realisations"),
+        None => ("–", "warn", ""),
+    }
+}
+
 pub(crate) fn money(v: f64) -> String {
     let a = v.abs();
     let s = if a >= 1e9 {
@@ -263,15 +279,17 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         ("gold", "Gold plant"),
         ("route", "Gold route selection"),
         ("ree", "Rare earths: front end and SX"),
+        ("minerals", "Iron, bauxite, tin, silica, monazite"),
     ];
     html! {
         h1 { "Processing centre" }
-        p.lede { "Turn rock into product on paper first. Choose the gold route the ore calls for and test it against the four Pahang mines, balance the plant to the gram and carry it to NPV, or follow ion-adsorption clay through leach, purification and solvent extraction element by element." }
+        p.lede { "Turn rock into product on paper first. Choose the gold route the ore calls for and test it against the four Pahang mines, balance the plant to the gram and carry it to NPV, follow ion-adsorption clay through leach, purification and solvent extraction element by element, or run iron ore, bauxite, tin, silica sand and monazite to a product and a value." }
         nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
         @if let Some(m) = q.get("msg") { div.flash { (m) } }
         @match tab {
             "route" => (crate::route_page::page(q)),
             "ree" => (crate::ree_page::page(p, q)),
+            "minerals" => (crate::minerals_page::page(p, q)),
             _ => (gold(p, q)),
         }
     }
@@ -366,16 +384,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
         v.sort_by(f64::total_cmp);
         v
     };
-    let verdict = match sm {
-        Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),
-        Some(x) if x.p_positive >= 0.5 => (
-            "Sample more",
-            "warn",
-            "more likely positive than not, but the range crosses zero",
-        ),
-        Some(_) => ("Stop", "fail", "negative in most realisations"),
-        None => ("–", "warn", ""),
-    };
+    let verdict = verdict(sm);
     let check = b.feed.gold_g - (b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g);
     html! {
         div.stats {
