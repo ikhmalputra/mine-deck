@@ -1,9 +1,11 @@
 //! Step 1's field plan: a sample grid over the target cell, as a CSV that
 //! imports straight back into step 2 and a GPX file for a handheld GPS.
 
+use std::collections::HashMap;
 use std::fmt::Write;
 
-use crate::{demo, journey, peninsula, ree_page};
+use crate::project::Project;
+use crate::{demo, discovery, journey, peninsula, ree_page};
 
 /// Metres in a degree of latitude, and of longitude at the equator.
 const M_LAT: f64 = 110_570.0;
@@ -27,6 +29,8 @@ pub struct Plan {
     /// Empty columns the lab fills.
     results: Vec<String>,
     pub stations: Vec<Station>,
+    /// Waypoints for the GPS only, such as a drill collar.
+    pub marks: Vec<Station>,
 }
 
 /// Lines `line_m` apart running east–west (across the belt's north–south
@@ -66,6 +70,7 @@ pub fn gold() -> Plan {
         id_col: "sample_id",
         results: vec!["au_ppb".into(), "as_ppm".into()],
         stations: grid(t.lon, t.lat, 200.0, 50.0, "SS"),
+        marks: Vec::new(),
     }
 }
 
@@ -80,6 +85,81 @@ pub fn ree() -> Option<Plan> {
         id_col: "hole_id",
         results,
         stations: grid(t.lon, t.lat, 200.0, 200.0, "AG"),
+        marks: Vec::new(),
+    })
+}
+
+/// Where the user's soil sits on the map, from its own lat, lon, x and y:
+/// the origin's latitude and longitude, and metres in a degree of longitude.
+/// None unless the four agree to 5 m everywhere, as the field plan's do.
+pub fn origin(p: &Project) -> Option<(f64, f64, f64)> {
+    let t = p.table("soil")?;
+    let k = ["lat", "lon", "x", "y"].map(|c| t.col(c));
+    let pts: Vec<[f64; 4]> = t
+        .rows
+        .iter()
+        .filter_map(|r| {
+            let mut v = [0.0; 4];
+            for (v, c) in v.iter_mut().zip(&k) {
+                *v = r[(*c)?].trim().parse().ok()?;
+            }
+            Some(v)
+        })
+        .collect();
+    if pts.is_empty() {
+        return None;
+    }
+    let n = pts.len() as f64;
+    let m_lon = M_LON
+        * (pts.iter().map(|v| v[0]).sum::<f64>() / n)
+            .to_radians()
+            .cos();
+    let lat0 = pts.iter().map(|v| v[0] - v[3] / M_LAT).sum::<f64>() / n;
+    let lon0 = pts.iter().map(|v| v[1] - v[2] / m_lon).sum::<f64>() / n;
+    let worst = pts
+        .iter()
+        .map(|v| {
+            ((v[0] - lat0) * M_LAT - v[3])
+                .abs()
+                .max(((v[1] - lon0) * m_lon - v[2]).abs())
+        })
+        .fold(0.0, f64::max);
+    (worst < 5.0).then_some((lat0, lon0, m_lon))
+}
+
+/// Step 3's next field work on the user's own soil: infill samples where the
+/// target call is least sure, and the first hole on the strongest target.
+pub fn next(p: &Project) -> Option<Plan> {
+    let (lat0, lon0, m_lon) = origin(p)?;
+    let r = discovery::run(p, &discovery::Settings::from(&HashMap::new()))?;
+    let at = |id: String, x: f64, y: f64| Station {
+        id,
+        line: 0,
+        x,
+        y,
+        lat: lat0 + y / M_LAT,
+        lon: lon0 + x / m_lon,
+    };
+    // Numbered after earlier infill, so a second round's IDs stay unique.
+    let done = p.table("soil").map_or(0, |t| {
+        t.col("sample_id").map_or(0, |k| {
+            t.rows.iter().filter(|r| r[k].starts_with("IN")).count()
+        })
+    });
+    Some(Plan {
+        table: "soil",
+        id_col: "sample_id",
+        results: vec!["au_ppb".into(), "as_ppm".into()],
+        stations: r
+            .next
+            .iter()
+            .enumerate()
+            .map(|(i, n)| at(format!("IN{:04}", done + i + 1), n.x, n.y))
+            .collect(),
+        marks: discovery::strongest(&r.targets)
+            .map(|t| at("DH0001".into(), t.x, t.y))
+            .into_iter()
+            .collect(),
     })
 }
 
@@ -105,7 +185,7 @@ impl Plan {
     /// Waypoints for a handheld GPS (GPX 1.1, WGS84).
     pub fn gpx(&self) -> String {
         let mut o = String::from("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"mine-deck\" xmlns=\"http://www.topografix.com/GPX/1/1\">\n");
-        for s in &self.stations {
+        for s in self.stations.iter().chain(&self.marks) {
             let _ = writeln!(
                 o,
                 "<wpt lat=\"{:.6}\" lon=\"{:.6}\"><name>{}</name></wpt>",
@@ -119,10 +199,19 @@ impl Plan {
 
 /// The download for `c` (gold or ree) as `kind` (csv or gpx): file name,
 /// content type and body. None when there is no target or the kind is unknown.
-pub fn file(c: &str, kind: &str) -> Option<(String, &'static str, String)> {
-    let plan = if c == "ree" { ree()? } else { gold() };
+pub fn file(p: &Project, c: &str, kind: &str) -> Option<(String, &'static str, String)> {
+    let plan = match c {
+        "ree" => ree()?,
+        "next" => next(p)?,
+        _ => gold(),
+    };
     // Named after the table it loads back into.
-    let name = format!("field-plan-{}.{kind}", plan.table);
+    let what = if c == "next" {
+        "next-plan"
+    } else {
+        "field-plan"
+    };
+    let name = format!("{what}-{}.{kind}", plan.table);
     match kind {
         "csv" => Some((name, "text/csv; charset=utf-8", plan.csv())),
         "gpx" => Some((name, "application/gpx+xml", plan.gpx())),
@@ -226,19 +315,19 @@ mod tests {
 
     #[test]
     fn each_journey_offers_its_own_plan() {
-        let (name, kind, body) = file("ree", "csv").unwrap();
+        let (name, kind, body) = file(&Project::demo(), "ree", "csv").unwrap();
         assert_eq!(
             (name.as_str(), kind),
             ("field-plan-ree_auger.csv", "text/csv; charset=utf-8")
         );
         assert!(body.starts_with("hole_id,"));
-        let (name, kind, body) = file("gold", "gpx").unwrap();
+        let (name, kind, body) = file(&Project::demo(), "gold", "gpx").unwrap();
         assert_eq!(
             (name.as_str(), kind),
             ("field-plan-soil.gpx", "application/gpx+xml")
         );
         assert!(body.contains("<name>SS0001</name>"));
-        assert!(file("gold", "exe").is_none());
+        assert!(file(&Project::demo(), "gold", "exe").is_none());
         for c in ["gold", "ree"] {
             let h = journey::page(
                 &Project::demo(),
@@ -252,6 +341,129 @@ mod tests {
                 );
             }
         }
+    }
+
+    /// The field plan back from the lab: a hotspot near (1400, 1300), no holes yet.
+    fn hot_soil() -> Project {
+        let plan = gold();
+        let csv = plan.csv();
+        let mut rows = csv.lines();
+        let mut text = vec![rows.next().unwrap().to_string()];
+        for (l, st) in rows.zip(&plan.stations) {
+            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            text.push(format!(
+                "{},{},{}",
+                l.trim_end_matches(','),
+                if hot { 400 } else { 3 },
+                if hot { 90 } else { 8 }
+            ));
+        }
+        let mut p = Project::demo();
+        p.tables
+            .retain(|t| !["collars", "surveys", "assays", "qaqc"].contains(&t.name.as_str()));
+        data::import(&mut p, "soil", "replace", &text.join("\n")).unwrap();
+        p
+    }
+
+    #[test]
+    fn the_next_plan_puts_infill_and_the_first_hole_on_the_map() {
+        let mut p = hot_soil();
+        let plan = next(&p).expect("a next plan");
+        let r = discovery::run(&p, &discovery::Settings::from(&HashMap::new())).unwrap();
+        // The infill stations are Discovery's next samples, in order.
+        assert!(!plan.stations.is_empty());
+        assert_eq!(plan.stations.len(), r.next.len());
+        for (s, n) in plan.stations.iter().zip(&r.next) {
+            assert_eq!((s.x, s.y), (n.x, n.y));
+        }
+        assert_eq!(plan.stations[0].id, "IN0001");
+        // Their coordinates sit in the frame of the field plan the soil came from.
+        let g = gold();
+        let (a, s) = (&g.stations[0], &plan.stations[0]);
+        let m_lon = M_LON * journey::target().lat.to_radians().cos();
+        assert!(((s.lat - a.lat) * M_LAT - (s.y - a.y)).abs() < 0.5);
+        assert!(((s.lon - a.lon) * m_lon - (s.x - a.x)).abs() < 0.5);
+        // The first hole is at the strongest soil target, on the GPS only.
+        let best = discovery::strongest(&r.targets).unwrap();
+        assert_eq!(plan.marks.len(), 1);
+        let h = &plan.marks[0];
+        assert_eq!((h.id.as_str(), h.x, h.y), ("DH0001", best.x, best.y));
+        assert!(plan.gpx().contains("<name>DH0001</name>"));
+        assert!(
+            !plan.csv().contains("DH0001"),
+            "a hole is not a soil sample"
+        );
+        // Step 3 links it while nothing is drilled.
+        let page = journey::page(&p, &HashMap::new()).into_string();
+        assert!(page.contains("href=\"/field-plan.gpx?c=next\""));
+        assert!(!journey::page(&Project::demo(), &HashMap::new())
+            .into_string()
+            .contains("c=next"));
+        // Once holes exist, step 3 is about the drilling instead.
+        let mut drilled = Project::demo();
+        let soil = p.table("soil").unwrap().clone();
+        drilled.tables.retain(|t| t.name != "soil");
+        drilled.tables.push(soil);
+        assert!(origin(&drilled).is_some());
+        assert!(!journey::page(&drilled, &HashMap::new())
+            .into_string()
+            .contains("c=next"));
+        // The CSV adds the infill stations to the soil table.
+        data::import(&mut p, "soil", "append", &plan.csv()).unwrap();
+        assert_eq!(
+            p.table("soil").unwrap().rows.len(),
+            g.stations.len() + plan.stations.len()
+        );
+        // A second round numbers on from the first.
+        let again = next(&p).expect("a second plan");
+        assert_eq!(
+            again.stations[0].id,
+            format!("IN{:04}", plan.stations.len() + 1)
+        );
+    }
+
+    #[test]
+    fn the_infill_closes_the_lines_over_the_anomaly() {
+        let plan = next(&hot_soil()).unwrap();
+        let g = gold();
+        let near =
+            |s: &Station, d: f64| g.stations.iter().any(|t| (t.x - s.x).hypot(t.y - s.y) <= d);
+        for s in &plan.stations {
+            // Inside the survey, but not on a station already sampled.
+            assert!(
+                near(s, 250.0),
+                "{} at {} {} is off the survey",
+                s.id,
+                s.x,
+                s.y
+            );
+            assert!(!near(s, 74.0), "{} sits on a sampled station", s.id);
+        }
+        let first = &plan.stations[0];
+        assert!(
+            (first.x - 1400.0).hypot(first.y - 1300.0) < 400.0,
+            "first infill at {} {}",
+            first.x,
+            first.y
+        );
+    }
+
+    #[test]
+    fn no_next_plan_without_your_own_mapped_soil() {
+        assert!(next(&Project::demo()).is_none());
+        // x that does not follow the longitude: another local grid.
+        let mut p = hot_soil();
+        let t = p.table_mut("soil").unwrap();
+        let k = t.col("x").unwrap();
+        for r in &mut t.rows {
+            let v: f64 = r[k].parse().unwrap();
+            r[k] = format!("{}", v * 2.0);
+        }
+        assert!(next(&p).is_none());
+        assert!(file(&p, "next", "csv").is_none());
+        assert!(!journey::page(&p, &HashMap::new())
+            .into_string()
+            .contains("c=next"));
     }
 
     #[test]

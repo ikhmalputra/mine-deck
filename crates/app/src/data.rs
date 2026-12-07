@@ -354,6 +354,97 @@ fn join(p: &mut Project, f: &HashMap<String, String>) -> Result<String, String> 
     Ok(format!("New table {name}: {matched} of {n} rows matched."))
 }
 
+/// Lab results onto rows already in `name` (the field plan's stations),
+/// matched on the file's first column. Blank lab cells keep the old value;
+/// columns the table lacks are added.
+fn fill(
+    p: &mut Project,
+    name: &str,
+    header: &[String],
+    rows: &[Vec<String>],
+) -> Result<String, String> {
+    let t = p.table_mut(name).ok_or_else(|| {
+        format!("There is no table called {name} to fill. Import the field plan first.")
+    })?;
+    let key = t.col(&header[0]).ok_or_else(|| {
+        format!(
+            "{name} has no column \"{}\" to match the file's first column on.",
+            header[0]
+        )
+    })?;
+    let index: HashMap<String, usize> = t
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r[key].trim().to_string(), i))
+        .collect();
+    let (hits, unknown): (Vec<&Vec<String>>, Vec<&Vec<String>>) =
+        rows.iter().partition(|r| index.contains_key(r[0].trim()));
+    if hits.is_empty() {
+        return Err(format!(
+            "None of the file's {} IDs match a row of {name}.",
+            rows.len()
+        ));
+    }
+    let cols: Vec<usize> = header[1..]
+        .iter()
+        .map(|h| {
+            t.col(h).unwrap_or_else(|| {
+                t.columns.push(h.clone());
+                t.rows.iter_mut().for_each(|r| r.push(String::new()));
+                t.columns.len() - 1
+            })
+        })
+        .collect();
+    let mut filled = std::collections::HashSet::new();
+    let mut replaced = 0;
+    for r in &hits {
+        let i = index[r[0].trim()];
+        filled.insert(i);
+        for (v, &k) in r[1..].iter().map(|v| v.trim()).zip(&cols) {
+            let old = &mut t.rows[i][k];
+            if v.is_empty() {
+                continue;
+            }
+            if !old.trim().is_empty() && old.trim() != v {
+                replaced += 1;
+            }
+            *old = v.to_string();
+        }
+    }
+    let mut msg = format!(
+        "Filled {} of {} stations in {name} from {} lab rows",
+        filled.len(),
+        t.rows.len(),
+        rows.len()
+    );
+    if replaced > 0 {
+        let s = if replaced == 1 { "" } else { "s" };
+        let _ = write!(msg, "; {replaced} earlier value{s} replaced");
+    }
+    if !unknown.is_empty() {
+        let ids: Vec<&str> = unknown.iter().take(5).map(|r| r[0].trim()).collect();
+        let more = if unknown.len() > 5 { ", …" } else { "" };
+        let _ = write!(
+            msg,
+            "; {} no station: {}{more}",
+            if unknown.len() == 1 {
+                "1 lab ID matches".to_string()
+            } else {
+                format!("{} lab IDs match", unknown.len())
+            },
+            ids.join(", ")
+        );
+    }
+    msg.push('.');
+    if p.demo {
+        p.name = "Project with imported data".into();
+    }
+    p.log.record(name, "import (fill)", msg.clone(), hits.len());
+    p.touch();
+    Ok(msg)
+}
+
 /// Import CSV text as a new table, a replacement, or extra rows.
 pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<String, String> {
     let name: String = name
@@ -371,6 +462,9 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
         return Err("Name the table.".into());
     }
     let (header, rows) = parse_csv(text)?;
+    if mode == "fill" {
+        return fill(p, &name, &header, &rows);
+    }
     let n = rows.len();
     match (p.table_mut(&name), mode) {
         (Some(t), "append") => {
@@ -1119,7 +1213,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     div.row {
                         label { "Table name" input name="name" list="tnames" placeholder="e.g. assays" value=[qs.get("name")] required; }
                         datalist #tnames { @for t in &p.tables { option value=(t.name) {} } }
-                        label { "If it exists" select name="mode" { option value="replace" { "replace it" } option value="append" { "add the rows" } } }
+                        label { "If it exists" select name="mode" { option value="replace" { "replace it" } option value="append" { "add the rows" } option value="fill" { "fill in lab results by sample ID" } } }
                     }
                     p { input type="file" name="file" accept=".csv,.txt,.tsv"; }
                     p.small.muted { "or paste the CSV here:" }
@@ -1127,6 +1221,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     p { button { "Import" } }
                 }
                 p.small.muted { "Commas, semicolons or tabs. The first row names the columns. Values like “<0.005” are kept as text; the Data centre can turn them into numbers." }
+                p.small.muted { "Lab results: import the field plan as the table first, then load each lab batch with “fill in lab results by sample ID”. The file's first column must be the sample ID; its other columns fill the matching stations." }
             }
             div.card {
                 h2 { "What each centre reads" }
@@ -1143,5 +1238,62 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                 p.small.muted { "Coordinates are local metres. The Malaysian datums engine (E4) that converts RSO and Cassini grids is next on the list." }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stations() -> Project {
+        let mut p = Project::demo();
+        let csv = "x,sample_id,y,au_ppb,as_ppm\n0,SS1,0,,\n50,SS2,0,,\n100,SS3,0,7,2";
+        import(&mut p, "soil", "replace", csv).unwrap();
+        p
+    }
+
+    fn cell(p: &Project, id: &str, col: &str) -> String {
+        let t = p.table("soil").unwrap();
+        let k = t.col("sample_id").unwrap();
+        let r = t.rows.iter().find(|r| r[k] == id).unwrap();
+        t.col(col).map_or("(no column)".into(), |k| r[k].clone())
+    }
+
+    #[test]
+    fn lab_results_fill_the_stations_by_sample_id() {
+        let mut p = stations();
+        let lab = "Sample_ID,Au_ppb,Cu_ppm\nSS2,40,12\nSS9,5,1\nSS1,3,";
+        let msg = import(&mut p, "soil", "fill", lab).unwrap();
+        assert_eq!(cell(&p, "SS2", "au_ppb"), "40");
+        assert_eq!(cell(&p, "SS1", "au_ppb"), "3");
+        assert_eq!(cell(&p, "SS2", "x"), "50", "coordinates stay");
+        assert_eq!(cell(&p, "SS2", "cu_ppm"), "12", "a new element is kept");
+        assert_eq!(cell(&p, "SS3", "cu_ppm"), "");
+        assert_eq!(p.table("soil").unwrap().rows.len(), 3, "no rows added");
+        assert!(msg.contains("2 of 3 stations"), "{msg}");
+        assert!(
+            msg.contains("1 lab ID matches no station: SS9"),
+            "an unknown ID is named: {msg}"
+        );
+        assert!(p.is_yours("soil"));
+    }
+
+    #[test]
+    fn a_reassay_replaces_the_value_and_a_blank_keeps_it() {
+        let mut p = stations();
+        let msg = import(&mut p, "soil", "fill", "sample_id,au_ppb,as_ppm\nSS3,9,").unwrap();
+        assert_eq!(cell(&p, "SS3", "au_ppb"), "9");
+        assert_eq!(cell(&p, "SS3", "as_ppm"), "2");
+        assert!(msg.contains("1 earlier value replaced"), "{msg}");
+    }
+
+    #[test]
+    fn a_file_that_matches_nothing_changes_nothing() {
+        let mut p = stations();
+        let before = p.table("soil").unwrap().rows.clone();
+        assert!(import(&mut p, "soil", "fill", "sample_id,au_ppb\nXX1,4").is_err());
+        assert!(import(&mut p, "soil", "fill", "lab_no,au_ppb\nSS1,4").is_err());
+        assert!(import(&mut p, "nothing", "fill", "sample_id,au_ppb\nSS1,4").is_err());
+        assert_eq!(p.table("soil").unwrap().rows, before);
     }
 }
