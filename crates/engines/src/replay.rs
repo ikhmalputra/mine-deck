@@ -11,10 +11,14 @@
 //! here, so a later edit to it fails the build. Every prior is read from
 //! that file, so the code cannot drift from it.
 //!
+//! Version 2 adds the metallurgical test-work releases as batches: each one
+//! turns its measured recoveries into a fresh-rock sulphide share through
+//! E17's own recovery model, and the batch uses the mean so far.
+//!
 //! What it does not do: it has no geometry (no collars, no block model), so
 //! tonnes come from a fixed area of influence per intercept; and drill
-//! releases carry no metallurgy, so the route moves only with depth, while
-//! the fresh-rock sulphide share is a prior.
+//! releases carry no metallurgy, so between test-work releases the route
+//! moves only with depth.
 
 use mine_deck_platform::{Realisation, RevisionHash};
 use serde_json::Value;
@@ -38,6 +42,7 @@ pub const FROZEN_HASH_V2: &str = "644b1a976779f966";
 
 const RELEASES: &str = include_str!("../fixtures/selinsing/releases.csv");
 const INTERCEPTS: &str = include_str!("../fixtures/selinsing/intercepts.csv");
+const TESTWORK: &str = include_str!("../fixtures/selinsing/testwork.csv");
 
 /// The revision hash of a pre-registration as it stands.
 pub fn preregistration_hash(text: &str) -> String {
@@ -50,11 +55,7 @@ fn parse(text: &str) -> Value {
     serde_json::from_str(text).expect("pre-registration is valid JSON")
 }
 
-fn prereg() -> Value {
-    parse(PREREGISTRATION)
-}
-
-/// One drill release.
+/// One release: a drill release or a test-work release.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Release {
     /// Batch id, e.g. `2013b`.
@@ -162,6 +163,55 @@ pub fn oxide_share(i: &Intercept, default_dip: f64, base: f64) -> f64 {
     ((limit.min(i.to) - i.from) / len).clamp(0.0, 1.0)
 }
 
+/// The fresh-rock sulphide-hosted share implied by one measured recovery
+/// `r` (0–1), by inverting E17's model on fresh ore: CIL recovers
+/// 0.93 × free + 0.25 × sulphide-hosted; flotation 0.93 × sulphide-hosted
+/// + 0.5 × free.
+pub fn implied_share(method: &str, r: f64) -> f64 {
+    let s = match method {
+        "cyanidation" => (0.93 - r) / 0.68,
+        "flotation" => (r - 0.5) / 0.43,
+        m => panic!("unknown test-work method {m}"),
+    };
+    s.clamp(0.0, 1.0)
+}
+
+/// The test-work releases in file order, each with its one implied share:
+/// that of the mean of its cyanidation figures if it has any, else of the
+/// mean of its flotation figures. Rows with no method are listed but not used.
+pub fn testwork() -> Vec<(Release, f64)> {
+    let mut out: Vec<(Release, Vec<(String, f64)>)> = Vec::new();
+    for c in csv_rows(TESTWORK) {
+        let Ok(pct) = c[4].parse::<f64>() else {
+            continue;
+        };
+        if out.last().is_none_or(|(r, _)| r.batch != c[0]) {
+            let rel = Release {
+                batch: c[0].into(),
+                date: c[1].into(),
+                url: c[2].into(),
+                how_read: String::new(),
+            };
+            out.push((rel, Vec::new()));
+        }
+        out.last_mut().unwrap().1.push((c[3].into(), pct / 100.0));
+    }
+    out.into_iter()
+        .map(|(mut rel, figs)| {
+            let pick = if figs.iter().any(|f| f.0 == "cyanidation") {
+                "cyanidation"
+            } else {
+                "flotation"
+            };
+            let used: Vec<f64> = figs.iter().filter(|f| f.0 == pick).map(|f| f.1).collect();
+            let list: Vec<String> = used.iter().map(|r| format!("{:.1}%", r * 100.0)).collect();
+            rel.how_read = format!("test work: {pick} recovery {}", list.join(", "));
+            let mean = used.iter().sum::<f64>() / used.len() as f64;
+            (rel, implied_share(pick, mean))
+        })
+        .collect()
+}
+
 /// The first index from which every later call equals the last one.
 pub fn settle<T: PartialEq>(calls: &[T]) -> Option<usize> {
     let last = calls.last()?;
@@ -173,6 +223,10 @@ pub fn settle<T: PartialEq>(calls: &[T]) -> Option<usize> {
 pub struct Batch {
     /// The release.
     pub release: Release,
+    /// A test-work release: no new holes or intercepts.
+    pub testwork: bool,
+    /// The fresh-rock sulphide-hosted share the batch used.
+    pub fresh_sulphide: f64,
     /// Holes reported so far, with or without an intercept.
     pub holes: usize,
     /// Intercepts used so far.
@@ -331,7 +385,14 @@ fn project_npv(tonnes: f64, grade: f64, recovery: f64, r: &route::Route, p: &Pri
     npv(p.discount, &flows)
 }
 
-fn batch(rel: &Release, k: usize, used: &[Intercept], holes: usize, p: &Priors) -> Batch {
+fn batch(
+    rel: &Release,
+    k: usize,
+    used: &[Intercept],
+    holes: usize,
+    fresh: f64,
+    p: &Priors,
+) -> Batch {
     let metres: f64 = used.iter().map(|i| i.width).sum();
     let grade = used.iter().map(|i| i.width * i.au).sum::<f64>() / metres;
     let oxide = used
@@ -342,7 +403,7 @@ fn batch(rel: &Release, k: usize, used: &[Intercept], holes: usize, p: &Priors) 
     let profile = OreProfile {
         name: "Selinsing replay",
         oxide,
-        sulphide_hosted: (1.0 - oxide) * p.fresh_sulphide + oxide * p.oxide_sulphide,
+        sulphide_hosted: (1.0 - oxide) * fresh + oxide * p.oxide_sulphide,
         pri: p.pri,
         grg: p.grg,
         grade,
@@ -375,6 +436,8 @@ fn batch(rel: &Release, k: usize, used: &[Intercept], holes: usize, p: &Priors) 
     let p_pos = npvs.iter().filter(|&&v| v > 0.0).count() as f64 / npvs.len() as f64;
     Batch {
         release: rel.clone(),
+        testwork: false,
+        fresh_sulphide: fresh,
         holes,
         intercepts: used.len(),
         metres,
@@ -391,17 +454,27 @@ fn batch(rel: &Release, k: usize, used: &[Intercept], holes: usize, p: &Priors) 
     }
 }
 
-/// Run the replay over every release, in release-date order.
-pub fn run() -> Replay {
-    let pre = prereg();
+/// Run the replay under a pre-registration ([`PREREGISTRATION`] or
+/// [`PREREGISTRATION_V2`]) over every release, in release-date order. Test
+/// work joins only when the pre-registration has a `testwork` section.
+pub fn run(preregistration: &str) -> Replay {
+    let pre = parse(preregistration);
     let p = Priors::read(&pre);
     let mut order = releases();
     order.sort_by(|a, b| a.date.cmp(&b.date));
     let used = intercepts(&order);
     let all_rows = rows();
+    let mut tests = if pre.get("testwork").is_some() {
+        testwork()
+    } else {
+        Vec::new()
+    };
+    tests.sort_by(|a, b| a.0.date.cmp(&b.0.date));
 
     let mut seen_holes: Vec<String> = Vec::new();
-    let mut batches = Vec::new();
+    let mut shares: Vec<f64> = Vec::new();
+    let mut batches: Vec<Batch> = Vec::new();
+    let mut t = tests.iter().peekable();
     for (k, rel) in order.iter().enumerate() {
         for (b, hole, _) in &all_rows {
             if *b == rel.batch && !seen_holes.contains(hole) {
@@ -417,7 +490,24 @@ pub fn run() -> Replay {
             .filter(|i| upto.contains(&i.batch.as_str()))
             .cloned()
             .collect();
-        batches.push(batch(rel, k, &so_far, seen_holes.len(), &p));
+        let fresh = |s: &[f64]| {
+            if s.is_empty() {
+                p.fresh_sulphide
+            } else {
+                s.iter().sum::<f64>() / s.len() as f64
+            }
+        };
+        batches.push(batch(rel, k, &so_far, seen_holes.len(), fresh(&shares), &p));
+        // Test work released before the next drill release sees these same
+        // intercepts; the RNG stream is keyed by `k`, so the ounces match.
+        let next = order.get(k + 1).map(|r| r.date.as_str());
+        while let Some((trel, share)) = t.next_if(|(r, _)| next.is_none_or(|d| r.date.as_str() < d))
+        {
+            shares.push(*share);
+            let mut b = batch(trel, k, &so_far, seen_holes.len(), fresh(&shares), &p);
+            b.testwork = true;
+            batches.push(b);
+        }
     }
 
     let go: Vec<bool> = batches.iter().map(|b| b.go).collect();
@@ -427,7 +517,7 @@ pub fn run() -> Replay {
         go_settles: settle(&go),
         route_settles: settle(&rt),
         passes: passes(&go, &rt),
-        preregistration: preregistration_hash(PREREGISTRATION),
+        preregistration: preregistration_hash(preregistration),
     }
 }
 
@@ -504,8 +594,43 @@ mod tests {
     }
 
     #[test]
+    fn implied_share_inverts_e17_recovery_on_fresh_ore() {
+        let ore = |s| OreProfile {
+            name: "t",
+            oxide: 0.0,
+            sulphide_hosted: s,
+            pri: 0.0,
+            grg: 0.1,
+            grade: 1.0,
+            no_cyanide: false,
+        };
+        for s in [0.0, 0.3, 0.7, 1.0] {
+            for (m, k) in [
+                ("cyanidation", RouteKey::Cil),
+                ("flotation", RouteKey::Flot),
+            ] {
+                let r = route::recovery(k, &ore(s));
+                assert!((implied_share(m, r) - s).abs() < 1e-9, "{m} {s}");
+            }
+        }
+        // Out-of-model recoveries clamp.
+        assert_eq!(implied_share("flotation", 0.9787), 1.0);
+        assert_eq!(implied_share("cyanidation", 0.95), 0.0);
+    }
+
+    #[test]
+    fn each_used_test_work_release_gives_one_share_from_its_mean_recovery() {
+        let tw = testwork();
+        let ids: Vec<&str> = tw.iter().map(|t| t.0.batch.as_str()).collect();
+        assert_eq!(ids, ["tw2016a", "tw2016b", "tw2018a", "tw2021"]);
+        assert!((tw[1].1 - 0.30 / 0.43).abs() < 1e-12);
+        // 87% and 95%: the mean recovery, 91%, gives the share.
+        assert!((tw[2].1 - 0.41 / 0.43).abs() < 1e-12);
+    }
+
+    #[test]
     fn a_richer_ore_body_is_worth_more() {
-        let p = Priors::read(&prereg());
+        let p = Priors::read(&parse(PREREGISTRATION));
         let r = &route::ROUTES[4];
         assert!(project_npv(2e6, 3.0, 0.9, r, &p) > project_npv(2e6, 1.0, 0.9, r, &p));
         assert!(project_npv(2e6, 0.2, 0.9, r, &p) < 0.0);
