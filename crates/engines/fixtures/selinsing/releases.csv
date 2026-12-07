@@ -1,0 +1,14 @@
+batch,date,url,how_read
+2008p1,2008-02-04,https://monumentmining.com/news-media/news/2008/monuments-phase-i-drilling-program-confirms-previous-drill-results/,HTML table
+2008p2,2008-03-03,https://monumentmining.com/news-media/news/2008/monument-releases-positive-drill-results-phase-ii-program-at-buffalo-reef-clarification-of-release-3-2008/,HTML table of the 4 Mar 2008 clarification; batch dated by the 3 Mar 2008 release it corrects
+2009,2009-01-30,https://monumentmining.com/news-media/news/2009/monument-releases-drill-results-selinsing-developments-and-directors-resignation/,two table images transcribed by hand; each row checked against its own thickness column
+2011,2011-07-26,https://monumentmining.com/news-media/news/2011/monument-releases-positive-drill-results-from-selinsing-property-in-malaysia/,HTML table
+2012,2012-11-21,https://monumentmining.com/news-media/news/2012/monument-intercepts-3.84-g-t-gold-over-51-metres-in-selinsing-drilling/,HTML table
+2013a,2013-04-15,https://monumentmining.com/news-media/news/2013/monument-starts-mining-and-processing-oxide-materials-at-buffalo-reef-intercepts-4.91-g-t-gold-over-14.3m-in-recent-drilling/,HTML table
+2013b,2013-12-10,https://monumentmining.com/news-media/news/2013/monument-intercepts-1.44-g-t-gold-over-56.5-meters-in-selinsing-drilling/,HTML table
+2014,2014-02-04,https://monumentmining.com/news-media/news/2014/monument-drill-results-identify-additional-gold-mineralization-at-buffalo-reef-malaysia/,two HTML tables
+2016,2016-04-11,https://monumentmining.com/news-media/news/2016/monument-announces-significant-intercepts-assay-results-at-buffalo-reef-felda/,HTML table; dips from the collar table
+2019,2019-11-07,https://monumentmining.com/news-media/news/2019/monument-announces-drill-program-results-at-selinsing-gold-mine-pit-4/,HTML table
+2025,2025-12-03,https://monumentmining.com/news-media/news/2025/monument-announces-first-16-drill-hole-results-of-selinsing-mine-expansion-drilling-program/,HTML results table; holes waiting for results left out
+2026a,2026-02-18,https://monumentmining.com/news-media/news/2026/monument-announces-additional-assay-results-from-the-buffalo-reef-felda-areas-of-selinsing-gold-mine/,HTML results table; holes waiting for results left out
+2026b,2026-05-29,https://monumentmining.com/news-media/news/2026/monuments-drill-assay-results-highlight-selinsing-gold-mine-expansion-potential/,highlight list only: the full results (Appendix A) are 14 table images not yet transcribed, so this batch leans high-grade
