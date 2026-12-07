@@ -32,6 +32,10 @@ pub struct Settings {
     pub closure_m: f64,
     pub royalty_pct: f64,
     pub discount: f64,
+    /// A drilling programme to value with E7: holes, metres each, all-in US$/m.
+    pub holes: f64,
+    pub hole_m: f64,
+    pub drill_usd_m: f64,
 }
 
 impl Settings {
@@ -69,6 +73,9 @@ impl Settings {
             closure_m: g("closure", 12.0),
             royalty_pct: g("royalty", 5.0).max(0.0),
             discount: g("disc", 8.0) / 100.0,
+            holes: g("holes", 10.0).round().max(1.0),
+            hole_m: g("hole_m", 100.0).max(1.0),
+            drill_usd_m: g("drill_usd_m", 150.0).max(0.0),
         }
     }
 }
@@ -303,6 +310,9 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("royalty", "State royalty (PMC to confirm)", s.royalty_pct, 0.0, 15.0, 0.25, "%"))
                         (slider("disc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
                         (slider("payable", "Payable gold", s.payable * 100.0, 90.0, 100.0, 0.1, "%"))
+                        (slider("holes", "More drill holes", s.holes, 1.0, 60.0, 1.0, "holes"))
+                        (slider("hole_m", "Length of each hole", s.hole_m, 20.0, 400.0, 10.0, "m"))
+                        (slider("drill_usd_m", "Drilling cost, all-in", s.drill_usd_m, 50.0, 600.0, 10.0, "US$/m"))
                         p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward. Set the gold price to today's price; it is an input, not a forecast." }
                     }
                 }
