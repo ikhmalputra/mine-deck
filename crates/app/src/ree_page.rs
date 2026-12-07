@@ -9,7 +9,7 @@ use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::cascade::{self, Battery};
-use mine_deck_engines::economics::{self, Year, MY_CORPORATE_TAX};
+use mine_deck_engines::economics::{self, Year};
 use mine_deck_engines::ree::{self, Clay, ClayInterval, FrontEnd, ELEMENTS, SPLITS};
 use mine_deck_platform::Realisation;
 
@@ -231,11 +231,8 @@ fn npv_of(s: &Settings, c: &Clay, basket: f64) -> (f64, Vec<Year>, ree::FrontEnd
             royalty: revenue * s.royalty,
             opex: t * s.opex_t,
             capex: 0.0,
-            depreciation: if y < 5 {
-                capex / life.min(5) as f64
-            } else {
-                0.0
-            },
+            // after_tax_cash_ecer sets the allowances.
+            depreciation: 0.0,
             closure: if y + 1 == life {
                 s.closure_m * 1e6
             } else {
@@ -243,7 +240,7 @@ fn npv_of(s: &Settings, c: &Clay, basket: f64) -> (f64, Vec<Year>, ree::FrontEnd
             },
         });
     }
-    let flows: Vec<f64> = economics::after_tax_cash(&ys, MY_CORPORATE_TAX)
+    let flows: Vec<f64> = economics::after_tax_cash_ecer(&ys)
         .iter()
         .map(|c| c.cash)
         .collect();
@@ -341,7 +338,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("rclosure", "Closure cost", s.closure_m, 0.0, 60.0, 1.0, "US$m"))
                         (slider("rroyalty", "State royalty (PMC to confirm)", s.royalty * 100.0, 0.0, 20.0, 0.5, "%"))
                         (slider("rdisc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
-                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward." }
+                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and the ECER investment tax allowance, which covers Pahang." }
                     }
                 }
                 div.out #ree { (results(&s, data.as_deref())) }
@@ -1311,4 +1308,20 @@ fn mccabe_svg(m: &ree::McCabe) -> String {
     );
     s.push_str("</svg>");
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {
+        let s = Settings::from(&HashMap::new(), false);
+        // A basket high enough to make a profit, so tax is paid and the rule shows.
+        let (npv, ys, _) = npv_of(&s, &hand_clay(&s), 10.0 * s.basket);
+        let ecer = economics::after_tax_cash_ecer(&ys);
+        assert!(ecer.iter().any(|c| c.tax > 0.0));
+        let cash: Vec<f64> = ecer.iter().map(|c| c.cash).collect();
+        assert_eq!(npv, economics::npv(s.discount, &cash));
+    }
 }

@@ -290,6 +290,25 @@ mod tests {
     }
 
     #[test]
+    fn the_deck_uses_the_same_malaysian_rules_the_study_check_froze() {
+        use crate::economics::{ECER_ITA, MY_PLANT_ALLOWANCES};
+        let p: Value = serde_json::from_str(TAX_PREREGISTRATION).unwrap();
+        let r = &p["rules"];
+        assert_eq!(r["tax_rate"]["value"].as_f64(), Some(MY_CORPORATE_TAX));
+        let ca = &r["capital_allowances"];
+        assert_eq!(
+            (ca["initial"].as_f64(), ca["annual"].as_f64()),
+            (Some(MY_PLANT_ALLOWANCES.0), Some(MY_PLANT_ALLOWANCES.1))
+        );
+        let ita = &r["investment_tax_allowance"];
+        assert_eq!(ita["share_of_capital"].as_f64(), Some(ECER_ITA.share));
+        assert_eq!(
+            ita["offset_share_of_statutory_income"].as_f64(),
+            Some(ECER_ITA.offset)
+        );
+    }
+
+    #[test]
     fn own_tax_is_reported_beside_the_stated_tax() {
         let r = reproduce();
         assert!(r.own_tax_npv.is_finite());
