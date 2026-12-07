@@ -40,6 +40,13 @@ pub const PREREGISTRATION_V2: &str = include_str!("../fixtures/selinsing/preregi
 /// Version 2's revision hash at freezing.
 pub const FROZEN_HASH_V2: &str = "644b1a976779f966";
 
+/// Version 3, a sensitivity version frozen after versions 1 and 2 were
+/// seen: sourced plant and mine costs with a fixed part.
+pub const PREREGISTRATION_V3: &str = include_str!("../fixtures/selinsing/preregistration_v3.json");
+
+/// Version 3's revision hash at freezing.
+pub const FROZEN_HASH_V3: &str = "51f3ce8b3a7b1a3e";
+
 const RELEASES: &str = include_str!("../fixtures/selinsing/releases.csv");
 const INTERCEPTS: &str = include_str!("../fixtures/selinsing/intercepts.csv");
 const TESTWORK: &str = include_str!("../fixtures/selinsing/testwork.csv");
@@ -536,6 +543,7 @@ mod tests {
     fn preregistration_is_unchanged_since_freezing() {
         assert_eq!(preregistration_hash(PREREGISTRATION), FROZEN_HASH);
         assert_eq!(preregistration_hash(PREREGISTRATION_V2), FROZEN_HASH_V2);
+        assert_eq!(preregistration_hash(PREREGISTRATION_V3), FROZEN_HASH_V3);
     }
 
     #[test]

@@ -1,0 +1,198 @@
+{
+  "proof": "A · Selinsing replay, version 3: version 2 with sourced plant and mine costs that have a fixed part (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "a22c8bc",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "estimate": "E9 volumetric Monte Carlo (bootstrap of intercepts, polygonal tonnes)",
+    "route": "E17 gold route selection",
+    "dcf": "E24 DCF"
+  },
+  "seen_before_freeze": "Everything versions 1 and 2 saw, plus their results: go settles at batch 1 in both; route settles on flotation at batch 5 (version 1) and at batch 9, 2016-02-03 (version 2). Batch tonnages and grades shown in the deck. No Selinsing capital or operating cost figure was used to choose any number here.",
+  "data": {
+    "source": "Monument Mining news releases at monumentmining.com/news-media/news/, each row carrying its release URL and date",
+    "scope": "Drill releases for the Selinsing gold mine leases: Selinsing, Buffalo Reef and FELDA. Peranggih, Mengapur and Murchison are other projects and are left out.",
+    "batch": "One drill release is one batch. Batches run in release-date order. A clarification of an earlier release replaces that release's rows and is not a batch of its own.",
+    "rows": "Primary intercepts only. Rows marked 'including' are dropped so no metre is counted twice. A hole with no significant result counts as a hole drilled with no intercept.",
+    "missing_dip": "Where a release gives no dip for a hole, the hole is taken at the default dip below."
+  },
+  "priors": {
+    "gold_price_usd_per_oz": {
+      "value": 1300,
+      "label": "sourced",
+      "source": "Selinsing 2019 feasibility study price deck, Monument release of 1 Feb 2019"
+    },
+    "density_t_per_m3": {
+      "mean": 2.6,
+      "sd": 0.1,
+      "label": "assumption"
+    },
+    "influence_area_m2_per_intercept": {
+      "value": 625,
+      "label": "assumption",
+      "note": "25 m by 25 m, a common early RC spacing"
+    },
+    "true_width_factor": {
+      "value": 0.7,
+      "label": "assumption",
+      "note": "inclined holes into steep lodes"
+    },
+    "default_dip_deg": {
+      "value": -60,
+      "label": "assumption"
+    },
+    "oxide_base_vertical_m": {
+      "value": 40,
+      "label": "assumption",
+      "note": "intercept metres whose vertical depth is above this are oxide"
+    },
+    "fresh_rock_sulphide_hosted_share": {
+      "value": 0.5,
+      "label": "assumption",
+      "note": "neutral: no information before the first test-work batch; replaces version 1's 0.85, which leaned on the known outcome"
+    },
+    "oxide_sulphide_hosted_share": {
+      "value": 0.0,
+      "label": "assumption"
+    },
+    "pri": {
+      "value": 0.2,
+      "label": "assumption",
+      "note": "E17's existing Selinsing reading"
+    },
+    "grg": {
+      "value": 0.1,
+      "label": "assumption",
+      "note": "E17's existing Selinsing reading"
+    },
+    "no_cyanide": {
+      "value": false,
+      "label": "sourced",
+      "note": "Selinsing ran a CIL circuit from 2010 (Monument release, 2010)"
+    },
+    "social_bonus": {
+      "value": 0.0,
+      "label": "assumption"
+    },
+    "mine_life_years": {
+      "rule": "Taylor's rule: life = 0.2 x tonnes^0.25",
+      "label": "sourced",
+      "source": "Taylor, H.K. (1977), Mine valuation and feasibility studies"
+    },
+    "royalty_share_of_revenue": {
+      "value": 0.05,
+      "label": "assumption",
+      "note": "no official Pahang gold schedule was found"
+    },
+    "tax_rate": {
+      "value": 0.24,
+      "label": "sourced",
+      "source": "Malaysian corporate tax, E24 MY_CORPORATE_TAX"
+    },
+    "discount_rate_real": {
+      "value": 0.05,
+      "label": "assumption"
+    },
+    "costs": {
+      "label": "sourced",
+      "source": "Camm, T.W. (1991), Simplified cost models for prefeasibility mineral evaluations, USBM Information Circular 9298, https://pubs.usgs.gov/usbmic/ic-9298/html/camm5sfo.htm",
+      "form": "cost = a x X^b in 1989 US$, X in short tons per day; each X is raised to the low end of the model's valid range, so no plant or mine is costed below the smallest one Camm covers (the fixed part)",
+      "short_tons_per_tonne": 1.10231,
+      "escalation": {
+        "value": 2.06175,
+        "label": "sourced",
+        "rule": "US CPI-U annual average 2019 / 1989 = 255.657 / 124.0, to the 2019 price deck",
+        "source": "US Bureau of Labor Statistics, CPI-U all items (series CUUR0000SA0)",
+        "note": "Camm escalates with the Marshall & Swift index, which is not public; CPI-U is the public stand-in"
+      },
+      "mill_capital": {
+        "rule": "mill capital = a x max(X, min) ^ b x escalation; X = ore tonnes per year x short tons per tonne / days",
+        "days_per_year": 350,
+        "models": {
+          "Heap": {
+            "table": "27 heap leach",
+            "a": 296500,
+            "b": 0.512,
+            "min": 1000
+          },
+          "Cil": {
+            "table": "19 CIL-electrowinning",
+            "a": 50000,
+            "b": 0.745,
+            "min": 500
+          },
+          "Gcil": {
+            "table": "19 CIL-electrowinning (no gravity-CIL model)",
+            "a": 50000,
+            "b": 0.745,
+            "min": 500
+          },
+          "Ril": {
+            "table": "19 CIL-electrowinning (no RIL model)",
+            "a": 50000,
+            "b": 0.745,
+            "min": 500
+          },
+          "Flot": {
+            "table": "23 flotation, one product",
+            "a": 92600,
+            "b": 0.667,
+            "min": 500
+          },
+          "FlotOx": {
+            "table": "18 autoclave-CIL-electrowinning",
+            "a": 96500,
+            "b": 0.77,
+            "min": 500
+          }
+        }
+      },
+      "mine": {
+        "table": "6 small open pit, base case (valid 500 to 20,000 st/d of ore and waste)",
+        "strip_ratio": 1.0,
+        "strip_ratio_source": "Camm appendix B: all open-pit base cases use a strip ratio of 1:1",
+        "days_per_year": 260,
+        "capital": {
+          "a": 160000,
+          "b": 0.515,
+          "min": 500
+        },
+        "operating_per_short_ton_moved": {
+          "a": 71.0,
+          "b": -0.414,
+          "min": 500
+        },
+        "rule": "X = ore tonnes per year x (1 + strip ratio) x short tons per tonne / days; mine capital = a x max(X, min)^b x escalation; mining cost per year = a x max(X, min)^b x escalation x short tons moved per year"
+      },
+      "capital_timing": "mill and mine capital spent in year 0, depreciated straight-line over the life",
+      "processing_cost": "E17 route operating cost per tonne, as in versions 1 and 2"
+    }
+  },
+  "method": {
+    "realisations": 1000,
+    "seed": 20261207,
+    "per_realisation": "Resample the batch's cumulative intercepts with replacement; draw density from its normal. Tonnes = sum of width x true-width factor x influence area x density. Grade = length-weighted mean of the resample.",
+    "route": "E17 select on the cumulative profile: oxide share = share of intercept metres above the oxide base; sulphide_hosted = (1 - oxide) x fresh-rock share (the prior, or the test-work mean once there is one) + oxide x oxide share; grade = length-weighted mean. The top-ranked route is the batch's route.",
+    "npv": "E24 after-tax cash with the route's recovery, payability and processing cost, the Camm mill and mine capital, and the Camm mining cost; life from Taylor's rule, the last year partial."
+  },
+  "decision": {
+    "go": "P(NPV > 0) >= 0.8",
+    "settle_batch": "The first batch from which the call never changes again through the last batch.",
+    "pass_mark": "Go and flotation concentrate each settle before the last batch.",
+    "real_outcome": "Mine built (production decision 2008); sulphide ore to flotation concentrate (FEED 2018, feasibility study Feb 2019, flotation build 2021, first concentrate 2023).",
+    "reporting": "The settle batches are reported whatever they are. A miss is shown in the deck and does not fail the build."
+  },
+  "supersedes": "Versions 1 (hash 4069931224be1fcb) and 2 (hash 644b1a976779f966) stay frozen and are still run. Version 3 changes only the costs: capital from USBM cost models with a floor at each model's smallest plant, and mining capital and mining cost added.",
+  "testwork": {
+    "source": "Monument Mining news releases at monumentmining.com/news-media/news/, each row carrying its release URL and date",
+    "batch": "A release is a test-work batch if it reports a measured gold recovery on Selinsing, Buffalo Reef or FELDA fresh or sulphide ore, by direct cyanidation (whole-ore leach or CIL without flotation) or by flotation to concentrate. It joins the drill batches in release-date order and adds no holes or intercepts.",
+    "not_used": "Recoveries from treating a concentrate (Intec, bioleach, pressure or other oxidation), plant production recoveries, oxide-only figures, and figures without a method or ore type. Each candidate release that is not used is listed with the reason.",
+    "implied_share": {
+      "cyanidation": "sulphide_hosted = clamp((0.93 - R) / 0.68, 0, 1): E17's CIL recovery model, 0.93 x free + 0.25 x sulphide-hosted, solved for the share",
+      "flotation": "sulphide_hosted = clamp((R - 0.5) / 0.43, 0, 1): E17's flotation recovery model on fresh ore, 0.93 x sulphide-hosted + 0.5 x free, solved for the share"
+    },
+    "per_release": "If a release gives cyanidation figures, their mean is used; otherwise the mean of its flotation figures. One implied share per release.",
+    "combine": "The fresh-rock sulphide share for a batch is the mean of the implied shares of every test-work release up to that date; before the first one it is the prior."
+  },
+  "status": "Sensitivity version. Chosen after the results of versions 1 and 2 were seen, because their capital cost had no fixed part, so the go call could not fail. No version 3 run was made before this file was frozen."
+}
