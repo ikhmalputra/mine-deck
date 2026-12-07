@@ -242,10 +242,7 @@ async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
 }
 
 fn back_with(back: Option<&String>, fallback: String, key: &str, msg: &str) -> Redirect {
-    let base = back
-        .filter(|b| b.starts_with('/'))
-        .cloned()
-        .unwrap_or(fallback);
+    let base = back.filter(|b| local(b)).cloned().unwrap_or(fallback);
     let sep = if base.contains('?') { '&' } else { '?' };
     Redirect::to(&format!("{base}{sep}{key}={}", data::enc(msg)))
 }
@@ -336,9 +333,14 @@ async fn data_reset(State(s): State<Shared>) -> Redirect {
     Redirect::to("/data?msg=New%20company%20started.")
 }
 
-/// A path on this site, so a form cannot send the browser elsewhere.
+/// A path on this site. `//host` and `/\host` are other sites to a browser.
+fn local(to: &str) -> bool {
+    to.starts_with('/') && !to.starts_with("//") && !to.starts_with("/\\")
+}
+
+/// Where a form may send the browser: a local path, or the front page.
 fn on_site(to: Option<&String>) -> String {
-    to.filter(|t| t.starts_with('/') && !t.starts_with("//") && !t.starts_with("/\\"))
+    to.filter(|t| local(t))
         .cloned()
         .unwrap_or_else(|| "/".into())
 }
@@ -745,6 +747,19 @@ mod tests {
                 "{words}"
             );
         }
+    }
+
+    #[test]
+    fn form_redirects_stay_on_the_site() {
+        let to = |r: Redirect| r.into_response().headers()[header::LOCATION].clone();
+        let back = "//elsewhere.example/x".to_string();
+        assert_eq!(
+            to(back_with(Some(&back), "/data".into(), "msg", "ok")),
+            "/data?msg=ok"
+        );
+        let back = "/processing?tab=ree".to_string();
+        let r = back_with(Some(&back), "/data".into(), "msg", "ok");
+        assert_eq!(to(r), "/processing?tab=ree&msg=ok");
     }
 
     #[tokio::test]
