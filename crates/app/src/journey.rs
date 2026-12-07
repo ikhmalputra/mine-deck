@@ -1,0 +1,656 @@
+//! The front page: one area, five steps from "where to test" to "is it worth
+//! it". Each step gives an answer, how far to trust it, and what to do next.
+
+use std::collections::HashMap;
+
+use maud::{html, Markup};
+use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, route};
+
+use crate::project::Project;
+use crate::{data, discovery, exploration, peninsula, processing, route_page};
+
+/// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
+const LON: (f64, f64) = (101.45, 102.05);
+const LAT: (f64, f64) = (4.00, 4.45);
+/// A target must sit at least this far from any listed site to be new ground.
+const NEW_KM: f64 = 10.0;
+
+/// How far to trust an answer: a word and the reason for it.
+pub struct Confidence {
+    pub level: &'static str,
+    pub reason: String,
+}
+
+/// One step of the journey.
+pub struct Step {
+    pub title: &'static str,
+    pub answer: String,
+    pub confidence: Confidence,
+    pub next: String,
+    pub source: String,
+    pub working: &'static str,
+    /// The tables the step reads; none means public data only.
+    pub inputs: &'static [&'static str],
+}
+
+/// The best untested ground in the corridor.
+pub struct Target {
+    pub lon: f64,
+    pub lat: f64,
+    pub rank: f64,
+    pub near: String,
+    pub near_km: f64,
+    /// Compass direction from the nearest site to the target.
+    pub bearing: &'static str,
+}
+
+pub fn target() -> Target {
+    target_beyond(NEW_KM)
+}
+
+/// The best-ranked corridor cell at least `min_km` from every listed site.
+fn target_beyond(min_km: f64) -> Target {
+    let m = peninsula::model();
+    let site_km: Vec<_> = m
+        .sites
+        .iter()
+        .map(|s| peninsula::km(s.lon, s.lat))
+        .collect();
+    m.cells
+        .iter()
+        .zip(&m.rank)
+        .filter(|(c, _)| (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat))
+        .filter_map(|(c, &rank)| {
+            let p = peninsula::km(c.lon, c.lat);
+            let (k, d) = site_km
+                .iter()
+                .map(|q| (q.0 - p.0).hypot(q.1 - p.1))
+                .enumerate()
+                .min_by(|a, b| a.1.total_cmp(&b.1))?;
+            let q = site_km[k];
+            let dirs = [
+                "east",
+                "north-east",
+                "north",
+                "north-west",
+                "west",
+                "south-west",
+                "south",
+                "south-east",
+            ];
+            let a = (p.1 - q.1).atan2(p.0 - q.0).to_degrees().rem_euclid(360.0);
+            (d >= min_km).then(|| Target {
+                lon: c.lon,
+                lat: c.lat,
+                rank,
+                near: m.sites[k].name.clone(),
+                near_km: d,
+                bearing: dirs[((a + 22.5) / 45.0) as usize % 8],
+            })
+        })
+        .min_by(|a, b| a.rank.total_cmp(&b.rank))
+        .expect("the corridor has land away from known sites")
+}
+
+/// P(X >= k) for X ~ Binomial(n, p): how often guessing does at least this well.
+pub fn binomial_tail(k: usize, n: usize, p: f64) -> f64 {
+    let mut term = (1.0 - p).powi(n as i32); // P(X = 0)
+    let mut below = 0.0;
+    for i in 0..k.min(n + 1) {
+        below += term;
+        term *= (n - i) as f64 / (i + 1) as f64 * p / (1.0 - p);
+    }
+    (1.0 - below).clamp(0.0, 1.0)
+}
+
+/// The word for a chance that guessing would do as well.
+fn level(p_guess: f64) -> &'static str {
+    match p_guess {
+        x if x < 0.01 => "good",
+        x if x < 0.05 => "fair",
+        _ => "low",
+    }
+}
+
+fn where_to_test() -> Step {
+    let m = peninsula::model();
+    let t = target();
+    let n = m.held.rank.len();
+    let k = m.held.rank.iter().filter(|&&r| r < 0.2).count();
+    let pg = binomial_tail(k, n, 0.2);
+    Step {
+        title: "Where to test",
+        answer: format!(
+            "Test the ground at {:.3}°N {:.3}°E, {:.0} km {} of {}. The model puts it in the best {:.0}% of Peninsular Malaysia for gold, and no listed site is nearer.",
+            t.lat, t.lon, t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0)
+        ),
+        confidence: Confidence {
+            level: level(pg),
+            reason: format!(
+                "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground. Guessing does that well {:.0}% of the time, so the map is a lead, not a find.",
+                pg * 100.0
+            ),
+        },
+        next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in step 2.".into(),
+        source: format!(
+            "E5 prospectivity model learned from {} public gold sites (USGS) with Copernicus terrain, distance to granite and world geology",
+            m.sites.len()
+        ),
+        working: "/discovery",
+        inputs: &[],
+    }
+}
+
+pub fn steps(p: &Project) -> Vec<Step> {
+    let empty = HashMap::new();
+    // Step 2: the data, and whether the lab can be trusted.
+    let rows: usize = p.tables.iter().map(|t| t.rows.len()).sum();
+    let qc = data::run_qc(p, &data::limits(&empty));
+    let fails = qc.as_ref().map_or(0, |q| {
+        q.crm
+            .values()
+            .flatten()
+            .filter(|r| r.6 == mine_deck_engines::qaqc::Verdict::Fail)
+            .count()
+            + q.blanks
+                .iter()
+                .filter(|b| b.4 == mine_deck_engines::qaqc::Verdict::Fail)
+                .count()
+    });
+    let data_step = Step {
+        title: "Your data",
+        answer: format!(
+            "{rows} rows in {} tables, with {fails} failed lab checks.",
+            p.tables.len()
+        ),
+        confidence: Confidence {
+            level: match fails {
+                0 => "good",
+                1..=3 => "fair",
+                _ => "low",
+            },
+            reason: if fails == 0 {
+                "Every certified standard and blank passed, so the assays can be used as they are."
+                    .into()
+            } else {
+                format!("{fails} standard or blank results failed. Assays in those batches may be off until they are re-run.")
+            },
+        },
+        next: if fails == 0 {
+            "Load the next batch of assays.".into()
+        } else {
+            "Ask the lab to re-assay the failed batches, then reload them.".into()
+        },
+        source: "E3 QA/QC rules on the tenement's standards, blanks and duplicates".into(),
+        working: "/data?tab=quality",
+        inputs: &["qaqc"],
+    };
+    // Step 3: how much gold, with its range.
+    let model = p.model();
+    let reals = exploration::realisations(&model, 0.5, 2.6, 0.08, 0.15);
+    let mut oz: Vec<f64> = reals.iter().map(|r| r.metal / GRAMS_PER_TROY_OZ).collect();
+    oz.sort_by(f64::total_cmp);
+    let pc = |q: f64| {
+        if oz.is_empty() {
+            0.0
+        } else {
+            percentile(&oz, q)
+        }
+    };
+    let (low, mid, high) = (pc(0.1), pc(0.5), pc(0.9));
+    let spread = high / low.max(1.0);
+    let disc = discovery::run(p, &discovery::Settings::from(&empty));
+    let collars = discovery::collars(p);
+    let untested = disc.as_ref().map_or(0, |r| {
+        r.targets
+            .iter()
+            .filter(|t| !discovery::tested(&collars, t.x, t.y))
+            .count()
+    });
+    let holes = p.drilling().holes.len();
+    let there = Step {
+        title: "What is there",
+        answer: format!(
+            "About {} oz of gold. There is a 9 in 10 chance of at least {} oz and a 1 in 10 chance of more than {} oz.",
+            crate::svg::short(mid), crate::svg::short(low), crate::svg::short(high)
+        ),
+        confidence: Confidence {
+            level: match spread {
+                s if s < 1.5 => "good",
+                s if s < 3.0 => "fair",
+                _ => "low",
+            },
+            reason: format!("From {holes} drill holes, the high case is {spread:.1} times the low case."),
+        },
+        next: if untested > 0 {
+            format!("Drill the {untested} ranked targets that no hole has tested yet, best first.")
+        } else {
+            "Drill between the holes to narrow the range.".into()
+        },
+        source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", reals.len()),
+        working: "/exploration",
+        inputs: &["collars", "surveys", "assays"],
+    };
+    // Step 4: which plant route, and how sure.
+    let rs = route_page::Settings::from(&p.saved("route"));
+    let tests = ore_tests(p);
+    let mut ore = rs.ore;
+    if let Some((_, Some(g), _)) = &tests {
+        ore.grg = (g / 100.0).clamp(0.0, 1.0);
+    }
+    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.0), rs.price, rs.social);
+    let live: Vec<_> = ranked.iter().filter(|v| v.excluded.is_none()).collect();
+    let process = match live.as_slice() {
+        [best, rest @ ..] => {
+            // Routes rank on score: margin after capital and the no-cyanide weight.
+            let gap = rest.first().map_or(f64::INFINITY, |s| best.score - s.score);
+            Step {
+                title: "How to process it",
+                answer: format!(
+                    "Use {}. It should recover about {:.0}% of the gold and clear US${:.0} a tonne after operating cost.",
+                    best.route.name, best.recovery * 100.0, best.net_per_tonne
+                ),
+                confidence: {
+                    let beats = format!(
+                        "It leads the next route{} by US${:.0} a tonne once capital is counted",
+                        rest.first().map_or(String::new(), |s| format!(" ({})", s.route.short)),
+                        gap.min(9999.0)
+                    );
+                    match &tests {
+                        // Only testwork earns "good", and only on enough samples to show the spread.
+                        Some((_, _, n)) => Confidence {
+                            level: match (gap >= 10.0, *n >= 10) {
+                                (true, true) => "good",
+                                (true, false) => "fair",
+                                _ => "low",
+                            },
+                            reason: format!("Measured by diagnostic leach on {n} samples. {beats}."),
+                        },
+                        None => Confidence {
+                            level: if gap >= 10.0 { "fair" } else { "low" },
+                            reason: format!("{beats}, but the ore profile is assumed, not measured."),
+                        },
+                    }
+                },
+                next: match &tests {
+                    Some((_, _, n)) if *n < 10 => "Test more samples across the ore types so the spread shows, then load them as ore tests.".into(),
+                    Some(_) => "Confirm the route with a bulk sample through a pilot plant before you design the plant.".into(),
+                    None => "Send drill core for a diagnostic leach and a gravity test, then load the results as ore tests in step 2.".into(),
+                },
+                source: format!("E17 route selection over six gold routes at US${:.0}/oz", rs.price),
+                working: "/processing?tab=route",
+                inputs: &["ore_tests", "settings:route"],
+            }
+        }
+        [] => Step {
+            title: "How to process it",
+            answer: "No gold route suits this ore profile.".into(),
+            confidence: Confidence {
+                level: "low",
+                reason: "Every route was screened out.".into(),
+            },
+            next: "Check the ore profile on the route tab.".into(),
+            source: "E17 route selection".into(),
+            working: "/processing?tab=route",
+            inputs: &["ore_tests", "settings:route"],
+        },
+    };
+    // Step 5: the money, and the call.
+    let worth = match processing::run(p, &processing::Settings::from(&p.saved("gold")))
+        .ok()
+        .and_then(|o| o.summary.map(|s| (s, o.npvs.len())))
+    {
+        Some((s, n)) => {
+            let (call, next) = match s.p_positive {
+                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan."),
+                x if x >= 0.5 => ("Test more before you commit", "Do the drilling in step 3 and the testwork in step 4 first; they narrow the range most."),
+                _ => ("Walk away", "Stop spending here and test the next target from step 1."),
+            };
+            Step {
+                title: "Is it worth it",
+                answer: format!(
+                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.",
+                    processing::money(s.p50), s.p_positive * 100.0
+                ),
+                confidence: Confidence {
+                    level: match s.p_positive {
+                        x if x >= 0.9 => "good",
+                        x if x >= 0.6 => "fair",
+                        _ => "low",
+                    },
+                    reason: format!("The worst tenth of futures average {}.", processing::money(s.cvar10)),
+                },
+                next: next.into(),
+                source: "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23)".into(),
+                working: "/processing",
+                inputs: &["collars", "surveys", "assays", "settings:gold"],
+            }
+        }
+        None => Step {
+            title: "Is it worth it",
+            answer: "Not yet known: the estimate has no tonnes above the cut-off.".into(),
+            confidence: Confidence {
+                level: "low",
+                reason: "There is nothing to value yet.".into(),
+            },
+            next: "Finish step 3 first.".into(),
+            source: "E24 cash flow with royalty and tax".into(),
+            working: "/processing",
+            inputs: &["collars", "surveys", "assays", "settings:gold"],
+        },
+    };
+    let mut steps = vec![where_to_test(), data_step, there, process, worth];
+    cap_the_call(&mut steps);
+    steps
+}
+
+/// The call can be no surer than the weakest step under it (steps 2 to 4,
+/// which all describe the same ground). A low step turns "Go" into "Test more".
+fn cap_the_call(steps: &mut [Step]) {
+    const LEVELS: [&str; 3] = ["low", "fair", "good"];
+    let rank = |l: &str| LEVELS.iter().position(|x| *x == l).unwrap_or(0);
+    let Some((i, weak)) = steps[1..4]
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, s)| rank(s.confidence.level))
+        .map(|(i, s)| (i + 2, s.title))
+    else {
+        return;
+    };
+    let w = rank(steps[i - 1].confidence.level);
+    let fix = steps[i - 1].next.to_lowercase();
+    let call = &mut steps[4];
+    if rank(call.confidence.level) <= w {
+        return;
+    }
+    call.confidence.level = LEVELS[w];
+    call.confidence.reason = format!(
+        "{} No surer than step {i}, \"{}\", the weakest under it.",
+        call.confidence.reason, weak
+    );
+    if w == 0 {
+        if let Some(rest) = call.answer.strip_prefix("Go.") {
+            call.answer = format!("Promising, but test more before you commit.{rest}");
+            call.next = format!("Fix step {i} first: {fix}");
+        }
+    }
+}
+
+/// Where a step's numbers come from: public data, the user's own tables, the
+/// demo tenement, or nothing loaded at all (an assumed profile).
+pub fn basis(p: &Project, inputs: &[&str]) -> &'static str {
+    if inputs.is_empty() {
+        return "public data";
+    }
+    // "settings:gold" is the settings saved from one page, which only the user can save.
+    let page = |t: &str| {
+        t.strip_prefix("settings:")
+            .map(|pg| !p.saved(pg).is_empty())
+    };
+    let has = |t: &&str| page(t).unwrap_or_else(|| p.table(t).is_some_and(|t| !t.rows.is_empty()));
+    let yours = inputs
+        .iter()
+        .filter(|t| has(t) && (page(t).is_some() || p.is_yours(t)))
+        .count();
+    match yours {
+        n if n == inputs.len() => "your data",
+        0 if !inputs.iter().any(has) => "assumed",
+        0 => "demo data",
+        _ => "partly yours",
+    }
+}
+
+/// The mean diagnostic leach and gravity result over the `ore_tests` rows that
+/// parse, and how many rows that was.
+fn ore_tests(p: &Project) -> Option<(route::Diagnostic, Option<f64>, usize)> {
+    let t = p.table("ore_tests")?;
+    let cols: Vec<usize> = ["direct", "preg_robbed", "carbonate", "sulphide", "locked"]
+        .iter()
+        .map(|c| t.col(c))
+        .collect::<Option<_>>()?;
+    let v = |r: &[String], c: usize| {
+        r.get(c)
+            .and_then(|x| crate::store::num(x))
+            .filter(|x| *x >= 0.0)
+    };
+    let (mut sum, mut n, mut g, mut gn) = ([0.0; 5], 0, 0.0, 0);
+    for r in &t.rows {
+        let Some(x) = cols.iter().map(|&c| v(r, c)).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        sum.iter_mut().zip(&x).for_each(|(s, x)| *s += x);
+        n += 1;
+        if let Some(x) = t.col("grg").and_then(|c| v(r, c)) {
+            g += x;
+            gn += 1;
+        }
+    }
+    let m = |k: usize| sum[k] / n as f64;
+    (n > 0).then(|| {
+        (
+            route::Diagnostic {
+                direct: m(0),
+                preg_robbed: m(1),
+                carbonate: m(2),
+                sulphide: m(3),
+                locked: m(4),
+            },
+            (gn > 0).then(|| g / gn as f64),
+            n,
+        )
+    })
+}
+
+/// Every input the deck reads, and whether it is the user's, the demo's or missing.
+fn checklist(p: &Project) -> Markup {
+    html! {
+        table.t {
+            thead { tr { th { "Input" } th { "Used by" } th { "Now" } th {} } }
+            tbody {
+                @for (t, cols, used) in data::INPUTS {
+                    @let state = match p.table(t) {
+                        Some(x) if !x.rows.is_empty() => if p.is_yours(t) { "yours" } else { "demo" },
+                        _ => "not loaded",
+                    };
+                    tr {
+                        td style="white-space:normal" { b { (t) } br; span.small.muted { (cols) } }
+                        td { (used) }
+                        td { span class={ "pill " (match state { "yours" => "pass", "demo" => "warn", _ => "fail" }) } { (state) } }
+                        td { a href={ "/data?tab=import&name=" (t) } { "Load" } }
+                    }
+                }
+            }
+        }
+    }
+}
+
+pub fn page(p: &Project) -> Markup {
+    let steps = steps(p);
+    html! {
+        h1 { "Lipis corridor, Pahang" }
+        p.lede { "From open data to a decision in five steps. Each step gives an answer, how far to trust it, and the one thing to do next." }
+        div.journey {
+            @for (i, s) in steps.iter().enumerate() {
+                section.card.step {
+                    div.row style="justify-content:space-between" {
+                        h2 style="margin:0" { (i + 1) ". " (s.title) }
+                        span.small.muted { (basis(p, s.inputs)) }
+                    }
+                    p.answer { (s.answer) }
+                    p {
+                        span class={ "pill " (match s.confidence.level { "good" => "pass", "fair" => "warn", _ => "fail" }) } { "Confidence: " (s.confidence.level) }
+                        " " (s.confidence.reason)
+                    }
+                    p { b { "Next: " } (s.next) }
+                    p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
+                    @if s.title == "Your data" { (checklist(p)) }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_step_gives_an_answer_a_confidence_and_a_next_action() {
+        let s = steps(&Project::demo());
+        let titles: Vec<_> = s.iter().map(|s| s.title).collect();
+        assert_eq!(
+            titles,
+            [
+                "Where to test",
+                "Your data",
+                "What is there",
+                "How to process it",
+                "Is it worth it"
+            ]
+        );
+        for s in &s {
+            assert!(!s.answer.is_empty(), "{}", s.title);
+            assert!(
+                ["good", "fair", "low"].contains(&s.confidence.level),
+                "{}",
+                s.title
+            );
+            assert!(!s.confidence.reason.is_empty(), "{}", s.title);
+            assert!(!s.next.is_empty(), "{}", s.title);
+            assert!(!s.source.is_empty(), "{}: no source", s.title);
+            assert!(s.working.starts_with('/'), "{}", s.title);
+        }
+        // Step 1 runs on real public data; the rest on the invented tenement.
+        let p = Project::demo();
+        let basis: Vec<_> = s.iter().map(|s| basis(&p, s.inputs)).collect();
+        assert_eq!(
+            basis,
+            [
+                "public data",
+                "demo data",
+                "demo data",
+                "assumed",
+                "demo data"
+            ]
+        );
+    }
+
+    #[test]
+    fn labels_follow_whose_data_it_is() {
+        let mut p = Project::demo();
+        for t in ["collars", "surveys", "assays"] {
+            let csv = p.table(t).unwrap().to_csv();
+            crate::data::import(&mut p, t, "replace", &csv).unwrap();
+        }
+        let s = steps(&p);
+        assert_eq!(basis(&p, s[2].inputs), "your data");
+        assert_eq!(basis(&p, s[1].inputs), "demo data");
+        assert_eq!(basis(&p, &["assays", "qaqc"]), "partly yours");
+        let h = page(&p).into_string();
+        assert!(h.contains("yours") && h.contains("not loaded"), "{h}");
+    }
+
+    #[test]
+    fn measured_ore_tests_drive_the_route() {
+        let mut p = Project::demo();
+        let before = steps(&p).remove(3);
+        // Half the gold sits in sulphides: direct cyanide cannot be the answer.
+        let csv = "sample_id,direct,preg_robbed,carbonate,sulphide,locked,grg\n\
+                   MT1,30,5,3,55,7,10\nMT2,32,4,4,53,7,12\nMT3,28,6,3,56,7,8\n";
+        crate::data::import(&mut p, "ore_tests", "replace", csv).unwrap();
+        let after = steps(&p).remove(3);
+        assert_eq!(basis(&p, after.inputs), "partly yours");
+        assert!(before.answer.contains("CIL"), "{}", before.answer);
+        assert!(!after.answer.contains("CIL"), "{}", after.answer);
+        assert!(
+            after.confidence.reason.contains("3 samples"),
+            "{}",
+            after.confidence.reason
+        );
+        // The winner leads on score, so the lead it reports is never negative.
+        assert!(
+            !after.confidence.reason.contains("US$-"),
+            "{}",
+            after.confidence.reason
+        );
+    }
+
+    #[test]
+    fn the_target_is_new_ground_inside_the_corridor() {
+        let t = target();
+        assert!((LON.0..=LON.1).contains(&t.lon) && (LAT.0..=LAT.1).contains(&t.lat));
+        assert!(t.near_km >= NEW_KM, "{} km from {}", t.near_km, t.near);
+        assert!(t.rank < 0.5, "rank {}", t.rank);
+        // A wider ring must push the target further out.
+        let far = target_beyond(25.0);
+        assert!(far.near_km >= 25.0, "{} km from {}", far.near_km, far.near);
+    }
+
+    #[test]
+    fn binomial_tail_matches_hand_worked_values() {
+        // P(X >= 3 | n=8, p=0.1) = 1 - P(X<=2) = 0.0381.
+        assert!((binomial_tail(3, 8, 0.1) - 0.0381).abs() < 1e-3);
+        assert!((binomial_tail(0, 8, 0.1) - 1.0).abs() < 1e-12);
+        assert!((binomial_tail(12, 32, 0.2) - 0.0165).abs() < 1e-3);
+        assert_eq!(level(0.0381), "fair");
+        assert_eq!(level(0.005), "good");
+        assert_eq!(level(0.196), "low");
+    }
+
+    #[test]
+    fn the_call_is_never_surer_than_its_weakest_step() {
+        let s = steps(&Project::demo());
+        let rank = |l: &str| {
+            ["low", "fair", "good"]
+                .iter()
+                .position(|x| *x == l)
+                .unwrap()
+        };
+        let weakest = s[1..4]
+            .iter()
+            .map(|s| rank(s.confidence.level))
+            .min()
+            .unwrap();
+        assert!(
+            rank(s[4].confidence.level) <= weakest,
+            "{}",
+            s[4].confidence.reason
+        );
+        if weakest == 0 {
+            assert!(!s[4].answer.starts_with("Go"), "{}", s[4].answer);
+        }
+    }
+
+    #[test]
+    fn saved_settings_reach_the_journey() {
+        let mut p = Project::demo();
+        let before = steps(&p);
+        let f = |pairs: &[(&str, &str)]| -> HashMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        p.save_settings("route", &f(&[("price", "1500")]));
+        // Step 5 reads the gold plant's settings, so route settings alone leave it on demo.
+        assert_eq!(basis(&p, steps(&p)[4].inputs), "demo data");
+        p.save_settings("gold", &f(&[("price", "900")]));
+        let after = steps(&p);
+        assert!(
+            after[3].source.contains("US$1500/oz"),
+            "{}",
+            after[3].source
+        );
+        assert_ne!(before[4].answer, after[4].answer);
+        assert_eq!(basis(&p, after[4].inputs), "partly yours");
+    }
+
+    #[test]
+    fn the_page_shows_every_step_and_labels_the_demo() {
+        let h = page(&Project::demo()).into_string();
+        for t in ["Where to test", "Is it worth it", "Next", "See the working"] {
+            assert!(h.contains(t), "missing {t}");
+        }
+        assert!(h.contains("demo data"));
+    }
+}

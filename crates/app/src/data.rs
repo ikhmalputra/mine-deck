@@ -441,7 +441,7 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
             "scene" => (crate::live::data_hero()),
             "quality" => (quality(p, qs)),
             "log" => (log(p)),
-            "import" => (import_page(p)),
+            "import" => (import_page(p, qs)),
             _ => (tables(p, qs)),
         }
     }
@@ -1095,14 +1095,27 @@ fn log(p: &Project) -> Markup {
     }
 }
 
-fn import_page(p: &Project) -> Markup {
+/// The tables the deck reads: name, the columns it needs, and who uses it.
+pub const INPUTS: [(&str, &str, &str); 9] = [
+    ("collars", "hole_id, x, y, z, azimuth, dip, depth (status = planned is skipped)", "Exploration"),
+    ("surveys", "hole_id, depth, azimuth, dip", "Exploration"),
+    ("assays", "hole_id, from, to, au_ppm, and optionally domain, batch", "Exploration, Processing"),
+    ("qaqc", "control_id, batch, type (CRM, BLANK, DUP), standard, value, certified, sd, detection_limit, original_id, original_value", "Data (quality)"),
+    ("soil", "x, y, au_ppb, as_ppm", "Discovery"),
+    ("geophysics", "x, y, kind, value: kind mag is total magnetic intensity (nT), kind ip is chargeability (mV/V). Export the XYZ grid from your survey software.", "Discovery"),
+    ("hvsr", "x, y, f0_hz (the station's resonance peak), and depth_m where a hole proved the depth to fresh rock", "Discovery (depth to fresh rock)"),
+    ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant)", "Processing, journey steps 4 and 5"),
+    ("ore_tests", "sample_id, direct, preg_robbed, carbonate, sulphide, locked (diagnostic leach, % of the gold), and optionally grg (gravity-recoverable gold, %)", "Journey step 4"),
+];
+
+fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
     html! {
         div.grid.g2e {
             div.card {
                 h2 { "Import a CSV file" }
                 form method="post" action="/data/import" enctype="multipart/form-data" {
                     div.row {
-                        label { "Table name" input name="name" list="tnames" placeholder="e.g. assays" required; }
+                        label { "Table name" input name="name" list="tnames" placeholder="e.g. assays" value=[qs.get("name")] required; }
                         datalist #tnames { @for t in &p.tables { option value=(t.name) {} } }
                         label { "If it exists" select name="mode" { option value="replace" { "replace it" } option value="append" { "add the rows" } } }
                     }
@@ -1118,11 +1131,7 @@ fn import_page(p: &Project) -> Markup {
                 table.t {
                     thead { tr { th { "Table" } th { "Columns it needs" } th { "Used by" } } }
                     tbody {
-                        tr { td { "collars" } td style="white-space:normal" { "hole_id, x, y, z, azimuth, dip, depth (status = planned is skipped)" } td { "Exploration" } }
-                        tr { td { "surveys" } td style="white-space:normal" { "hole_id, depth, azimuth, dip" } td { "Exploration" } }
-                        tr { td { "assays" } td style="white-space:normal" { "hole_id, from, to, au_ppm, and optionally domain, batch" } td { "Exploration, Processing" } }
-                        tr { td { "qaqc" } td style="white-space:normal" { "control_id, batch, type (CRM, BLANK, DUP), standard, value, certified, sd, detection_limit, original_id, original_value" } td { "Data (quality)" } }
-                        tr { td { "soil" } td style="white-space:normal" { "x, y, au_ppb, as_ppm" } td { "Discovery" } }
+                        @for (t, cols, used) in INPUTS { tr { td { (t) } td style="white-space:normal" { (cols) } td { (used) } } }
                     }
                 }
                 h3 { "Export" }

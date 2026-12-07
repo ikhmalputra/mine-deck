@@ -129,6 +129,52 @@ pub fn rock_favourability(unit: &str) -> f64 {
 }
 
 /// Total magnetic intensity, nT (demagnetised along the shears).
+/// True depth to fresh rock, m: a rolling weathering front, deeper along
+/// the shears where fluids broke the rock down further.
+pub fn regolith_depth(x: f64, y: f64) -> f64 {
+    let shear = shears()
+        .iter()
+        .map(|s| s.trace_distance(x, y))
+        .fold(f64::INFINITY, f64::min);
+    14.0 + 10.0 * (0.5 + 0.5 * (x / 650.0).sin() * (y / 480.0).cos())
+        + 6.0 * (-(shear / 250.0).powi(2)).exp()
+}
+
+/// Passive seismic stations every 250 m. The ground follows a local law
+/// (h = 70 f0^-1.25) that differs from the published one, and every 32nd
+/// station has an auger hole to its refusal depth to calibrate against.
+fn hvsr() -> Table {
+    let mut rng = SplitMix64::new(20_261_208);
+    let mut t = Table::new(
+        "hvsr",
+        "Passive seismic (HVSR) stations: resonance frequency, and depth where a hole proved it",
+        &["station", "x", "y", "f0_hz", "depth_m"],
+    );
+    let mut n = 0;
+    for j in 0..12 {
+        for i in 0..16 {
+            let (x, y) = (125.0 + 250.0 * i as f64, 125.0 + 250.0 * j as f64);
+            let h = regolith_depth(x, y);
+            let f0 = (h / 70.0).powf(-1.0 / 1.25) * (0.04 * rng.next_normal()).exp();
+            let hole = n % 32 == 5;
+            let depth = (h * (0.03 * rng.next_normal()).exp()).max(0.5);
+            n += 1;
+            t.rows.push(vec![
+                format!("HV{n:03}"),
+                fmt_cell(x),
+                fmt_cell(y),
+                format!("{f0:.3}"),
+                if hole {
+                    format!("{depth:.1}")
+                } else {
+                    String::new()
+                },
+            ]);
+        }
+    }
+    t
+}
+
 pub fn magnetics(x: f64, y: f64) -> f64 {
     let mut m = 42_000.0 + 60.0 * (x / 900.0).sin() * (y / 1100.0).cos();
     if lithology(x, y) == "Granite" {
@@ -457,7 +503,7 @@ pub fn tables() -> Vec<Table> {
         line_y += 150.0;
     }
 
-    vec![collars, surveys, assays, qaqc, soil, ree_auger()]
+    vec![collars, surveys, assays, qaqc, soil, ree_auger(), hvsr()]
 }
 
 /// Columns of each rare earth (as oxide, ppm) in the auger table.

@@ -208,6 +208,8 @@ h1{font-size:22px;margin:4px 0 2px}
 h2{font-size:15px;margin:0 0 10px;color:var(--ink)}
 h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .lede{color:var(--muted);margin:0 0 16px;max-width:900px}
+.journey{display:grid;gap:12px;max-width:900px}
+.step .answer{font-size:17px;line-height:1.45;margin:10px 0}
 .grid{display:grid;gap:14px}
 .g2{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .g2e{grid-template-columns:1fr 1fr}
@@ -246,7 +248,7 @@ table.t tr:hover td{background:#18233a}
 .small{font-size:12px}
 svg{display:block;width:100%;height:auto}
 svg text{fill:var(--muted);font-size:11px;font-family:inherit}
-.pmap{width:100%;max-width:560px;display:block;background:#0b1017;border-radius:8px}.pmap text{font-size:3.4px;fill:#8b97a8}.pmap text.lead{fill:#bfe6e1;font-size:4px;font-weight:600}
+.pmap{width:100%;display:block;background:#0b1017;border-radius:8px}.pmap text{font-size:3.4px;fill:#8b97a8}.pmap text.lead{fill:#bfe6e1;font-size:4px;font-weight:600}
 .cap{width:100%;max-width:420px;display:block}.cap text{font-size:9px}
 svg .frame{fill:none;stroke:var(--line)}
 svg .tick{stroke:var(--line)}

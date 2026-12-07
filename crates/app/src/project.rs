@@ -1,6 +1,7 @@
 //! The open project: its tables, its change log, and what the centres derive
 //! from them (desurveyed holes, composites, the block model).
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
@@ -126,6 +127,14 @@ pub const IDW: Idw = Idw {
 };
 
 impl Project {
+    /// True once the user has imported this table; the change log says so.
+    pub fn is_yours(&self, table: &str) -> bool {
+        self.log
+            .entries()
+            .iter()
+            .any(|e| e.change.table == table && e.change.action.starts_with("import"))
+    }
+
     pub fn demo() -> Self {
         let mut log = ChangeLog::default();
         let tables = demo::tables();
@@ -154,6 +163,59 @@ impl Project {
 
     pub fn table_mut(&mut self, name: &str) -> Option<&mut Table> {
         self.tables.iter_mut().find(|t| t.name == name)
+    }
+
+    /// The settings the user saved from one page's form (table `settings`).
+    pub fn saved(&self, page: &str) -> HashMap<String, String> {
+        let Some(t) = self.table("settings") else {
+            return HashMap::new();
+        };
+        let (Some(pg), Some(k), Some(v)) = (t.col("page"), t.col("key"), t.col("value")) else {
+            return HashMap::new();
+        };
+        t.rows
+            .iter()
+            .filter(|r| r.get(pg).is_some_and(|x| x == page))
+            .filter_map(|r| Some((r.get(k)?.clone(), r.get(v)?.clone())))
+            .collect()
+    }
+
+    /// Replace one page's saved settings with these form fields, so a box the
+    /// user unticked does not stay ticked. Returns how many were saved.
+    pub fn save_settings(&mut self, page: &str, fields: &HashMap<String, String>) -> usize {
+        const COLS: [&str; 3] = ["page", "key", "value"];
+        let ok = |t: &Table| COLS.iter().all(|c| t.col(c).is_some());
+        if !self.table("settings").is_some_and(ok) {
+            self.tables.retain(|t| t.name != "settings");
+            self.tables.push(Table::new(
+                "settings",
+                "Settings saved from the Processing pages",
+                &COLS,
+            ));
+        }
+        let t = self.table_mut("settings").expect("made above");
+        let at = COLS.map(|c| t.col(c).expect("checked above"));
+        t.rows.retain(|r| r.get(at[0]).is_none_or(|x| x != page));
+        let mut kv: Vec<_> = fields
+            .iter()
+            .filter(|(k, _)| !["tab", "msg", "err"].contains(&k.as_str()))
+            .collect();
+        kv.sort();
+        for (k, v) in &kv {
+            let mut row = vec![String::new(); t.columns.len()];
+            row[at[0]] = page.into();
+            row[at[1]] = (*k).clone();
+            row[at[2]] = (*v).clone();
+            t.rows.push(row);
+        }
+        self.log.record(
+            "settings",
+            "import (saved from a form)",
+            format!("{page} page"),
+            kv.len(),
+        );
+        self.touch();
+        kv.len()
     }
 
     pub fn touch(&mut self) {
