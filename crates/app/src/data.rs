@@ -1096,7 +1096,7 @@ fn log(p: &Project) -> Markup {
 }
 
 /// The tables the deck reads: name, the columns it needs, and who uses it.
-pub const INPUTS: [(&str, &str, &str); 9] = [
+pub const INPUTS: [(&str, &str, &str); 11] = [
     ("collars", "hole_id, x, y, z, azimuth, dip, depth (status = planned is skipped)", "Exploration"),
     ("surveys", "hole_id, depth, azimuth, dip", "Exploration"),
     ("assays", "hole_id, from, to, au_ppm, and optionally domain, batch", "Exploration, Processing"),
@@ -1106,6 +1106,8 @@ pub const INPUTS: [(&str, &str, &str); 9] = [
     ("hvsr", "x, y, f0_hz (the station's resonance peak), and depth_m where a hole proved the depth to fresh rock", "Discovery (depth to fresh rock)"),
     ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant)", "Processing, journey steps 4 and 5"),
     ("ore_tests", "sample_id, direct, preg_robbed, carbonate, sulphide, locked (diagnostic leach, % of the gold), and optionally grg (gravity-recoverable gold, %)", "Journey step 4"),
+    ("ree_auger", "hole_id, x, y, from, to, La_ppm … Y_ppm (each rare earth as oxide), leach_pct (ammonium-sulfate leachable share), th_ppm", "Processing (rare earths), rare-earths journey"),
+    ("sx_distribution", "element, d (measured distribution ratio for the SX design)", "Processing (rare earths), rare-earths journey step 4"),
 ];
 
 fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {

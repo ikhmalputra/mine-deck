@@ -36,6 +36,8 @@ pub struct Settings {
     pub holes: f64,
     pub hole_m: f64,
     pub drill_usd_m: f64,
+    /// Overall recovery fixed by the route the journey picks; None uses the plant balance.
+    pub recovery: Option<f64>,
 }
 
 impl Settings {
@@ -76,6 +78,7 @@ impl Settings {
             holes: g("holes", 10.0).round().max(1.0),
             hole_m: g("hole_m", 100.0).max(1.0),
             drill_usd_m: g("drill_usd_m", 150.0).max(0.0),
+            recovery: None,
         }
     }
 }
@@ -168,8 +171,16 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     }
     let mut plant = s.plant;
     plant.head_grade = grade;
-    let balance = gold_plant::balance(&plant)
-        .map_err(|e| format!("The plant settings are not valid: {e:?}"))?;
+    let fixed = |mut b: Balance| {
+        if let Some(r) = s.recovery {
+            b.recovery = r;
+        }
+        b
+    };
+    let balance = fixed(
+        gold_plant::balance(&plant)
+            .map_err(|e| format!("The plant settings are not valid: {e:?}"))?,
+    );
     let base_years = years(s, &balance, tonnes, grade, s.price);
     let base_flows = flows(&base_years);
     let base_npv = economics::npv(s.discount, &base_flows);
@@ -197,7 +208,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             }
             let mut pl = plant;
             pl.head_grade = g;
-            let b = gold_plant::balance(&pl).unwrap_or(balance);
+            let b = gold_plant::balance(&pl).map_or(balance, fixed);
             economics::npv(s.discount, &flows(&years(s, &b, t, g, price)))
         })
         .collect();
