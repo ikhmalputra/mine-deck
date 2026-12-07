@@ -208,6 +208,8 @@ h1{font-size:22px;margin:4px 0 2px}
 h2{font-size:15px;margin:0 0 10px;color:var(--ink)}
 h3{font-size:13px;margin:14px 0 6px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
 .lede{color:var(--muted);margin:0 0 16px;max-width:900px}
+.journey{display:grid;gap:12px;max-width:900px}
+.step .answer{font-size:17px;line-height:1.45;margin:10px 0}
 .grid{display:grid;gap:14px}
 .g2{grid-template-columns:minmax(0,1.5fr) minmax(0,1fr)}
 .g2e{grid-template-columns:1fr 1fr}

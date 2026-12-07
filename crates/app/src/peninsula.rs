@@ -107,7 +107,7 @@ pub struct Model {
     pub leads: Vec<Lead>,
 }
 
-fn km(lon: f64, lat: f64) -> (f64, f64) {
+pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
     (
         (lon - 102.0) * 111.32 * 4.0f64.to_radians().cos(),
         lat * 110.57,
