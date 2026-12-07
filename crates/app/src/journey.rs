@@ -4,9 +4,10 @@
 use std::collections::HashMap;
 
 use maud::{html, Markup};
-use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, route};
+use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, route, voi};
+use mine_deck_platform::Realisation;
 
-use crate::project::Project;
+use crate::project::{self, Project};
 use crate::{data, discovery, exploration, peninsula, processing, route_page};
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
@@ -222,10 +223,17 @@ pub fn steps(p: &Project) -> Vec<Step> {
             },
             reason: format!("From {holes} drill holes, the high case is {spread:.1} times the low case."),
         },
-        next: if untested > 0 {
-            format!("Drill the {untested} ranked targets that no hole has tested yet, best first.")
-        } else {
-            "Drill between the holes to narrow the range.".into()
+        next: {
+            let spot = exploration::where_next(&model, 0.5, 2.6, 1);
+            let first = spot.first().map_or("Drill between the holes to narrow the range.".to_string(), |s| format!(
+                "Drill first at {:.0} E, {:.0} N: the blocks under it are the closest call at the cut-off, with the most gold at stake.",
+                s.x, s.y
+            ));
+            if untested > 0 {
+                format!("{first} Then drill the {untested} ranked targets that no hole has tested yet.")
+            } else {
+                first
+            }
         },
         source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", reals.len()),
         working: "/exploration",
@@ -296,20 +304,47 @@ pub fn steps(p: &Project) -> Vec<Step> {
         },
     };
     // Step 5: the money, and the call.
-    let worth = match processing::run(p, &processing::Settings::from(&p.saved("gold")))
+    let gs = processing::Settings::from(&p.saved("gold"));
+    let worth = match processing::run(p, &gs)
         .ok()
-        .and_then(|o| o.summary.map(|s| (s, o.npvs.len())))
+        .and_then(|o| o.summary.map(|s| (s, o.npvs)))
     {
-        Some((s, n)) => {
-            let (call, next) = match s.p_positive {
-                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan."),
-                x if x >= 0.5 => ("Test more before you commit", "Do the drilling in step 3 and the testwork in step 4 first; they narrow the range most."),
-                _ => ("Walk away", "Stop spending here and test the next target from step 1."),
+        Some((s, npvs)) => {
+            let n = npvs.len();
+            let (mut call, mut next) = match s.p_positive {
+                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
+                x if x >= 0.5 => ("Test more before you commit", "Do the drilling in step 3 and the testwork in step 4 first; they narrow the range most.".to_string()),
+                _ => ("Walk away", "Stop spending here and test the next target from step 1.".to_string()),
+            };
+            let d = drilling(p, &gs, &npvs);
+            let drill = match &d {
+                Some(d) if d.evsi.value > d.cost => {
+                    // The holes pay for themselves: drilling is the call.
+                    call = "Drill before you commit";
+                    next = format!(
+                        "Drill {:.0} more holes of {:.0} m across the deposit, load the assays in step 3, and look again.",
+                        gs.holes, gs.hole_m
+                    );
+                    format!(
+                        " More drilling is worth at most {}. {:.0} holes would add about {}, more than their cost of {}.",
+                        processing::money(d.evpi), gs.holes, processing::money(d.evsi.value), processing::money(d.cost)
+                    )
+                }
+                Some(d) => {
+                    if s.p_positive >= 0.5 && s.p_positive < 0.8 {
+                        next = "Do the testwork in step 4 first; drilling would not pay for itself here.".into();
+                    }
+                    format!(
+                        " More drilling is worth at most {}. {:.0} holes would add about {} against their cost of {}, so they are not worth drilling.",
+                        processing::money(d.evpi), gs.holes, processing::money(d.evsi.value), processing::money(d.cost)
+                    )
+                }
+                None => String::new(),
             };
             Step {
                 title: "Is it worth it",
                 answer: format!(
-                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.",
+                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.{drill}",
                     processing::money(s.p50), s.p_positive * 100.0
                 ),
                 confidence: Confidence {
@@ -320,8 +355,14 @@ pub fn steps(p: &Project) -> Vec<Step> {
                     },
                     reason: format!("The worst tenth of futures average {}.", processing::money(s.cvar10)),
                 },
-                next: next.into(),
-                source: "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23)".into(),
+                next,
+                source: format!(
+                    "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}",
+                    d.map_or(String::new(), |d| format!(
+                        "; {}: regression on the new holes' mean grade, R² {:.2}",
+                        voi::ENGINE, d.evsi.r2[0]
+                    ))
+                ),
                 working: "/processing",
                 inputs: &["collars", "surveys", "assays", "settings:gold"],
             }
@@ -342,6 +383,50 @@ pub fn steps(p: &Project) -> Vec<Step> {
     let mut steps = vec![where_to_test(), data_step, there, process, worth];
     cap_the_call(&mut steps);
     steps
+}
+
+/// What a drilling programme is worth to the step 5 call (E7).
+#[derive(Debug)]
+pub struct Drilling {
+    pub evpi: f64,
+    pub evsi: voi::Evsi,
+    pub cost: f64,
+}
+
+/// Value the programme in `s` against the two actions "build" (NPV of run r)
+/// and "walk away" (0). The new holes tell us run r's mean grade, with noise.
+pub fn drilling(p: &Project, s: &processing::Settings, npvs: &[f64]) -> Option<Drilling> {
+    if s.source != "estimate" {
+        return None;
+    }
+    let m = p.model_with(s.method);
+    let reals = exploration::realisations(&m, s.cutoff, 2.6, 0.08, 0.15);
+    let g = &m.composite_grades;
+    if reals.len() != npvs.len() || g.len() < 2 {
+        return None;
+    }
+    let mean = g.iter().sum::<f64>() / g.len() as f64;
+    let sd = (g.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (g.len() - 1) as f64).sqrt();
+    // shortcut: new composites count as independent, so the signal is too sharp; upgrade to a kriging update once holes are sited.
+    let noise = sd / (s.holes * s.hole_m / project::COMPOSITE_M).sqrt();
+    let signal: Vec<f64> = reals
+        .iter()
+        .enumerate()
+        .map(|(i, r)| {
+            let mut rng = Realisation {
+                index: i as u32,
+                seed: exploration::SEED,
+            }
+            .stream("E7 new holes");
+            r.grade + noise * rng.next_normal()
+        })
+        .collect();
+    let values: Vec<Vec<f64>> = npvs.iter().map(|&v| vec![v, 0.0]).collect();
+    Some(Drilling {
+        evpi: voi::evpi(&values),
+        evsi: voi::evsi(&values, &signal)?,
+        cost: s.holes * s.hole_m * s.drill_usd_m,
+    })
 }
 
 /// The call can be no surer than the weakest step under it (steps 2 to 4,
@@ -643,6 +728,50 @@ mod tests {
         );
         assert_ne!(before[4].answer, after[4].answer);
         assert_eq!(basis(&p, after[4].inputs), "partly yours");
+    }
+
+    #[test]
+    fn step_three_names_the_best_spot_to_drill() {
+        let p = Project::demo();
+        let best = &exploration::where_next(&p.model(), 0.5, 2.6, 1)[0];
+        let s = steps(&p);
+        let at = format!("{:.0} E, {:.0} N", best.x, best.y);
+        assert!(s[2].next.contains(&at), "{} lacks {at}", s[2].next);
+    }
+
+    #[test]
+    fn drilling_is_valued_against_its_cost() {
+        let mut p = Project::demo();
+        // The demo ore pays in every run: no data can change the call.
+        let s = steps(&p);
+        assert!(s[4].answer.contains("worth at most"), "{}", s[4].answer);
+        let gs = processing::Settings::from(&HashMap::new());
+        let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
+        assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
+        assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
+        // At US$1,100/oz the call is a coin-flip, so drilling has value.
+        let q = HashMap::from([("price".to_string(), "1100".to_string())]);
+        p.save_settings("gold", &q);
+        let gs = processing::Settings::from(&q);
+        let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
+        assert!(d.evpi > 1e6, "evpi {}", d.evpi);
+        assert!(
+            d.evsi.value > 0.0 && d.evsi.value <= d.evpi + 3.0 * d.evsi.se,
+            "{d:?}"
+        );
+        assert!(d.evsi.r2[0] > 0.1, "{:?}", d.evsi.r2);
+        let s = steps(&p);
+        assert!(
+            s[4].answer.starts_with("Drill before you commit"),
+            "{}",
+            s[4].answer
+        );
+        assert!(
+            s[4].next.starts_with("Drill 10 more holes"),
+            "{}",
+            s[4].next
+        );
+        assert!(s[4].source.contains("E7"), "{}", s[4].source);
     }
 
     #[test]

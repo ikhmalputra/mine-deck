@@ -4,7 +4,7 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty,
+    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty, voi,
 };
 
 /// How a result is compared with its reference.
@@ -53,8 +53,35 @@ impl Check {
     }
 }
 
+/// E7 against the normal–normal two-action problem: θ ~ N(2, 5²), a sample
+/// X = θ + N(0, 4²), act for θ or walk away for 0. Returns the closed form
+/// and the Monte Carlo result with its standard error, for EVPI then EVSI.
+fn voi_case() -> [(f64, f64, f64); 2] {
+    let (mu0, sd0, noise) = (2.0, 5.0, 4.0);
+    let mut rng = mine_deck_platform::SplitMix64::new(20_261_207);
+    let n = 100_000;
+    let (mut v, mut x) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for _ in 0..n {
+        let t = mu0 + sd0 * rng.next_normal();
+        v.push(vec![t, 0.0]);
+        x.push(t + noise * rng.next_normal());
+    }
+    let (pi, si) = voi::normal_two_action(mu0, sd0, noise);
+    // EVPI per run: the best action less acting (acting is best on average).
+    let d: Vec<f64> = v.iter().map(|r| r[0].max(0.0) - r[0]).collect();
+    let m = d.iter().sum::<f64>() / n as f64;
+    let se_pi = (d.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n * (n - 1)) as f64).sqrt();
+    let e = voi::evsi(&v, &x).unwrap_or(voi::Evsi {
+        value: f64::NAN,
+        r2: Vec::new(),
+        se: 0.0,
+    });
+    [(pi, voi::evpi(&v), se_pi), (si, e.value, e.se)]
+}
+
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
+    let [voi_pi, voi_si] = voi_case();
     let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
 
     let r = 100.0;
@@ -324,6 +351,20 @@ pub fn checks() -> Vec<Check> {
                 &crate::claims::check(crate::claims::PREREGISTRATION),
             ))),
             tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: voi::ENGINE,
+            reference: "Normal–normal two-action problem (Raiffa and Schlaifer 1961), μ0 2, σ0 5: EVPI from 100,000 runs, within 3 Monte Carlo SE",
+            expected: voi_pi.0,
+            got: voi_pi.1,
+            tolerance: Tolerance::Abs(3.0 * voi_pi.2),
+        },
+        Check {
+            engine: voi::ENGINE,
+            reference: "The same problem with a sample of noise σ 4: EVSI by regression, within 3 Monte Carlo SE",
+            expected: voi_si.0,
+            got: voi_si.1,
+            tolerance: Tolerance::Abs(3.0 * voi_si.2),
         },
     ]
 }

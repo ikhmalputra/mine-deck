@@ -29,3 +29,4 @@ pub mod reference;
 pub mod replay;
 pub mod route;
 pub mod royalty;
+pub mod voi;
