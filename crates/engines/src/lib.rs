@@ -20,6 +20,7 @@ pub mod hvsr;
 pub mod kriging;
 pub mod learn;
 pub mod ledger;
+pub mod makuutu;
 pub mod metal;
 pub mod pit;
 pub mod prospectivity;
