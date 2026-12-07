@@ -23,7 +23,7 @@ pub const GRID: Grid = Grid {
 
 /// Settings from the page's controls.
 pub struct Settings {
-    pub weights: [f64; 5],
+    pub weights: [f64; 6],
     pub sd: f64,
     pub view: String,
     pub nogo: bool,
@@ -31,7 +31,7 @@ pub struct Settings {
     pub soil: bool,
 }
 
-pub const LAYERS: [(&str, &str, &str); 5] = [
+pub const LAYERS: [(&str, &str, &str); 6] = [
     (
         "soil",
         "Soil gold",
@@ -55,7 +55,12 @@ pub const LAYERS: [(&str, &str, &str); 5] = [
     (
         "magnetics",
         "Magnetic low",
-        "Demagnetised ground, where fluids altered the rock",
+        "Demagnetised ground, where fluids altered the rock (your survey from the geophysics table, kind mag, when loaded; otherwise the demo field)",
+    ),
+    (
+        "ip",
+        "IP chargeability high",
+        "Chargeable ground, where sulphides that carry gold sit (geophysics table, kind ip); flat until a survey is loaded",
     ),
 ];
 
@@ -69,6 +74,7 @@ impl Settings {
                 g("w_structure", 2.5),
                 g("w_rock", 1.5),
                 g("w_magnetics", 1.0),
+                g("w_ip", 1.5),
             ],
             sd: g("sd", 0.6).clamp(0.0, 3.0),
             view: q.get("view").cloned().unwrap_or_else(|| "ptop".into()),
@@ -110,6 +116,15 @@ fn anomaly(raw: &[Option<f64>]) -> Vec<f64> {
 
 /// IDW of `log10(value)` at each cell from point samples within 250 m.
 fn interpolate(pts: &[(f64, f64, f64)]) -> Vec<Option<f64>> {
+    let logs: Vec<_> = pts
+        .iter()
+        .map(|&(x, y, v)| (x, y, v.max(1e-3).log10()))
+        .collect();
+    idw(&logs)
+}
+
+/// IDW of the values themselves at each cell from points within 250 m.
+fn idw(pts: &[(f64, f64, f64)]) -> Vec<Option<f64>> {
     (0..GRID.len())
         .map(|c| {
             let (x, y) = GRID.centre(c);
@@ -119,7 +134,7 @@ fn interpolate(pts: &[(f64, f64, f64)]) -> Vec<Option<f64>> {
                 if d2 < 250.0 * 250.0 {
                     let wt = 1.0 / (d2 + 400.0);
                     w += wt;
-                    s += wt * v.max(1e-3).log10();
+                    s += wt * v;
                     n += 1;
                 }
             }
@@ -132,6 +147,26 @@ pub struct Evidence {
     pub layers: Vec<Layer>,
     pub soil_points: Vec<(f64, f64)>,
     pub coverage: f64,
+}
+
+/// Survey readings of one kind from the `geophysics` table: (x, y, value).
+fn survey(p: &Project, kind: &str) -> Vec<(f64, f64, f64)> {
+    let Some(t) = p.table("geophysics") else {
+        return Vec::new();
+    };
+    let (Some(cx), Some(cy), Some(ck), Some(cv)) =
+        (t.col("x"), t.col("y"), t.col("kind"), t.col("value"))
+    else {
+        return Vec::new();
+    };
+    t.rows
+        .iter()
+        .filter(|r| {
+            r.get(ck)
+                .is_some_and(|k| k.trim().eq_ignore_ascii_case(kind))
+        })
+        .filter_map(|r| Some((num(r.get(cx)?)?, num(r.get(cy)?)?, num(r.get(cv)?)?)))
+        .collect()
 }
 
 pub fn evidence(p: &Project, s: &Settings) -> Evidence {
@@ -176,14 +211,20 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
             })
             .collect(),
         {
-            let m: Vec<Option<f64>> = (0..GRID.len())
-                .map(|c| {
-                    let (x, y) = GRID.centre(c);
-                    Some(-demo::magnetics(x, y))
-                })
-                .collect();
+            let mag = survey(p, "mag");
+            let m: Vec<Option<f64>> = if mag.is_empty() {
+                (0..GRID.len())
+                    .map(|c| {
+                        let (x, y) = GRID.centre(c);
+                        Some(-demo::magnetics(x, y))
+                    })
+                    .collect()
+            } else {
+                idw(&mag).into_iter().map(|v| v.map(|v| -v)).collect()
+            };
             ranked(&m)
         },
+        ranked(&idw(&survey(p, "ip"))),
     ];
     if s.nogo {
         for c in 0..GRID.len() {
@@ -411,7 +452,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         h1 { "Discovery centre" }
         (crate::peninsula::section(q.get("pv").map_or("rank", String::as_str)))
         h2 style="margin-top:28px" { "The demo tenement" }
-        p.lede { "The tenement in 3-D. Watch five kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
+        p.lede { "The tenement in 3-D. Watch six kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
         (crate::live::discovery_hero(q))
         details.deep {
         summary { "Behind the map: evidence layers, the flat map, ranked targets and where to sample next" }
@@ -514,4 +555,48 @@ fn why(map: &Map, n: &NextSample) -> String {
     let c = j * GRID.nx + i.min(GRID.nx - 1);
     let p = map.p_top.get(c).copied().unwrap_or(0.0);
     format!("{:.0}% chance of a target, no sample nearby", p * 100.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn cell(x: f64, y: f64) -> usize {
+        ((y - GRID.y0) / GRID.cell) as usize * GRID.nx + ((x - GRID.x0) / GRID.cell) as usize
+    }
+
+    fn layer<'a>(ev: &'a Evidence, name: &str) -> &'a [f64] {
+        &ev.layers
+            .iter()
+            .find(|l| l.name == name)
+            .expect(name)
+            .values
+    }
+
+    #[test]
+    fn a_loaded_survey_drives_the_geophysics_layers() {
+        let mut p = Project::demo();
+        // No-go ground zeroes every layer; switch it off to see the layers alone.
+        let s = Settings::from(&HashMap::from([("nogo".to_string(), "off".to_string())]));
+        let before = evidence(&p, &s);
+        // No IP survey yet: the layer is flat, so it cannot move the ranking.
+        let ip = layer(&before, "ip");
+        assert!(ip.iter().all(|v| *v == ip[0]), "flat without a survey");
+        let csv = "x,y,kind,value\n\
+                   1000,1000,mag,-250\n3000,2000,mag,180\n\
+                   2000,1500,ip,32\n500,2500,ip,3\n";
+        crate::data::import(&mut p, "geophysics", "replace", csv).unwrap();
+        let after = evidence(&p, &s);
+        let (mag, ip) = (layer(&after, "magnetics"), layer(&after, "ip"));
+        // A magnetic low is favourable; a chargeability high is favourable.
+        assert!(mag[cell(1000.0, 1000.0)] > mag[cell(3000.0, 2000.0)]);
+        assert!(ip[cell(2000.0, 1500.0)] > ip[cell(500.0, 2500.0)]);
+        // Magnetic readings must not leak into the IP layer: no IP reading there.
+        assert_eq!(ip[cell(1000.0, 1000.0)], 0.5);
+        assert_ne!(
+            layer(&before, "magnetics"),
+            mag,
+            "the survey replaces the demo field"
+        );
+    }
 }

@@ -1,5 +1,5 @@
 // Mine Deck: the Discovery centre on the shared stage. The tenement under
-// its rainforest, the five evidence layers hanging above it like sheets of
+// its rainforest, the evidence layers hanging above it like sheets of
 // glass and settling into one map of where gold is likely, and the weight
 // draws behind that map played one by one. Every number comes from
 // /discovery/scene.json (E5); the draws are the engine's own, so after the
@@ -226,7 +226,7 @@
     var untested = s.targets.filter(function (x) { return !x.tested; }).length;
     if (mode === 'stack') {
       ui.kpi([[s.targets.length, 'targets'], [sure + '<small style="font-size:12px;color:#8d959e"> / ' + s.targets.length + '</small>', 'sure either way', 'gold'], [untested, 'not yet drilled', 'cyan']]);
-      if (t < 5) { sub = 'Five kinds of evidence, each scored 0 to 1.'; txt = 'Five kinds of evidence hang over the 4 × 3 km tenement, each scored from 0 (dark) to 1 (bright gold): ' + L.map(function (l) { return l.label.toLowerCase() + ' (weight ' + l.weight.toFixed(1) + ')'; }).join(', ') + '. The more solid a sheet, the more it counts. Press play to settle them onto the ground.'; }
+      if (t < 5) { var kinds = (['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][L.length] || L.length) + ' kinds of evidence'; sub = kinds + ', each scored 0 to 1.'; txt = kinds + ' hang over the 4 × 3 km tenement, each scored from 0 (dark) to 1 (bright gold): ' + L.map(function (l) { return l.label.toLowerCase() + ' (weight ' + l.weight.toFixed(1) + ')'; }).join(', ') + '. The more solid a sheet, the more it counts. Press play to settle them onto the ground.'; }
       else if (t < 97) { sub = 'Settling the sheets onto the ground…'; txt = 'Merging: every spot on the ground takes the weighted average of the sheets above it, so a place bright in heavily weighted layers ends up glowing gold on the map.'; }
       else { sub = 'Gold where gold is likely; beacons mark the targets.'; txt = 'The combined map, draped over the forest. ' + (T ? 'Target 1 (' + T.rock.toLowerCase() + ', ' + (T.tested ? 'already drilled' : 'not yet drilled') + ') has a ' + pct(T.p_top) + ' chance of being in the top ' + share + '% of the ground. ' : '') + this.doubt() + 'The ' + s.next.length + ' cyan beacons are where one more soil sample would settle the most doubt. White posts are drill collars; the red line is the forest reserve, which scores nothing.'; }
     } else {

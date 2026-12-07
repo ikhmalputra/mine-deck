@@ -1096,12 +1096,13 @@ fn log(p: &Project) -> Markup {
 }
 
 /// The tables the deck reads: name, the columns it needs, and who uses it.
-pub const INPUTS: [(&str, &str, &str); 7] = [
+pub const INPUTS: [(&str, &str, &str); 8] = [
     ("collars", "hole_id, x, y, z, azimuth, dip, depth (status = planned is skipped)", "Exploration"),
     ("surveys", "hole_id, depth, azimuth, dip", "Exploration"),
     ("assays", "hole_id, from, to, au_ppm, and optionally domain, batch", "Exploration, Processing"),
     ("qaqc", "control_id, batch, type (CRM, BLANK, DUP), standard, value, certified, sd, detection_limit, original_id, original_value", "Data (quality)"),
     ("soil", "x, y, au_ppb, as_ppm", "Discovery"),
+    ("geophysics", "x, y, kind, value: kind mag is total magnetic intensity (nT), kind ip is chargeability (mV/V). Export the XYZ grid from your survey software.", "Discovery"),
     ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant)", "Processing, journey steps 4 and 5"),
     ("ore_tests", "sample_id, direct, preg_robbed, carbonate, sulphide, locked (diagnostic leach, % of the gold), and optionally grg (gravity-recoverable gold, %)", "Journey step 4"),
 ];
