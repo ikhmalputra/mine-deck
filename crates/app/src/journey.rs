@@ -232,7 +232,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
         inputs: &["collars", "surveys", "assays"],
     };
     // Step 4: which plant route, and how sure.
-    let rs = route_page::Settings::from(&empty);
+    let rs = route_page::Settings::from(&p.saved("route"));
     let tests = ore_tests(p);
     let mut ore = rs.ore;
     if let Some((_, Some(g), _)) = &tests {
@@ -279,7 +279,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 },
                 source: format!("E17 route selection over six gold routes at US${:.0}/oz", rs.price),
                 working: "/processing?tab=route",
-                inputs: &["ore_tests"],
+                inputs: &["ore_tests", "settings:route"],
             }
         }
         [] => Step {
@@ -292,11 +292,11 @@ pub fn steps(p: &Project) -> Vec<Step> {
             next: "Check the ore profile on the route tab.".into(),
             source: "E17 route selection".into(),
             working: "/processing?tab=route",
-            inputs: &["ore_tests"],
+            inputs: &["ore_tests", "settings:route"],
         },
     };
     // Step 5: the money, and the call.
-    let worth = match processing::run(p, &processing::Settings::from(&empty))
+    let worth = match processing::run(p, &processing::Settings::from(&p.saved("gold")))
         .ok()
         .and_then(|o| o.summary.map(|s| (s, o.npvs.len())))
     {
@@ -323,7 +323,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 next: next.into(),
                 source: "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23)".into(),
                 working: "/processing",
-                inputs: &["collars", "surveys", "assays"],
+                inputs: &["collars", "surveys", "assays", "settings:gold"],
             }
         }
         None => Step {
@@ -336,7 +336,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
             next: "Finish step 3 first.".into(),
             source: "E24 cash flow with royalty and tax".into(),
             working: "/processing",
-            inputs: &["collars", "surveys", "assays"],
+            inputs: &["collars", "surveys", "assays", "settings:gold"],
         },
     };
     let mut steps = vec![where_to_test(), data_step, there, process, worth];
@@ -382,8 +382,16 @@ pub fn basis(p: &Project, inputs: &[&str]) -> &'static str {
     if inputs.is_empty() {
         return "public data";
     }
-    let has = |t: &&str| p.table(t).is_some_and(|t| !t.rows.is_empty());
-    let yours = inputs.iter().filter(|t| has(t) && p.is_yours(t)).count();
+    // "settings:gold" is the settings saved from one page, which only the user can save.
+    let page = |t: &str| {
+        t.strip_prefix("settings:")
+            .map(|pg| !p.saved(pg).is_empty())
+    };
+    let has = |t: &&str| page(t).unwrap_or_else(|| p.table(t).is_some_and(|t| !t.rows.is_empty()));
+    let yours = inputs
+        .iter()
+        .filter(|t| has(t) && (page(t).is_some() || p.is_yours(t)))
+        .count();
     match yours {
         n if n == inputs.len() => "your data",
         0 if !inputs.iter().any(has) => "assumed",
@@ -551,7 +559,7 @@ mod tests {
                    MT1,30,5,3,55,7,10\nMT2,32,4,4,53,7,12\nMT3,28,6,3,56,7,8\n";
         crate::data::import(&mut p, "ore_tests", "replace", csv).unwrap();
         let after = steps(&p).remove(3);
-        assert_eq!(basis(&p, after.inputs), "your data");
+        assert_eq!(basis(&p, after.inputs), "partly yours");
         assert!(before.answer.contains("CIL"), "{}", before.answer);
         assert!(!after.answer.contains("CIL"), "{}", after.answer);
         assert!(
@@ -611,6 +619,30 @@ mod tests {
         if weakest == 0 {
             assert!(!s[4].answer.starts_with("Go"), "{}", s[4].answer);
         }
+    }
+
+    #[test]
+    fn saved_settings_reach_the_journey() {
+        let mut p = Project::demo();
+        let before = steps(&p);
+        let f = |pairs: &[(&str, &str)]| -> HashMap<String, String> {
+            pairs
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect()
+        };
+        p.save_settings("route", &f(&[("price", "1500")]));
+        // Step 5 reads the gold plant's settings, so route settings alone leave it on demo.
+        assert_eq!(basis(&p, steps(&p)[4].inputs), "demo data");
+        p.save_settings("gold", &f(&[("price", "900")]));
+        let after = steps(&p);
+        assert!(
+            after[3].source.contains("US$1500/oz"),
+            "{}",
+            after[3].source
+        );
+        assert_ne!(before[4].answer, after[4].answer);
+        assert_eq!(basis(&p, after[4].inputs), "partly yours");
     }
 
     #[test]

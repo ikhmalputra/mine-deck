@@ -242,6 +242,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         h1 { "Processing centre" }
         p.lede { "Turn rock into product on paper first. Choose the gold route the ore calls for and test it against the four Pahang mines, balance the plant to the gram and carry it to NPV, or follow ion-adsorption clay through leach, purification and solvent extraction element by element." }
         nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
+        @if let Some(m) = q.get("msg") { div.flash { (m) } }
         @match tab {
             "route" => (crate::route_page::page(q)),
             "ree" => (crate::ree_page::page(p, q)),
@@ -260,6 +261,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
         summary { "Behind the simulation: feed, plant and money settings, the balance to the gram, and NPV" }
         form.live action="/processing" {
             input type="hidden" name="tab" value="gold";
+            div.row style="margin-bottom:10px" { button.sec formaction="/settings" formmethod="post" { "Save as my settings" } span.small.muted { "This page and the journey will start from them." } }
             div.grid.side {
                 div {
                     div.card {

@@ -271,6 +271,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         (sx_hero())
         form.live action="/processing" {
             input type="hidden" name="tab" value="ree";
+            div.row style="margin-bottom:10px" { button.sec formaction="/settings" formmethod="post" { "Save as my settings" } span.small.muted { "This page and the journey will start from them." } }
             details.deep {
             summary { "Behind the simulation: feed, leach and purification, the SX design, money, and what moves the NPV" }
             div.grid.side {

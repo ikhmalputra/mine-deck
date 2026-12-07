@@ -163,7 +163,7 @@ async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
         &p,
         Nav::Processing,
         "Processing centre",
-        processing::page(&p, &q),
+        processing::page(&p, &with_saved(&p, &q)),
     )
 }
 
@@ -174,6 +174,37 @@ fn back_with(back: Option<&String>, fallback: String, key: &str, msg: &str) -> R
         .unwrap_or(fallback);
     let sep = if base.contains('?') { '&' } else { '?' };
     Redirect::to(&format!("{base}{sep}{key}={}", data::enc(msg)))
+}
+
+/// A Processing tab opens on the user's saved settings; once they edit the
+/// form, the form wins.
+fn with_saved(p: &Project, q: &HashMap<String, String>) -> HashMap<String, String> {
+    if q.keys()
+        .any(|k| !["tab", "msg", "err"].contains(&k.as_str()))
+    {
+        return q.clone();
+    }
+    let mut m = p.saved(q.get("tab").map_or("gold", String::as_str));
+    m.extend(q.clone());
+    m
+}
+
+async fn save_settings(
+    State(s): State<Shared>,
+    Form(f): Form<HashMap<String, String>>,
+) -> Redirect {
+    let mut p = s.write().expect("lock");
+    let tab = f.get("tab").cloned().unwrap_or_else(|| "gold".into());
+    let n = p.save_settings(&tab, &f);
+    let back = format!("/processing?tab={}", data::enc(&tab));
+    back_with(
+        None,
+        back,
+        "msg",
+        &format!(
+            "Saved {n} settings for this page. The journey and this page now start from them."
+        ),
+    )
 }
 
 async fn data_op(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
@@ -323,6 +354,7 @@ async fn main() {
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
+        .route("/settings", post(save_settings))
         .route("/discovery/scene.json", get(discovery_json))
         .route("/discovery/peninsula.png", get(peninsula_png))
         .route("/data/scene.json", get(data_json))
@@ -371,6 +403,37 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[test]
+    fn saved_settings_replace_per_page_and_seed_the_form() {
+        let mut p = Project::demo();
+        p.save_settings(
+            "route",
+            &q(&[("tab", "route"), ("price", "1500"), ("nocn", "on")]),
+        );
+        p.save_settings("gold", &q(&[("tab", "gold"), ("price", "2000")]));
+        // Saved again with the no-cyanide box unticked: the old tick must go.
+        p.save_settings("route", &q(&[("tab", "route"), ("price", "1600")]));
+        let r = p.saved("route");
+        assert_eq!(r.get("price").map(String::as_str), Some("1600"));
+        assert!(!r.contains_key("nocn") && !r.contains_key("tab"), "{r:?}");
+        assert_eq!(
+            p.saved("gold").get("price").map(String::as_str),
+            Some("2000")
+        );
+        assert!(p.is_yours("settings"));
+        // A tab opens on the saved settings; editing the form overrides them.
+        let open = with_saved(&p, &q(&[("tab", "route")]));
+        assert_eq!(open.get("price").map(String::as_str), Some("1600"));
+        let edit = with_saved(&p, &q(&[("tab", "route"), ("price", "3000")]));
+        assert_eq!(edit.get("price").map(String::as_str), Some("3000"));
+        // A box saved ticked, then unticked while editing, stays unticked.
+        p.save_settings("route", &q(&[("price", "1600"), ("nocn", "on")]));
+        assert!(!with_saved(&p, &q(&[("tab", "route"), ("price", "1600")])).contains_key("nocn"));
+        assert!(processing::page(&p, &open)
+            .into_string()
+            .contains("Save as my settings"));
     }
 
     #[test]
