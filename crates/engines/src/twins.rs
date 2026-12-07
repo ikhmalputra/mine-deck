@@ -30,6 +30,13 @@ pub const PREREGISTRATION: &str = include_str!("../fixtures/twins/preregistratio
 /// Its revision hash at freezing.
 pub const FROZEN_HASH: &str = "cdb7dfbd4ea1c4a2";
 
+/// Version 2, frozen after version 1's result was seen: the call reads each
+/// kriged cell as a lognormal grade.
+pub const PREREGISTRATION_V2: &str = include_str!("../fixtures/twins/preregistration_v2.json");
+
+/// Version 2's revision hash at freezing.
+pub const FROZEN_HASH_V2: &str = "a6b78a59ff170295";
+
 /// The result of `mine-deck twins`, saved once and pinned.
 pub const RESULT: &str = include_str!("../fixtures/twins/result.json");
 
@@ -893,6 +900,10 @@ mod tests {
         assert_eq!(
             crate::replay::preregistration_hash(PREREGISTRATION),
             FROZEN_HASH
+        );
+        assert_eq!(
+            crate::replay::preregistration_hash(PREREGISTRATION_V2),
+            FROZEN_HASH_V2
         );
     }
 
