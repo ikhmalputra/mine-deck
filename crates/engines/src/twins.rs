@@ -21,13 +21,17 @@ use serde_json::Value;
 
 use crate::economics::{self, Year};
 use crate::estimate::Point;
-use crate::kriging::{self, Variogram};
+use crate::kriging::{self, Search, Variogram};
+use crate::voi;
 
 /// The frozen pre-registration.
 pub const PREREGISTRATION: &str = include_str!("../fixtures/twins/preregistration.json");
 
 /// Its revision hash at freezing.
 pub const FROZEN_HASH: &str = "cdb7dfbd4ea1c4a2";
+
+/// The result of `mine-deck twins`, saved once and pinned.
+pub const RESULT: &str = include_str!("../fixtures/twins/result.json");
 
 /// Cells per side of the square.
 pub const N: usize = 40;
@@ -305,6 +309,477 @@ pub fn centre(c: usize) -> (f64, f64) {
     (((c % N) as f64 + 0.5) * CELL, ((c / N) as f64 + 0.5) * CELL)
 }
 
+/// The shared drilling and decision rules.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Rules {
+    /// Go when P(NPV > 0) is at least this.
+    pub go: f64,
+    /// Stop when P(NPV > 0) is at most this.
+    pub stop: f64,
+    /// Holes in a batch.
+    pub batch: usize,
+    /// Most holes drilled.
+    pub cap: usize,
+    /// Grid spacings, in cells, coarse to fine; the first is the start.
+    pub spacings: Vec<usize>,
+    /// Seed that orders each finer spacing's new cells.
+    pub grid_seed: u64,
+    /// Least distance between VOI holes, in cells.
+    pub clearance_cells: f64,
+    /// Most data used to krige a cell.
+    pub max_data: usize,
+    /// Normal quantiles used for the NPV draws.
+    pub quantiles: usize,
+}
+
+/// The rules from a pre-registration text.
+pub fn rules(text: &str) -> Rules {
+    let p: Value = serde_json::from_str(text).expect("pre-registration parses");
+    let r = &p["rules"];
+    let u = |k: &str| r[k].as_u64().unwrap_or_else(|| panic!("{k}"));
+    Rules {
+        go: r["go"].as_f64().expect("go"),
+        stop: r["stop"].as_f64().expect("stop"),
+        batch: u("batch") as usize,
+        cap: u("cap") as usize,
+        spacings: r["grid_spacings_cells"]
+            .as_array()
+            .expect("spacings")
+            .iter()
+            .map(|v| v.as_u64().expect("spacing") as usize)
+            .collect(),
+        grid_seed: u("grid_seed"),
+        clearance_cells: r["voi_clearance_cells"].as_f64().expect("clearance"),
+        max_data: u("max_data") as usize,
+        quantiles: u("npv_quantiles") as usize,
+    }
+}
+
+/// Every grid cell in drilling order: the coarsest spacing row by row, then
+/// each finer spacing's new cells in an order shuffled once with the seed.
+pub fn grid_order(r: &Rules) -> Vec<usize> {
+    let mut rng = SplitMix64::new(r.grid_seed);
+    let on = |c: usize, s: usize| (c % N) % s == 4 % s && (c / N) % s == 4 % s;
+    let mut out: Vec<usize> = (0..N * N).filter(|&c| on(c, r.spacings[0])).collect();
+    let mut levels = r.spacings[1..].to_vec();
+    levels.push(1);
+    for s in levels {
+        let mut new: Vec<usize> = (0..N * N)
+            .filter(|&c| on(c, s) && !out.contains(&c))
+            .collect();
+        for i in (1..new.len()).rev() {
+            new.swap(i, (rng.next_u64() % (i as u64 + 1)) as usize);
+        }
+        out.extend(new);
+    }
+    out
+}
+
+/// Holes both strategies start with: the coarsest spacing.
+pub fn start(r: &Rules) -> usize {
+    let s = r.spacings[0];
+    let per_side = (0..N).filter(|p| p % s == 4 % s).count();
+    per_side * per_side
+}
+
+/// Kriged grades and the area mean, with standard deviations.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Estimate {
+    /// Kriged grade by cell.
+    pub grade: Vec<f64>,
+    /// Kriging standard deviation by cell.
+    pub sd: Vec<f64>,
+    /// Block-kriged mean of the whole square.
+    pub mean: f64,
+    /// Its kriging standard deviation.
+    pub mean_sd: f64,
+}
+
+/// Ordinary kriging of the assays at `holes`.
+pub fn estimate(m: &Mineral, r: &Rules, assay: &[f64], holes: &[usize]) -> Estimate {
+    let v = m.variogram.expect("frozen variogram");
+    let pts: Vec<Point> = holes
+        .iter()
+        .map(|&c| {
+            let (x, y) = centre(c);
+            Point {
+                x,
+                y,
+                z: 0.0,
+                grade: assay[c],
+            }
+        })
+        .collect();
+    let side = N as f64 * CELL;
+    let whole = Search {
+        max: pts.len(),
+        radius: f64::INFINITY,
+        disc: kriging::discretise(side, side, 0.0, 8, 8, 1),
+    };
+    let k = kriging::krige_at(&pts, side / 2.0, side / 2.0, 0.0, &v, &whole)
+        .expect("two or more holes");
+    // The variogram is relative: variances scale with the mean squared.
+    let scale = k.est.max(0.0).powi(2);
+    let point = Search {
+        max: r.max_data,
+        radius: f64::INFINITY,
+        disc: vec![(0.0, 0.0, 0.0)],
+    };
+    let (grade, sd) = (0..N * N)
+        .map(|c| {
+            let (x, y) = centre(c);
+            let p = kriging::krige_at(&pts, x, y, 0.0, &v, &point).expect("two or more holes");
+            (p.est, (p.variance * scale).sqrt())
+        })
+        .unzip();
+    Estimate {
+        grade,
+        sd,
+        mean: k.est,
+        mean_sd: (k.variance * scale).sqrt(),
+    }
+}
+
+/// The standard normal quantile at `p` (bisection on `voi::cdf`).
+fn probit(p: f64) -> f64 {
+    let (mut lo, mut hi) = (-10.0, 10.0);
+    for _ in 0..80 {
+        let mid = 0.5 * (lo + hi);
+        if voi::cdf(mid) < p {
+            lo = mid;
+        } else {
+            hi = mid;
+        }
+    }
+    0.5 * (lo + hi)
+}
+
+/// P(NPV > 0): the share of NPV draws above zero, each draw shifting every
+/// kriged cell by a normal quantile of the area mean's sd.
+pub fn p_positive(m: &Mineral, r: &Rules, e: &Estimate) -> f64 {
+    let k = r.quantiles;
+    let mut shifted = vec![0.0; e.grade.len()];
+    let above = (0..k)
+        .filter(|&i| {
+            let shift = probit((i as f64 + 0.5) / k as f64) * e.mean_sd;
+            for (s, g) in shifted.iter_mut().zip(&e.grade) {
+                *s = g + shift;
+            }
+            project_npv(m, &shifted) > 0.0
+        })
+        .count();
+    above as f64 / k as f64
+}
+
+/// A decision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Call {
+    /// Build.
+    Go,
+    /// Walk away.
+    Stop,
+}
+
+/// The call at P(NPV > 0) = `p`, or none (drill more).
+pub fn call(r: &Rules, p: f64) -> Option<Call> {
+    if p >= r.go {
+        Some(Call::Go)
+    } else if p <= r.stop {
+        Some(Call::Stop)
+    } else {
+        None
+    }
+}
+
+/// The next `n` VOI holes: undrilled cells with the most metal at stake,
+/// p(1 − p) × grade, at least the clearance from every hole and each other.
+pub fn voi_batch(m: &Mineral, r: &Rules, e: &Estimate, holes: &[usize], n: usize) -> Vec<usize> {
+    let mut scored: Vec<(usize, f64)> = (0..N * N)
+        .filter(|c| !holes.contains(c))
+        .map(|c| {
+            let (g, sd) = (e.grade[c], e.sd[c]);
+            let p = if sd > 0.0 {
+                1.0 - voi::cdf((m.cutoff - g) / sd)
+            } else if g >= m.cutoff {
+                1.0
+            } else {
+                0.0
+            };
+            (c, p * (1.0 - p) * g.max(0.0))
+        })
+        .collect();
+    scored.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0.cmp(&b.0)));
+    let clear = r.clearance_cells * CELL;
+    let far = |c: usize, others: &[usize]| {
+        let (x, y) = centre(c);
+        others.iter().all(|&o| {
+            let (ox, oy) = centre(o);
+            (x - ox).hypot(y - oy) >= clear
+        })
+    };
+    let mut out: Vec<usize> = Vec::with_capacity(n);
+    for &(c, _) in &scored {
+        if out.len() == n {
+            break;
+        }
+        if far(c, holes) && far(c, &out) {
+            out.push(c);
+        }
+    }
+    // shortcut: when the clearance leaves too few cells, the best remaining cells fill the batch.
+    for &(c, _) in &scored {
+        if out.len() == n {
+            break;
+        }
+        if !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
+/// Where the holes go.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Strategy {
+    /// The regular grid, coarse to fine.
+    Grid,
+    /// E7's where-next score.
+    Voi,
+}
+
+/// One drilling run on one twin.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Run {
+    /// Holes drilled when the call was made, or the cap.
+    pub holes: usize,
+    /// The call, or none by the cap.
+    pub call: Option<Call>,
+}
+
+/// Drills a twin batch by batch until a call or the cap.
+pub fn drill(m: &Mineral, r: &Rules, t: &Twin, s: Strategy) -> Run {
+    let order = grid_order(r);
+    let mut holes = order[..start(r)].to_vec();
+    loop {
+        let e = estimate(m, r, &t.assay, &holes);
+        if let Some(c) = call(r, p_positive(m, r, &e)) {
+            return Run {
+                holes: holes.len(),
+                call: Some(c),
+            };
+        }
+        if holes.len() >= r.cap {
+            return Run {
+                holes: holes.len(),
+                call: None,
+            };
+        }
+        let n = r.batch.min(r.cap - holes.len());
+        let next = match s {
+            Strategy::Grid => order
+                .iter()
+                .copied()
+                .filter(|c| !holes.contains(c))
+                .take(n)
+                .collect(),
+            Strategy::Voi => voi_batch(m, r, &e, &holes, n),
+        };
+        holes.extend(next);
+    }
+}
+
+/// A value with a 95% interval.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Band {
+    /// Point value.
+    pub value: f64,
+    /// Lower end.
+    pub lo: f64,
+    /// Upper end.
+    pub hi: f64,
+}
+
+const Z95: f64 = 1.959_964;
+
+/// The Wilson score interval for `k` of `n` (Wilson 1927; Newcombe 1998).
+pub fn wilson(k: usize, n: usize) -> Band {
+    if n == 0 {
+        return Band {
+            value: f64::NAN,
+            lo: 0.0,
+            hi: 1.0,
+        };
+    }
+    let (p, n) = (k as f64 / n as f64, n as f64);
+    let d = 1.0 + Z95 * Z95 / n;
+    let c = (p + Z95 * Z95 / (2.0 * n)) / d;
+    let h = Z95 * (p * (1.0 - p) / n + Z95 * Z95 / (4.0 * n * n)).sqrt() / d;
+    Band {
+        value: p,
+        lo: c - h,
+        hi: c + h,
+    }
+}
+
+/// The mean of paired differences with a normal 95% interval.
+pub fn paired(d: &[f64]) -> Band {
+    let n = d.len() as f64;
+    let mean = d.iter().sum::<f64>() / n;
+    let sd = (d.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt();
+    let h = Z95 * sd / n.sqrt();
+    Band {
+        value: mean,
+        lo: mean - h,
+        hi: mean + h,
+    }
+}
+
+/// One strategy's results over all twins.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Arm {
+    /// Calls made.
+    pub calls: usize,
+    /// Wrong calls.
+    pub wrong: usize,
+    /// Twins with no call by the cap.
+    pub no_call: usize,
+    /// Mean holes used (the cap when no call).
+    pub mean_holes: f64,
+    /// Mean holes to a correct call.
+    pub mean_holes_correct: f64,
+    /// Wrong calls / calls made.
+    pub wrong_rate: Band,
+    /// No call / all twins.
+    pub no_call_rate: Band,
+}
+
+fn arm(runs: &[(bool, Run)]) -> Arm {
+    let wrong = |&(economic, r): &(bool, Run)| {
+        matches!(
+            (economic, r.call),
+            (false, Some(Call::Go)) | (true, Some(Call::Stop))
+        )
+    };
+    let calls = runs.iter().filter(|(_, r)| r.call.is_some()).count();
+    let n_wrong = runs.iter().filter(|x| wrong(x)).count();
+    let correct: Vec<f64> = runs
+        .iter()
+        .filter(|x| x.1.call.is_some() && !wrong(x))
+        .map(|x| x.1.holes as f64)
+        .collect();
+    Arm {
+        calls,
+        wrong: n_wrong,
+        no_call: runs.len() - calls,
+        mean_holes: runs.iter().map(|x| x.1.holes as f64).sum::<f64>() / runs.len() as f64,
+        mean_holes_correct: correct.iter().sum::<f64>() / correct.len() as f64,
+        wrong_rate: wilson(n_wrong, calls),
+        no_call_rate: wilson(runs.len() - calls, runs.len()),
+    }
+}
+
+/// One mineral's Proof C result.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Report {
+    /// Mineral.
+    pub name: String,
+    /// Twins drilled.
+    pub twins: usize,
+    /// Twins whose true NPV is at or below zero.
+    pub uneconomic: usize,
+    /// The regular grid.
+    pub grid: Arm,
+    /// The VOI plan.
+    pub voi: Arm,
+    /// Grid holes minus VOI holes, paired by twin.
+    pub holes_saved: Band,
+    /// Share of twins where VOI used fewer holes than the grid.
+    pub voi_fewer: f64,
+}
+
+/// Drills the first `n` twins both ways, on all cores.
+pub fn report(m: &Mineral, r: &Rules, n: usize) -> Report {
+    let threads = std::thread::available_parallelism().map_or(1, |t| t.get());
+    let mut runs: Vec<(usize, bool, Run, Run)> = std::thread::scope(|sc| {
+        let handles: Vec<_> = (0..threads)
+            .map(|k| {
+                sc.spawn(move || {
+                    (k..n)
+                        .step_by(threads)
+                        .map(|i| {
+                            let t = twin(m, i);
+                            let g = drill(m, r, &t, Strategy::Grid);
+                            let v = drill(m, r, &t, Strategy::Voi);
+                            (i, t.npv > 0.0, g, v)
+                        })
+                        .collect::<Vec<_>>()
+                })
+            })
+            .collect();
+        handles
+            .into_iter()
+            .flat_map(|h| h.join().expect("twin thread"))
+            .collect()
+    });
+    runs.sort_by_key(|x| x.0);
+    let grid: Vec<(bool, Run)> = runs.iter().map(|x| (x.1, x.2)).collect();
+    let voi: Vec<(bool, Run)> = runs.iter().map(|x| (x.1, x.3)).collect();
+    let saved: Vec<f64> = runs
+        .iter()
+        .map(|x| x.2.holes as f64 - x.3.holes as f64)
+        .collect();
+    Report {
+        name: m.name.clone(),
+        twins: n,
+        uneconomic: runs.iter().filter(|x| !x.1).count(),
+        grid: arm(&grid),
+        voi: arm(&voi),
+        holes_saved: paired(&saved),
+        voi_fewer: saved.iter().filter(|&&d| d > 0.0).count() as f64 / n as f64,
+    }
+}
+
+fn band_json(b: &Band) -> Value {
+    serde_json::json!({ "value": b.value, "lo": b.lo, "hi": b.hi })
+}
+
+fn arm_json(a: &Arm) -> Value {
+    serde_json::json!({
+        "calls": a.calls,
+        "wrong": a.wrong,
+        "no_call": a.no_call,
+        "mean_holes": a.mean_holes,
+        "mean_holes_correct": a.mean_holes_correct,
+        "wrong_rate": band_json(&a.wrong_rate),
+        "no_call_rate": band_json(&a.no_call_rate),
+    })
+}
+
+/// The whole result as JSON, tied to the pre-registration's hash.
+pub fn result_json(reports: &[Report]) -> Value {
+    serde_json::json!({
+        "preregistration_hash": FROZEN_HASH,
+        "minerals": reports.iter().map(|r| serde_json::json!({
+            "name": r.name,
+            "twins": r.twins,
+            "uneconomic": r.uneconomic,
+            "grid": arm_json(&r.grid),
+            "voi": arm_json(&r.voi),
+            "holes_saved": band_json(&r.holes_saved),
+            "voi_fewer": r.voi_fewer,
+        })).collect::<Vec<_>>(),
+    })
+}
+
+/// Every twin of both minerals, as the pre-registration says.
+pub fn run_all() -> Vec<Report> {
+    let r = rules(PREREGISTRATION);
+    minerals(PREREGISTRATION)
+        .iter()
+        .map(|m| report(m, &r, m.twins))
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -446,6 +921,189 @@ mod tests {
             .filter(|&i| twin_with(&m, &shape(&m, i), median).npv <= 0.0)
             .count();
         assert_eq!(bad, 20);
+    }
+
+    fn rules_() -> Rules {
+        rules(PREREGISTRATION)
+    }
+
+    #[test]
+    fn the_grid_starts_at_400_m_and_refines_without_repeats() {
+        let r = rules_();
+        let o = grid_order(&r);
+        assert_eq!(start(&r), 9);
+        assert_eq!(o.len(), N * N);
+        let mut seen = o.clone();
+        seen.sort_unstable();
+        seen.dedup();
+        assert_eq!(seen.len(), N * N);
+        let on = |c: usize, s: usize| (c % N) % s == 4 % s && (c / N) % s == 4 % s;
+        assert!(o[..9].iter().all(|&c| on(c, 16)));
+        assert!(o[..25].iter().all(|&c| on(c, 8)));
+        assert!(o[..100].iter().all(|&c| on(c, 4)));
+        assert!(o[100..].iter().all(|&c| !on(c, 4)));
+        // The 200 m cells are shuffled, not row by row.
+        assert!(o[9..25].windows(2).any(|w| w[1] < w[0]));
+    }
+
+    #[test]
+    fn the_call_follows_the_thresholds() {
+        let r = rules_();
+        assert_eq!(call(&r, r.go), Some(Call::Go));
+        assert_eq!(call(&r, r.go - 1e-9), None);
+        assert_eq!(call(&r, r.stop + 1e-9), None);
+        assert_eq!(call(&r, r.stop), Some(Call::Stop));
+    }
+
+    #[test]
+    fn kriging_honours_the_holes_and_the_mean_lies_within_them() {
+        let (m, r) = (ree(), rules_());
+        let t = twin(&m, 3);
+        let holes = grid_order(&r)[..25].to_vec();
+        let e = estimate(&m, &r, &t.assay, &holes);
+        let a: Vec<f64> = holes.iter().map(|&c| t.assay[c]).collect();
+        let (lo, hi) = a
+            .iter()
+            .fold((f64::MAX, f64::MIN), |(l, h), &v| (l.min(v), h.max(v)));
+        assert!(e.mean > lo && e.mean < hi && e.mean_sd > 0.0);
+        // A drilled cell's estimate is pulled to its own assay.
+        let c = holes[0];
+        let far = (0..N * N).find(|c| !holes.contains(c)).unwrap();
+        assert!(
+            (e.grade[c] - t.assay[c]).abs() < (e.grade[far] - t.assay[c]).abs().max(1e-9) + 1.0
+        );
+        assert!(e.sd[c] < e.sd[far]);
+        // The variogram is relative: ten times the grades, ten times the spread.
+        let ten: Vec<f64> = t.assay.iter().map(|a| a * 10.0).collect();
+        let e10 = estimate(&m, &r, &ten, &holes);
+        assert!((e10.mean_sd / e.mean_sd - 10.0).abs() < 1e-9);
+        assert!((e10.sd[far] / e.sd[far] - 10.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn with_no_uncertainty_p_is_the_sign_of_the_npv() {
+        let (m, r) = (gold(), rules_());
+        let mk = |g: f64| Estimate {
+            grade: vec![g; N * N],
+            sd: vec![0.0; N * N],
+            mean: g,
+            mean_sd: 0.0,
+        };
+        assert_eq!(p_positive(&m, &r, &mk(5.0)), 1.0);
+        assert_eq!(p_positive(&m, &r, &mk(0.1)), 0.0);
+        // Spread around a break-even grade gives a middling chance.
+        let mut e = mk(5.0);
+        e.mean_sd = 50.0;
+        let p = p_positive(&m, &r, &e);
+        assert!(p > 0.0 && p < 1.0, "{p}");
+    }
+
+    #[test]
+    fn voi_holes_go_where_most_is_at_stake_and_keep_their_distance() {
+        let (m, r) = (gold(), rules_());
+        let mut e = Estimate {
+            grade: vec![m.cutoff; N * N],
+            sd: vec![0.1; N * N],
+            mean: m.cutoff,
+            mean_sd: 0.0,
+        };
+        e.grade[N * 30 + 30] = m.cutoff * 1.01;
+        // Certain ore is not worth a hole: p(1 − p) is zero, however rich.
+        e.grade[N * 10 + 10] = m.cutoff * 10.0;
+        let holes = grid_order(&r)[..9].to_vec();
+        let b = voi_batch(&m, &r, &e, &holes, 8);
+        assert_eq!(b.len(), 8);
+        // Near the cut-off p(1 − p) is near its peak, so the slightly richer cell wins on grade.
+        assert_eq!(b[0], N * 30 + 30, "{b:?}");
+        assert!(!b.contains(&(N * 10 + 10)));
+        let d = |a: usize, b: usize| {
+            let ((ax, ay), (bx, by)) = (centre(a), centre(b));
+            (ax - bx).hypot(ay - by)
+        };
+        for (i, &x) in b.iter().enumerate() {
+            assert!(!holes.contains(&x));
+            for &y in holes.iter().chain(&b[..i]) {
+                assert!(d(x, y) >= r.clearance_cells * CELL, "{x} {y}");
+            }
+        }
+    }
+
+    #[test]
+    fn both_strategies_start_alike_and_a_run_ends_in_a_call_or_the_cap() {
+        let (m, r) = (ree(), rules_());
+        for i in 0..3 {
+            let t = twin(&m, i);
+            for s in [Strategy::Grid, Strategy::Voi] {
+                let a = drill(&m, &r, &t, s);
+                assert_eq!(a, drill(&m, &r, &t, s));
+                assert!(a.holes >= start(&r) && a.holes <= r.cap);
+                assert!(a.call.is_some() || a.holes == r.cap);
+            }
+        }
+        // At the start both see the same holes, so the first call is the same.
+        let t = twin(&m, 0);
+        let first = |s| {
+            let mut r = r.clone();
+            r.cap = start(&r);
+            drill(&m, &r, &t, s)
+        };
+        assert_eq!(first(Strategy::Grid), first(Strategy::Voi));
+    }
+
+    #[test]
+    fn wilson_matches_newcombe() {
+        // Newcombe (1998), Table I: 81 of 263, Wilson score interval 0.2553 to 0.3662.
+        let b = wilson(81, 263);
+        assert!(
+            (b.lo - 0.2553).abs() < 5e-5 && (b.hi - 0.3662).abs() < 5e-5,
+            "{b:?}"
+        );
+        let p = paired(&[1.0, 3.0]);
+        assert_eq!(p.value, 2.0);
+        assert!((p.hi - p.value - Z95 * 2f64.sqrt() / 2f64.sqrt()).abs() < 1e-12);
+    }
+
+    #[test]
+    fn a_wrong_call_is_go_on_a_loser_or_stop_on_a_winner() {
+        let run = |holes, call| Run { holes, call };
+        let a = arm(&[
+            (true, run(9, Some(Call::Go))),
+            (false, run(17, Some(Call::Go))),
+            (true, run(25, Some(Call::Stop))),
+            (false, run(33, Some(Call::Stop))),
+            (true, run(160, None)),
+        ]);
+        assert_eq!((a.calls, a.wrong, a.no_call), (4, 2, 1));
+        assert_eq!(a.mean_holes, (9.0 + 17.0 + 25.0 + 33.0 + 160.0) / 5.0);
+        assert_eq!(a.mean_holes_correct, 21.0);
+        assert_eq!(a.wrong_rate.value, 0.5);
+    }
+
+    #[test]
+    fn the_report_adds_up() {
+        let (m, r) = (ree(), rules_());
+        let rep = report(&m, &r, 6);
+        for a in [&rep.grid, &rep.voi] {
+            assert_eq!(a.calls + a.no_call, 6);
+            assert!(a.wrong <= a.calls);
+        }
+        assert_eq!(rep, report(&m, &r, 6));
+    }
+
+    #[test]
+    fn the_saved_result_belongs_to_this_freeze() {
+        let v: Value = serde_json::from_str(RESULT).expect("result parses");
+        assert_eq!(v["preregistration_hash"], FROZEN_HASH);
+        assert_eq!(v["minerals"].as_array().map(Vec::len), Some(2));
+    }
+
+    /// Slow (about a minute in release): `cargo test -p mine-deck-engines -- --ignored`.
+    #[test]
+    #[ignore]
+    fn the_saved_result_is_what_the_run_gives() {
+        // Compared as text: parsing JSON floats can move the last digit.
+        let now = serde_json::to_string_pretty(&result_json(&run_all())).expect("serialises");
+        assert_eq!(now, RESULT.trim_end());
     }
 
     #[test]

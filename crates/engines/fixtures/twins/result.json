@@ -1,0 +1,95 @@
+{
+  "minerals": [
+    {
+      "grid": {
+        "calls": 200,
+        "mean_holes": 11.32,
+        "mean_holes_correct": 11.20183486238532,
+        "no_call": 0,
+        "no_call_rate": {
+          "hi": 0.018845326668962936,
+          "lo": 0.0,
+          "value": 0.0
+        },
+        "wrong": 91,
+        "wrong_rate": {
+          "hi": 0.5242138868174252,
+          "lo": 0.3874821925827814,
+          "value": 0.455
+        }
+      },
+      "holes_saved": {
+        "hi": 0.4870383529608173,
+        "lo": -2.7270383529608173,
+        "value": -1.12
+      },
+      "name": "gold",
+      "twins": 200,
+      "uneconomic": 101,
+      "voi": {
+        "calls": 200,
+        "mean_holes": 12.44,
+        "mean_holes_correct": 11.785714285714286,
+        "no_call": 0,
+        "no_call_rate": {
+          "hi": 0.018845326668962936,
+          "lo": 0.0,
+          "value": 0.0
+        },
+        "wrong": 88,
+        "wrong_rate": {
+          "hi": 0.5092832471985078,
+          "lo": 0.3729781920017676,
+          "value": 0.44
+        }
+      },
+      "voi_fewer": 0.03
+    },
+    {
+      "grid": {
+        "calls": 199,
+        "mean_holes": 13.355,
+        "mean_holes_correct": 12.243243243243244,
+        "no_call": 1,
+        "no_call_rate": {
+          "hi": 0.02777370469642793,
+          "lo": 0.0008831687058453754,
+          "value": 0.005
+        },
+        "wrong": 14,
+        "wrong_rate": {
+          "hi": 0.11461073101092431,
+          "lo": 0.042366343877547126,
+          "value": 0.07035175879396985
+        }
+      },
+      "holes_saved": {
+        "hi": -2.3232791261637944,
+        "lo": -7.406720873836206,
+        "value": -4.865
+      },
+      "name": "ree",
+      "twins": 200,
+      "uneconomic": 101,
+      "voi": {
+        "calls": 196,
+        "mean_holes": 18.22,
+        "mean_holes_correct": 14.922651933701658,
+        "no_call": 4,
+        "no_call_rate": {
+          "hi": 0.05028708724004507,
+          "lo": 0.007804426362159347,
+          "value": 0.02
+        },
+        "wrong": 15,
+        "wrong_rate": {
+          "hi": 0.12241714550832777,
+          "lo": 0.046924386878090175,
+          "value": 0.07653061224489796
+        }
+      },
+      "voi_fewer": 0.02
+    }
+  ],
+  "preregistration_hash": "cdb7dfbd4ea1c4a2"
+}
