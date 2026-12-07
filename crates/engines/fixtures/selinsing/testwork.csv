@@ -1,0 +1,20 @@
+batch,date,url,method,recovery_pct,reason
+tw2011,2011-05-27,https://monumentmining.com/news-media/news/2011/monument-reports-ni43-101-resources-at-buffalo-reef-property/,,,not used: roasting and bioleaching called promising with no recovery figure
+tw2013,2013-04-30,https://monumentmining.com/news-media/news/2013/monument-updates-selinsing-and-buffalo-reef-resources-and-reserves-and-finalizes-a-landmark-land-acquisition-agreement/,,,not used: 85-87% sulfide recovery is a reserve cut-off parameter with no method stated
+tw2014,2014-02-05,https://monumentmining.com/news-media/news/2014/monument-finds-sulfide-ore-recovery-solution-at-selinsing-gold-mine/,,,not used: chooses a flotation concentrate route but its only figure is bacterial oxidation (high 80s to low 90s) which treats a concentrate
+tw2015a,2015-02-02,https://monumentmining.com/news-media/news/2015/monument-secures-intec-license-to-exploit-sulphide-gold-and-copper-recovery-technology/,,,not used: Intec 70% is recovery from a concentrate
+tw2015b,2015-09-30,https://monumentmining.com/news-media/news/2015/monument-commissions-intec-pilot-plant-at-selinsing/,,,not used: no recovery figure
+tw2016a,2016-02-03,https://monumentmining.com/news-media/news/2016/monument-updates-on-intec-pilot-plant-commissioning-at-selinsing/,flotation,97.87,Buffalo Reef South sample B1 flotation for the sulphide-ore Intec trial; the Intec extractions in the same release treat a concentrate and are not used
+tw2016a,2016-02-03,https://monumentmining.com/news-media/news/2016/monument-updates-on-intec-pilot-plant-commissioning-at-selinsing/,flotation,97.71,Buffalo Reef South sample B2
+tw2016a,2016-02-03,https://monumentmining.com/news-media/news/2016/monument-updates-on-intec-pilot-plant-commissioning-at-selinsing/,flotation,97.58,Buffalo Reef Central sample B1
+tw2016b,2016-08-29,https://monumentmining.com/news-media/news/2016/monument-reports-progress-on-intec-sulphide-ore-treatment-test-work-program/,flotation,80,more than 80% into concentrate from Buffalo Reef metallurgical drill core; taken at its stated lower bound
+tw2016c,2016-11-09,https://monumentmining.com/news-media/news/2016/monument-updates-selinsing-and-buffalo-reef-resources-and-reserves/,,,not used: no fresh-ore recovery figure by method
+tw2017a,2017-01-11,https://monumentmining.com/news-media/news/2017/monument-to-confirm-best-gold-recovery-results-from-sulphide-material/,,,not used: no recovery figure
+tw2017b,2017-05-26,https://monumentmining.com/news-media/news/2017/monument-commenced-feed-on-selinsing-sulphide-project/,,,not used: BIOX 90% treats a concentrate
+tw2018a,2018-02-27,https://monumentmining.com/news-media/news/2018/monument-announces-bioleaching-test-work-results-on-the-selinsing-sulphide-gold-project/,flotation,87,low end of the published 87-95% flotation range for the major ore types; the BIOX residue leach figures treat a concentrate and are not used
+tw2018a,2018-02-27,https://monumentmining.com/news-media/news/2018/monument-announces-bioleaching-test-work-results-on-the-selinsing-sulphide-gold-project/,flotation,95,high end of the same range
+tw2018b,2018-07-05,https://monumentmining.com/news-media/news/2018/monument-update-on-feed-study-of-selinsing-gold-sulphide-plant-upgrade/,,,not used: BIOX residue leach treats a concentrate
+tw2019a,2019-02-01,https://monumentmining.com/news-media/news/2019/monument-announces-feasibility-study-on-selinsing-gold-mine-project/,,,not used: 85% for fresh and sulphide is the whole-flowsheet reserve parameter
+tw2019b,2019-03-03,https://monumentmining.com/news-media/news/2019/monument-announces-readiness-of-selinsing-gold-plant-conversion/,,,not used: 35% to 85% CIL is on a flotation concentrate before and after bioleach
+tw2021,2021-07-06,https://monumentmining.com/news-media/news/2021/monument-completes-independent-flotation-testwork/,flotation,94.3,fresh ore average on site (Table 1); transition and rougher figures are not fresh final concentrate and are not used
+tw2021,2021-07-06,https://monumentmining.com/news-media/news/2021/monument-completes-independent-flotation-testwork/,flotation,92.6,fresh ore average at Bureau Veritas (Table 1)

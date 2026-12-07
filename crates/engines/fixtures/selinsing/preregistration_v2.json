@@ -1,0 +1,128 @@
+{
+  "proof": "A · Selinsing replay, version 2: drill and test-work releases (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "ecc470e",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "estimate": "E9 volumetric Monte Carlo (bootstrap of intercepts, polygonal tonnes)",
+    "route": "E17 gold route selection",
+    "dcf": "E24 DCF"
+  },
+  "seen_before_freeze": "Everything version 1 saw, plus version 1's result (go settles at batch 1; route settles on flotation at batch 5, 2012-11-21), the titles and dates of Monument's test-work, resource and study releases, and keyword counts in them (recovery, flotation, cyanide, CIL, bioleach, concentrate, percent signs). No recovery figure in any of them was read.",
+  "data": {
+    "source": "Monument Mining news releases at monumentmining.com/news-media/news/, each row carrying its release URL and date",
+    "scope": "Drill releases for the Selinsing gold mine leases: Selinsing, Buffalo Reef and FELDA. Peranggih, Mengapur and Murchison are other projects and are left out.",
+    "batch": "One drill release is one batch. Batches run in release-date order. A clarification of an earlier release replaces that release's rows and is not a batch of its own.",
+    "rows": "Primary intercepts only. Rows marked 'including' are dropped so no metre is counted twice. A hole with no significant result counts as a hole drilled with no intercept.",
+    "missing_dip": "Where a release gives no dip for a hole, the hole is taken at the default dip below."
+  },
+  "priors": {
+    "gold_price_usd_per_oz": {
+      "value": 1300,
+      "label": "sourced",
+      "source": "Selinsing 2019 feasibility study price deck, Monument release of 1 Feb 2019"
+    },
+    "density_t_per_m3": {
+      "mean": 2.6,
+      "sd": 0.1,
+      "label": "assumption"
+    },
+    "influence_area_m2_per_intercept": {
+      "value": 625,
+      "label": "assumption",
+      "note": "25 m by 25 m, a common early RC spacing"
+    },
+    "true_width_factor": {
+      "value": 0.7,
+      "label": "assumption",
+      "note": "inclined holes into steep lodes"
+    },
+    "default_dip_deg": {
+      "value": -60,
+      "label": "assumption"
+    },
+    "oxide_base_vertical_m": {
+      "value": 40,
+      "label": "assumption",
+      "note": "intercept metres whose vertical depth is above this are oxide"
+    },
+    "fresh_rock_sulphide_hosted_share": {
+      "value": 0.5,
+      "label": "assumption",
+      "note": "neutral: no information before the first test-work batch; replaces version 1's 0.85, which leaned on the known outcome"
+    },
+    "oxide_sulphide_hosted_share": {
+      "value": 0.0,
+      "label": "assumption"
+    },
+    "pri": {
+      "value": 0.2,
+      "label": "assumption",
+      "note": "E17's existing Selinsing reading"
+    },
+    "grg": {
+      "value": 0.1,
+      "label": "assumption",
+      "note": "E17's existing Selinsing reading"
+    },
+    "no_cyanide": {
+      "value": false,
+      "label": "sourced",
+      "note": "Selinsing ran a CIL circuit from 2010 (Monument release, 2010)"
+    },
+    "social_bonus": {
+      "value": 0.0,
+      "label": "assumption"
+    },
+    "mine_life_years": {
+      "rule": "Taylor's rule: life = 0.2 x tonnes^0.25",
+      "label": "sourced",
+      "source": "Taylor, H.K. (1977), Mine valuation and feasibility studies"
+    },
+    "royalty_share_of_revenue": {
+      "value": 0.05,
+      "label": "assumption",
+      "note": "no official Pahang gold schedule was found"
+    },
+    "tax_rate": {
+      "value": 0.24,
+      "label": "sourced",
+      "source": "Malaysian corporate tax, E24 MY_CORPORATE_TAX"
+    },
+    "discount_rate_real": {
+      "value": 0.05,
+      "label": "assumption"
+    },
+    "capex": {
+      "rule": "route capex_per_tpa x tonnes per year, spent in year 0, depreciated straight-line over the life",
+      "label": "assumption",
+      "note": "E17 scenario unit costs"
+    }
+  },
+  "method": {
+    "realisations": 1000,
+    "seed": 20261207,
+    "per_realisation": "Resample the batch's cumulative intercepts with replacement; draw density from its normal. Tonnes = sum of width x true-width factor x influence area x density. Grade = length-weighted mean of the resample.",
+    "route": "E17 select on the cumulative profile: oxide share = share of intercept metres above the oxide base; sulphide_hosted = (1 - oxide) x fresh-rock share (the prior, or the test-work mean once there is one) + oxide x oxide share; grade = length-weighted mean. The top-ranked route is the batch's route.",
+    "npv": "E24 after-tax cash with the route's recovery, payability, opex and capex; life from Taylor's rule, the last year partial."
+  },
+  "decision": {
+    "go": "P(NPV > 0) >= 0.8",
+    "settle_batch": "The first batch from which the call never changes again through the last batch.",
+    "pass_mark": "Go and flotation concentrate each settle before the last batch.",
+    "real_outcome": "Mine built (production decision 2008); sulphide ore to flotation concentrate (FEED 2018, feasibility study Feb 2019, flotation build 2021, first concentrate 2023).",
+    "reporting": "The settle batches are reported whatever they are. A miss is shown in the deck and does not fail the build."
+  },
+  "supersedes": "Version 1 (hash 4069931224be1fcb) stays frozen and is still run; version 2 adds test-work batches and a neutral fresh-rock prior.",
+  "testwork": {
+    "source": "Monument Mining news releases at monumentmining.com/news-media/news/, each row carrying its release URL and date",
+    "batch": "A release is a test-work batch if it reports a measured gold recovery on Selinsing, Buffalo Reef or FELDA fresh or sulphide ore, by direct cyanidation (whole-ore leach or CIL without flotation) or by flotation to concentrate. It joins the drill batches in release-date order and adds no holes or intercepts.",
+    "not_used": "Recoveries from treating a concentrate (Intec, bioleach, pressure or other oxidation), plant production recoveries, oxide-only figures, and figures without a method or ore type. Each candidate release that is not used is listed with the reason.",
+    "implied_share": {
+      "cyanidation": "sulphide_hosted = clamp((0.93 - R) / 0.68, 0, 1): E17's CIL recovery model, 0.93 x free + 0.25 x sulphide-hosted, solved for the share",
+      "flotation": "sulphide_hosted = clamp((R - 0.5) / 0.43, 0, 1): E17's flotation recovery model on fresh ore, 0.93 x sulphide-hosted + 0.5 x free, solved for the share"
+    },
+    "per_release": "If a release gives cyanidation figures, their mean is used; otherwise the mean of its flotation figures. One implied share per release.",
+    "combine": "The fresh-rock sulphide share for a batch is the mean of the implied shares of every test-work release up to that date; before the first one it is the prior."
+  }
+}
