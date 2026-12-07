@@ -26,6 +26,12 @@ right, and the proof below under "How we know". The scene draws; every number co
 engines. A label on the scene says whether the data are real, demo or yours. Discovery has two
 places, kept apart because the demo tenement is invented and is not on the map of Malaysia.
 
+**Click any spot** on either place (`spot.rs`, `/discovery/spot`) for a card: why it ranks as it
+does and what to do there. On the map the reasons are what each feature does to the odds against
+average peninsula ground. On the tenement they are what each clue adds to the score; they add up
+to the mean score. The card also says what the drilling found within 300 m. Where the deposit
+model lies within 150 m, "Go underground" dives into Exploration at that spot, with a way back.
+
 **All Malaysia** (`peninsula.rs`, engine `learn.rs`, data from `/discovery/peninsula.json`). Real
 terrain coloured by the model's rank, with the place to test first, new leads and known sites as
 pins. The tools narrow the lit ground to the best share (and count the hidden sites it holds),
@@ -145,10 +151,10 @@ for the eye only, and hover reads the block's own grade. The tools:
   Screening grade: a floating cone can miss ore that only pays when two cones are taken together
   (Lerchs–Grossmann or max-flow finds it), and the cash is before capital and tax.
 - Show or hide the gold, holes, ground, the spot to drill next and the kriging search ellipsoid.
-- Cut a slice across strike; the cross-section below shows the same slab.
-- Plan a hole: click the ground or type collar, azimuth, dip and length, see what the model says
+- Cut a slice across strike; drag it in the picture. The cross-section below shows the same slab.
+- Plan a hole: drag its label over the ground, click the ground or type collar, azimuth, dip and length, see what the model says
   it will cut and how far it is from data, and add it to the `planned_holes` table for export.
-  The blue marker is E7's spot with the most gold at stake.
+  The prediction follows the drag. The blue marker is E7's spot with the most gold at stake.
 
 Under "How we know" (and a link to the Selinsing replay at `/exploration/replay`):
 

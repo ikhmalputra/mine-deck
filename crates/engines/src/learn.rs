@@ -51,13 +51,16 @@ pub struct Fit {
 impl Fit {
     /// Linear score (log-odds) of one row of raw features.
     pub fn score(&self, row: &[f64]) -> f64 {
-        self.bias
-            + row
-                .iter()
-                .zip(&self.weights)
-                .zip(self.mean.iter().zip(&self.sd))
-                .map(|((v, w), (m, s))| w * (v - m) / s)
-                .sum::<f64>()
+        self.bias + self.effects(row).iter().sum::<f64>()
+    }
+
+    /// What each feature adds to the log-odds, against a row of mean values.
+    pub fn effects(&self, row: &[f64]) -> Vec<f64> {
+        row.iter()
+            .zip(&self.weights)
+            .zip(self.mean.iter().zip(&self.sd))
+            .map(|((v, w), (m, s))| w * (v - m) / s)
+            .collect()
     }
 
     /// Fitted probability of one row.
@@ -523,6 +526,20 @@ pub fn applicability(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Worked by hand: 2 × (5 − 3) / 2 = 2 and −1 × (1 − 4) / 3 = 1.
+    #[test]
+    fn effects_split_the_score_by_feature() {
+        let f = Fit {
+            weights: vec![2.0, -1.0],
+            bias: 0.5,
+            mean: vec![3.0, 4.0],
+            sd: vec![2.0, 3.0],
+            iterations: 1,
+        };
+        assert_eq!(f.effects(&[5.0, 1.0]), vec![2.0, 1.0]);
+        assert_eq!(f.score(&[5.0, 1.0]), 3.5);
+    }
 
     /// Area of applicability, worked by hand: training points 0..9 in one
     /// feature, each its own fold. Mean pairwise distance is 165/45; each

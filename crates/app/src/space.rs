@@ -25,7 +25,11 @@ pub fn space(s: Space) -> Markup {
                 div #pins {}
                 div #tip hidden {}
                 span class={"src " (s.source.0)} { (s.source.1) }
-                div.how { "Drag to turn · scroll to zoom · right-drag to move" }
+                div.how {
+                    b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else { "Click any spot to ask why" } }
+                    " · drag to turn · scroll to zoom · right-drag to move"
+                }
+                div #card hidden aria-live="polite" {}
                 div.wkey { (s.key) }
                 div.wchart { (s.chart) }
             }
@@ -116,6 +120,20 @@ button.bar em{display:block;height:9px;border-radius:5px;background:#e8283f}butt
 .tool .fields input{width:100%}
 .tool details{margin-top:8px;font-size:13px}.tool summary{cursor:pointer;color:var(--acc);font-weight:600}
 .tool h3{font-size:13.5px;margin:6px 0 2px}.tool .do p.small{margin:2px 0}
+.how b{color:var(--ink)}
+#card{position:absolute;left:16px;top:54px;width:320px;max-height:calc(100% - 70px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.45;box-shadow:0 18px 44px -18px #10203a80;z-index:4}
+#card h3{font-size:16px;line-height:1.3;margin:0 26px 2px 0;text-transform:none;letter-spacing:0;color:var(--ink)}#card .where{color:var(--muted);margin:0 0 10px;font-size:12.5px}
+#card .x{position:absolute;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:8px;background:var(--panel2);color:var(--ink);font-size:18px;line-height:1;padding:0;cursor:pointer}
+#card .sec{display:block;font-size:12.5px;margin-bottom:2px}
+#card .why{width:100%;border-collapse:collapse}#card .why td{padding:4px 0;border-bottom:1px solid var(--line);vertical-align:top;font-weight:600}
+#card .why .muted{font-weight:400;font-size:12px}#card .why td.e{width:108px;text-align:right;white-space:nowrap}
+#card .why i{display:block;height:6px;border-radius:3px;background:#e8283f;margin:3px 0 0 auto}#card .why i.down{background:#9aa4b8}
+#card .todo{margin:10px 0 0;padding:9px 11px;border-radius:10px;background:var(--panel2)}
+#card .under{margin:10px 0 0}
+#card a.dive{display:block;margin-top:10px;text-align:center;background:var(--acc);color:#fff!important;font-weight:700;border-radius:10px;padding:9px;text-decoration:none}
+#pins button.pin.grab{cursor:grab;touch-action:none;padding:8px 12px;outline:2px solid var(--acc)}#pins button.pin.grab:active{cursor:grabbing}
+.world::after{content:"";position:absolute;inset:0;background:#0a1130;opacity:0;pointer-events:none;transition:opacity .8s ease-in;z-index:5}
+.diving .world::after{opacity:1}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .proofs{max-width:1500px;margin:0 auto;padding:22px 20px 48px}
 .proofs .card{min-width:0;overflow-x:auto}

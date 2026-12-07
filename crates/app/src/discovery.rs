@@ -388,7 +388,13 @@ pub struct Result {
 
 pub fn run(p: &Project, s: &Settings) -> Option<Result> {
     let ev = evidence(p, s);
-    let map = prospectivity::combine(&GRID, &ev.layers, 200, 7, s.top_pct / 100.0)?;
+    let map = prospectivity::combine(
+        &GRID,
+        &ev.layers,
+        crate::live::DRAWS,
+        crate::live::SEED,
+        s.top_pct / 100.0,
+    )?;
     let targets = prospectivity::targets(&GRID, &map, 8, 400.0);
     let next = if p.is_yours("soil") {
         // Off the user's survey every cell scores the same 0.25, so a pick

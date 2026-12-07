@@ -405,7 +405,7 @@ pub fn screen(places: Markup) -> Markup {
     })
 }
 
-fn pct(r: f64) -> String {
+pub(crate) fn pct(r: f64) -> String {
     if r < 0.01 {
         "top 1%".into()
     } else {

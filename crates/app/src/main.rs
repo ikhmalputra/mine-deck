@@ -31,6 +31,7 @@ mod replay_page;
 mod route_page;
 mod scene;
 mod space;
+mod spot;
 mod store;
 mod svg;
 mod sx_proof_page;
@@ -173,6 +174,20 @@ async fn peninsula_json() -> Response {
 
 async fn discovery_json(State(s): State<Shared>, Query(q): Q) -> Response {
     json(live::discovery_json(&s.read().expect("lock"), &q))
+}
+
+/// The card for a spot clicked on a Discovery map.
+async fn discovery_spot(State(s): State<Shared>, Query(q): Q) -> Response {
+    let at = |k: &str| q.get(k).and_then(|v| store::num(v));
+    let card = match (at("lon"), at("lat"), at("x"), at("y")) {
+        (Some(lon), Some(lat), ..) => spot::malaysia(lon, lat),
+        (.., Some(x), Some(y)) => spot::tenement(&s.read().expect("lock"), &q, x, y),
+        _ => None,
+    };
+    match card {
+        Some(c) => Html(c.into_string()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn data_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -471,6 +486,7 @@ async fn main() {
         .route("/engines/sx", get(sx_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
+        .route("/discovery/spot", get(discovery_spot))
         .route("/discovery/fleet.csv", get(fleet_csv))
         .route("/discovery/fleet.gpx", get(fleet_gpx))
         .route("/operations", get(operations))

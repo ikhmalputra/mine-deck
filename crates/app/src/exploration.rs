@@ -371,7 +371,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 view: "deposit",
                 source,
                 panel: html! {
-                    nav.places { a href="/exploration/replay" { "Proof: the Selinsing replay →" } }
+                    nav.places {
+                        @if let Some(t) = q.get("from") { a href="/discovery?place=tenement" { "← Back to " (t) " on the tenement" } }
+                        a href="/exploration/replay" { "Proof: the Selinsing replay →" }
+                    }
                     div.out #ex-head {
                         @if d.holes.len() < 3 {
                             h1 { "Too few holes to size a deposit" }
@@ -423,7 +426,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("offset", "Position along the deposit", s.offset, -600.0, 600.0, 20.0, "m"))
                         (slider("width", "Thickness", s.width, 20.0, 200.0, 10.0, "m"))
                     }))
-                    (tool(5, "Plan the next hole", "Click the ground in the picture to try a spot. The blue marker is where one hole teaches the most.", html! {
+                    (tool(5, "Plan the next hole", "Drag the white ✥ label in the picture, or click the ground, to try a spot. The blue marker is where one hole teaches the most.", html! {
                         div.out #ex-next {
                             @if let Some(b) = spots.first() {
                                 p.small { b { (format!("Blue marker: {:.0} E, {:.0} N. ", b.x, b.y)) } (format!("The ground there has a {:.0}% chance of beating the cut-off, the closest call with the most gold at stake.", b.p * 100.0)) }
@@ -922,6 +925,14 @@ mod tests {
         assert_eq!(about(1_254_000.0), "1,300,000");
         assert_eq!(about(87.0), "87");
         assert_eq!(about(0.0), "0");
+    }
+
+    #[test]
+    fn arriving_from_a_target_offers_the_way_back() {
+        let p = Project::demo();
+        let h = page(&p, &q(&[("at", "1625,1275"), ("from", "T2")])).into_string();
+        assert!(h.contains("Back to T2 on the tenement"));
+        assert!(!page(&p, &q(&[])).into_string().contains("Back to T"));
     }
 
     #[test]

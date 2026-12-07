@@ -141,19 +141,49 @@ o=vec4(min(c,1.)*al,al);}`));
       if (s) p.el.style.transform = `translate(${s[0]}px,${s[1]}px) translate(-50%,-110%)`;
     }
   }
-  let pinList = [];
-  // {at, text, bg, fg, go?}
+  let pinList = [], lastPins = [], here = null;
+  // {at, text, bg, fg, go?, drag?: {start(x, y), move(x, y, dx, dy), end()}}
   function pins(list) {
+    lastPins = list;
     pinsEl.textContent = '';
-    pinList = list.map((p) => {
-      const el = document.createElement(p.go ? 'button' : 'div');
-      el.className = 'pin'; el.textContent = p.text; el.style.background = p.bg; el.style.color = p.fg || '#fff';
+    pinList = (here ? list.concat(here) : list).map((p) => {
+      const el = document.createElement(p.go || p.drag ? 'button' : 'div');
+      el.className = p.drag ? 'pin grab' : 'pin'; el.textContent = p.text; el.style.background = p.bg; el.style.color = p.fg || '#fff';
       if (p.go) { el.type = 'button'; el.onclick = p.go; }
+      if (p.drag) { el.type = 'button'; el.onpointerdown = (e) => grab(e, p.drag); }
       pinsEl.appendChild(el);
       return { el, at: p.at };
     });
     draw();
   }
+  // Marks the spot the card is about.
+  const mark = (p) => { here = p ? { at: p, text: 'Here', bg: '#10203a' } : null; pins(lastPins); };
+  // A handle is followed on the window: the labels are rebuilt while it moves.
+  function grab(e, d) {
+    e.preventDefault(); cancelAnimationFrame(anim); showTip(null);
+    let px = e.clientX, py = e.clientY;
+    d.start(...at(e));
+    const move = (ev) => { const [x, y] = at(ev); d.move(x, y, ev.clientX - px, ev.clientY - py); px = ev.clientX; py = ev.clientY; };
+    const up = () => { for (const [n, f] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) window.removeEventListener(n, f); d.end(); };
+    for (const [n, f] of [['pointermove', move], ['pointerup', up], ['pointercancel', up]]) window.addEventListener(n, f);
+  }
+
+  // ---------- the card: what the server says about a spot ----------
+  const card = $('#card');
+  let asking = 0;
+  const cardBody = (html) => { card.innerHTML = '<button type="button" class="x" aria-label="Close">×</button>' + html; card.hidden = false; };
+  function ask(url) {
+    const n = ++asking;
+    fetch(url).then((r) => (r.ok ? r.text() : null)).then((h) => { if (n === asking && h !== null) { cardBody(h); card.scrollTop = 0; } }).catch(() => {});
+  }
+  function shut() { asking++; card.hidden = true; mark(null); }
+  card.addEventListener('click', (e) => {
+    if (e.target.closest('.x')) { shut(); return; }
+    const a = e.target.closest('a.dive');
+    if (a && scene && scene.dive && !matchMedia('(prefers-reduced-motion: reduce)').matches) { e.preventDefault(); scene.dive(a.href); }
+  });
+  window.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !card.hidden) shut(); });
+  window.addEventListener('pageshow', () => root.classList.remove('diving'));
   function fly(goal) {
     cancelAnimationFrame(anim);
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) { cam = JSON.parse(JSON.stringify(goal)); draw(); return; }
@@ -305,11 +335,13 @@ o=vec4(min(c,1.)*al,al);}`));
       borneo: { yaw: 0, pitch: 0.95, dist: 1900, t: [...toKm(114.6, 3.9), 0] },
     };
     const goTo = (p) => fly({ yaw: cam.yaw, pitch: 0.75, dist: 260, t: [p[0], p[1], 0] });
+    const about = (lon, lat) => ask(`/discovery/spot?lon=${lon}&lat=${lat}`);
+    const visit = (p, spot) => { goTo(p); mark(null); about(spot.lon, spot.lat); };
     const leads = D.leads.map((l, k) => ({ l, k, p: stick(l.lon, l.lat, 24, '#1757ff', 3.4) }));
     const target = stick(D.target.lon, D.target.lat, 52, '#e8283f', 5);
     const markMesh = mesh(marks, {});
-    pins(leads.map((x) => ({ at: x.p, text: 'Lead ' + (x.k + 1), bg: '#1757ff', go: () => goTo(x.p) }))
-      .concat([{ at: target, text: 'Test here first', bg: '#e8283f', go: () => goTo(target) }]));
+    pins(leads.map((x) => ({ at: x.p, text: 'Lead ' + (x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l) }))
+      .concat([{ at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
 
     const me = {
       best: 1,
@@ -324,7 +356,14 @@ o=vec4(min(c,1.)*al,al);}`));
         if (k === null) return null;
         const c = D.cells[k], lon = lon0 + (c[0] + 0.5) * cell, lat = lat1 - (c[1] + 0.5) * cell;
         return `<b>${c[5] ? pct(c[3]) + ' of its region' : 'No rank here'}</b><br>${lat.toFixed(3)}°N ${lon.toFixed(3)}°E · ${c[2]} m` +
-          (c[5] ? (c[4] === null ? '' : `<br>moves ±${Math.round(c[4] * 100)}% when the sites are redrawn`) : '<br>unlike any ground the model learned from');
+          (c[5] ? (c[4] === null ? '' : `<br>moves ±${Math.round(c[4] * 100)}% when the sites are redrawn`) : '<br>unlike any ground the model learned from') + '<br><b>Click to ask why</b>';
+      },
+      click(x, y) {
+        const k = nearest(D.cells.keys(), xyz, x, y, 14);
+        if (k === null) { shut(); return; }
+        const c = D.cells[k];
+        mark(xyz(k));
+        about(lon0 + (c[0] + 0.5) * cell, lat1 - (c[1] + 0.5) * cell);
       },
     };
 
@@ -465,7 +504,13 @@ o=vec4(min(c,1.)*al,al);}`));
       pins((wanted('next') ? D.next.map((p) => ({ at: local(p.x, p.y, 245), text: 'S' + p.rank, bg: '#1757ff' })) : [])
         .concat(wanted('targets') ? D.targets.map((t, k) => ({ at: local(t.x, t.y, 420), text: 'T' + t.rank, bg: t.tested ? '#10203a' : '#e8283f', go: () => flyTo(k) })) : []));
     }
-    const flyTo = (k) => { const t = D.targets[k]; fly({ yaw: cam.yaw, pitch: 0.75, dist: 2600, t: local(t.x, t.y) }); };
+    let spot = null;
+    function askSpot() {
+      const q = new URLSearchParams(new FormData(form));
+      q.set('x', spot[0]); q.set('y', spot[1]);
+      ask('/discovery/spot?' + q);
+    }
+    const flyTo = (k) => { const t = D.targets[k]; fly({ yaw: cam.yaw, pitch: 0.75, dist: 2600, t: local(t.x, t.y) }); spot = [t.x, t.y]; mark(null); askSpot(); };
     function stop() { clearInterval(timer); timer = 0; $('#play').textContent = 'Play'; }
     function step() {
       const t = +call.value, n = tops ? tops.length : 0;
@@ -495,6 +540,7 @@ o=vec4(min(c,1.)*al,al);}`));
           home({ yaw: -0.4, pitch: 0.82, dist: 7200, t: [0, -150, 0] });
         }
         build(); paint();
+        if (spot && !card.hidden) askSpot();
       }).catch(fail);
     }
     const me = {
@@ -505,7 +551,22 @@ o=vec4(min(c,1.)*al,al);}`));
         if (c === null) return null;
         const p = centre(c);
         return `<b>${Math.round(D.map.p_top[c] * 100)}% chance of a target</b><br>${esc(D.rocks[D.rock[c]])}, ${Math.round(p[0])} E ${Math.round(p[1])} N<br>score ${D.map.mean[c].toFixed(2)} ± ${D.map.sd[c].toFixed(2)}<br>` +
-          D.layers.map((l) => `${esc(l.label)}: ${l.values[c].toFixed(2)}`).join('<br>');
+          '<b>Click to ask why</b>';
+      },
+      click(x, y) {
+        if (!D) return;
+        const c = nearest(Array.from(D.terrain.keys()), cellAt, x, y, 18);
+        if (c === null) { shut(); return; }
+        spot = centre(c);
+        mark(cellAt(c));
+        askSpot();
+      },
+      // Down into the ground at the spot, then on to the deposit under it.
+      dive(href) {
+        const [x, y] = new URL(href).searchParams.get('at').split(',').map(Number);
+        fly({ yaw: cam.yaw, pitch: 1.45, dist: 500, t: local(x, y) });
+        root.classList.add('diving');
+        setTimeout(() => location.assign(href), 850);
       },
     };
 
@@ -594,7 +655,16 @@ o=vec4(min(c,1.)*al,al);}`));
 
   function deposit() {
     const form = $('#exf'), when = $('#when');
-    let D = null, mid = [0, 0, 0], m = {}, timer = 0, loading = 0, first = true, shown = [];
+    let D = null, mid = [0, 0, 0], m = {}, timer = 0, loading = 0, first = true, shown = [], dragging = false, sent = 0;
+    // Where the dive from the tenement came down, if it did.
+    const query = new URLSearchParams(location.search), under = (query.get('at') || '').split(',').map(Number), from = query.get('from') || 'the spot';
+    const arrived = under.length === 2 && under.every(Number.isFinite);
+    const input = (name) => form.querySelector(`[name=${name}]`);
+    const groundAt = (x, y) => { const g = D.grid; return D.ground[clamp(Math.floor((y - g.y0) / g.dy), 0, g.ny - 1) * g.nx + clamp(Math.floor((x - g.x0) / g.dx), 0, g.nx - 1)]; };
+    // Tells the page a value moved, at most five times a second while dragging.
+    const tell = (el, now) => { if (now || performance.now() - sent > 200) { sent = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); } };
+    const predicting = () => { const p = $('#ex-pred'); if (p) cardBody(p.innerHTML); };
+    new MutationObserver(() => { if (!card.hidden) predicting(); }).observe($('.space .panel'), { childList: true, subtree: true });
     const mining = () => form.querySelector('input[name=mode]:checked').value === 'mine';
     const wanted = (k) => form.querySelector(`[data-show=${k}]`).checked;
     const local = (p) => [p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]];
@@ -722,10 +792,53 @@ o=vec4(min(c,1.)*al,al);}`));
       me.slab = wanted('slice') ? [q.sx, q.sy, v('offset') - ((mid[0] - q.cx) * q.sx + (mid[1] - q.cy) * q.sy), v('width') / 2] : null;
       const s = D.next[0], list = [];
       if (s && wanted('next')) list.push({ at: local([s.x, s.y, s.z + 112]), text: 'Drill here next', bg: '#35e0ff', fg: '#06223a' });
-      list.push({ at: local([D.plan.path[0][0], D.plan.path[0][1], D.plan.path[0][2] + 8]), text: D.plan.id, bg: '#ffffff', fg: '#10203a' });
+      list.push({ at: local([D.plan.path[0][0], D.plan.path[0][1], D.plan.path[0][2] + 8]), text: '✥ ' + D.plan.id, bg: '#ffffff', fg: '#10203a', drag: moveHole });
+      if (arrived) list.push({ at: local([under[0], under[1], groundAt(...under) + 45]), text: from + ' is here', bg: '#e8283f' });
       const slab = me.slab;
-      pins(slab ? list.filter((p) => Math.abs(p.at[0] * slab[0] + p.at[1] * slab[1] - slab[2]) <= slab[3]) : list);
+      const kept = slab ? list.filter((p) => Math.abs(p.at[0] * slab[0] + p.at[1] * slab[1] - slab[2]) <= slab[3]) : list;
+      if (slab) kept.push({ at: slabAt(v('offset')), text: '⇔ Drag the slice', bg: '#ffffff', fg: '#10203a', drag: moveSlice });
+      pins(kept);
     }
+    // The point at the middle of the slab, a little above the ground.
+    const slabAt = (offset) => { const q = D.section, x = q.cx + q.sx * offset, y = q.cy + q.sy * offset; return local([x, y, groundAt(x, y) + 70]); };
+
+    // The planned hole follows the pointer over the ground.
+    let slip = [0, 0];
+    const moveHole = {
+      start(x, y) {
+        const s = project(local(D.plan.path[0]));
+        slip = s ? [s[0] - x, s[1] - y] : [0, 0];
+        dragging = true; stop(); here = null; predicting();
+      },
+      move(x, y) {
+        const c = nearest(Array.from(D.ground.keys()), (c) => local(column(c)), x + slip[0], y + slip[1], 60);
+        if (c === null) return;
+        const p = column(c), by = sub(p, D.plan.path[0]);
+        if (!by[0] && !by[1]) return;
+        D.plan.path = D.plan.path.map((q) => add(q, by));
+        input('x').value = Math.round(p[0]);
+        input('y').value = Math.round(p[1]);
+        marks(); show(); tell(input('x'));
+      },
+      end() { dragging = false; tell(input('x'), true); },
+    };
+    // The slab follows the pointer along the deposit.
+    let slid = 0;
+    const moveSlice = {
+      start() { slid = +input('offset').value; },
+      move(x, y, dx, dy) {
+        const el = input('offset'), a = project(slabAt(slid)), b = project(slabAt(slid + 100));
+        const vx = a && b ? (b[0] - a[0]) / 100 : 0, vy = a && b ? (b[1] - a[1]) / 100 : 0, len = vx * vx + vy * vy;
+        // Seen nearly end on, the slab has no direction on screen: left and right then move it.
+        slid = clamp(slid + (len > 0.16 ? (dx * vx + dy * vy) / len : dx), +el.min, +el.max);
+        const v = Math.round(slid / +el.step) * +el.step;
+        if (+el.value === v) return;
+        el.value = v;
+        if (el.nextElementSibling) el.nextElementSibling.value = v;
+        show(); draw(); tell(el);
+      },
+      end() { tell(input('offset'), true); },
+    };
 
     function load() {
       const ask = ++loading;
@@ -736,7 +849,14 @@ o=vec4(min(c,1.)*al,al);}`));
         const max = mining() ? D.pit.years.length : D.holes.length;
         when.max = max;
         if (+when.value > max) when.value = max;
-        if (first) { mid = [D.ellipsoid.centre[0], D.ellipsoid.centre[1], D.ellipsoid.centre[2] - 60]; scene = me; home({ yaw: -0.3, pitch: 0.36, dist: 1200, t: [0, 0, 10] }); first = false; }
+        if (first) {
+          mid = [D.ellipsoid.centre[0], D.ellipsoid.centre[1], D.ellipsoid.centre[2] - 60]; scene = me; first = false;
+          if (arrived) {
+            const t = local([under[0], under[1], groundAt(...under) - 70]);
+            home({ yaw: -0.3, pitch: 1.45, dist: 2600, t });
+            fly({ yaw: -0.3, pitch: 0.4, dist: 950, t });
+          } else home({ yaw: -0.3, pitch: 0.36, dist: 1200, t: [0, 0, 10] });
+        }
         marks();
         rebuild(3);
       }).catch(fail);
@@ -785,6 +905,7 @@ o=vec4(min(c,1.)*al,al);}`));
         east.value = Math.round(p[0]);
         form.querySelector('[name=y]').value = Math.round(p[1]);
         east.dispatchEvent(new Event('input', { bubbles: true }));
+        predicting();
       },
     };
 
@@ -793,7 +914,7 @@ o=vec4(min(c,1.)*al,al);}`));
       const n = e.target.name;
       if (e.target === when) { e.stopPropagation(); stop(); if (D) rebuild(2); return; }
       if (n === 'offset' || n === 'width') show();
-      else if (/^(cutoff|price|pcost|mcost|prec|slope|rate|density|pid|x|y|az|dip|len)$/.test(n || '')) { clearTimeout(wait); wait = setTimeout(load, 250); }
+      else if (!dragging && /^(cutoff|price|pcost|mcost|prec|slope|rate|density|pid|x|y|az|dip|len)$/.test(n || '')) { clearTimeout(wait); wait = setTimeout(load, 250); }
     });
     form.addEventListener('change', (e) => {
       if (e.target === when) { e.stopPropagation(); if (D) rebuild(3); return; }

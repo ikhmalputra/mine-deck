@@ -104,7 +104,7 @@ fn seg(name: &str, opts: &[(&str, &str)]) -> Markup {
 
 /// Realisations and seed, as the Discovery page runs them.
 pub const DRAWS: u32 = 200;
-const SEED: u64 = 7;
+pub const SEED: u64 = 7;
 
 pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
     let s = discovery::Settings::from(q);

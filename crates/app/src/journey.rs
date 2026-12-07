@@ -52,6 +52,25 @@ pub struct Target {
     pub bearing: &'static str,
 }
 
+/// The compass word from one point to another, both in east and north km.
+pub(crate) fn bearing(from: (f64, f64), to: (f64, f64)) -> &'static str {
+    let dirs = [
+        "east",
+        "north-east",
+        "north",
+        "north-west",
+        "west",
+        "south-west",
+        "south",
+        "south-east",
+    ];
+    let a = (to.1 - from.1)
+        .atan2(to.0 - from.0)
+        .to_degrees()
+        .rem_euclid(360.0);
+    dirs[((a + 22.5) / 45.0) as usize % 8]
+}
+
 pub fn target() -> Target {
     target_beyond(NEW_KM)
 }
@@ -76,24 +95,13 @@ fn target_beyond(min_km: f64) -> Target {
                 .enumerate()
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
             let q = site_km[k];
-            let dirs = [
-                "east",
-                "north-east",
-                "north",
-                "north-west",
-                "west",
-                "south-west",
-                "south",
-                "south-east",
-            ];
-            let a = (p.1 - q.1).atan2(p.0 - q.0).to_degrees().rem_euclid(360.0);
             (d >= min_km).then(|| Target {
                 lon: c.lon,
                 lat: c.lat,
                 rank,
                 near: m.sites[k].name.clone(),
                 near_km: d,
-                bearing: dirs[((a + 22.5) / 45.0) as usize % 8],
+                bearing: bearing(q, p),
             })
         })
         .min_by(|a, b| a.rank.total_cmp(&b.rank))
