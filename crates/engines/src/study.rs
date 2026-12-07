@@ -19,6 +19,13 @@ pub const PREREGISTRATION: &str =
 /// Its revision hash at freezing.
 pub const FROZEN_HASH: &str = "8f42d4d6bfc32947";
 
+/// The tax check's pre-registration, frozen before E24's tax rules were built.
+pub const TAX_PREREGISTRATION: &str =
+    include_str!("../fixtures/studies/selinsing_2019_fs_tax_preregistration.json");
+
+/// Its revision hash at freezing.
+pub const TAX_FROZEN_HASH: &str = "174b29d97b9dff08";
+
 /// Table 22.3 as printed, in US$'000: a start column and quarters 1 to 24.
 const TABLE: &str = include_str!("../fixtures/studies/selinsing_2019_fs.csv");
 
@@ -138,6 +145,7 @@ mod tests {
     #[test]
     fn preregistration_is_unchanged_since_freezing() {
         assert_eq!(preregistration_hash(PREREGISTRATION), FROZEN_HASH);
+        assert_eq!(preregistration_hash(TAX_PREREGISTRATION), TAX_FROZEN_HASH);
     }
 
     fn line<'a>(ls: &'a [Line], name: &str) -> &'a [f64] {

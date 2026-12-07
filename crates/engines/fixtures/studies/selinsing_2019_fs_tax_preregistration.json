@@ -1,0 +1,31 @@
+{
+  "proof": "D · Published study, tax: E24's own Malaysian tax on the Selinsing 2019 feasibility study (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "b4b21a6",
+  "supersedes": "Adds a tested check to the Proof D pre-registration (hash 8f42d4d6bfc32947), which stays frozen. That version reported E24's straight-line tax without testing it.",
+  "seen_before_freeze": "Proof D's results (NPV 27,554 from the stated tax line; straight-line own-tax NPV 20,870). A hand calculation in Python of the rules below on Table 22.3: net tax 1,296 against 1,284 printed, NPV 27,535 against 27,557 stated. The rules were taken from the sources, not fitted to the study.",
+  "rules": {
+    "tax_rate": {
+      "value": 0.24,
+      "source": "Malaysian corporate income tax rate (E24's MY_CORPORATE_TAX)"
+    },
+    "capital_allowances": {
+      "initial": 0.2,
+      "annual": 0.14,
+      "rule": "Each year's capital earns the initial allowance plus the annual allowance in the year it is spent, then the annual allowance each later year, until 100% is claimed.",
+      "source": "Income Tax Act 1967, Schedule 3, general plant and machinery, as summarised in the PwC Malaysian Tax Booklet (https://www.pwc.com/my/en/publications/mtb/capital-allowances.html)"
+    },
+    "investment_tax_allowance": {
+      "share_of_capital": 1.0,
+      "offset_share_of_statutory_income": 1.0,
+      "rule": "Each year's capital adds share x capital to the allowance; the allowance is set off against up to offset x statutory income (income after capital allowances and losses brought forward); what is left carries forward.",
+      "source": "ECER incentive as stated in the Snowden 2019 report, page 330 ('income tax exemption equivalent to 100% of a qualifying capital expenditure and to be offset 100% against statutory income'); MIDA ECER page (https://mida.gov.my/economic-corridors-ecer)",
+      "shortcut": "All capital in the table is treated as qualifying, and the five-year window is not applied: every capital line falls within six years."
+    },
+    "losses": "Carried forward without limit, as in E24.",
+    "years_of_assessment": "The start column is one year; then each four quarters (1-4, 5-8, ..., 21-24) is one year. Each year's tax is spread evenly over its quarters, as the table's flat quarterly tax shows."
+  },
+  "method": "E24 builds yearly revenue, royalty, operating cost and capital from Table 22.3, takes capital allowances as the depreciation line, computes tax with the investment tax allowance, spreads it over the quarters, and discounts the net cash in Proof D's convention (2% a quarter, every column discounted).",
+  "pass_mark": "NPV within 0.5% of the stated 27,557 (US$'000), so within 137.785.",
+  "reporting": "A reference check in mine-deck check; a miss fails the build."
+}
