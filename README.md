@@ -57,6 +57,8 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program.
 
+- [`docs/DEMO.md`](docs/DEMO.md): the PMC demo, step by step, with the gaps still open. `cargo test`
+  runs it, and no new engine lands while a gap is open.
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
   reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,
   the robot fleet, and the phases from the PMC demonstration to a 24-month roadmap.
