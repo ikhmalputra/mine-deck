@@ -29,7 +29,8 @@ pub struct Step {
     pub next: String,
     pub source: String,
     pub working: &'static str,
-    pub demo: bool,
+    /// The tables the step reads; none means public data only.
+    pub inputs: &'static [&'static str],
 }
 
 /// The best untested ground in the corridor.
@@ -136,7 +137,7 @@ fn where_to_test() -> Step {
             m.sites.len()
         ),
         working: "/discovery",
-        demo: false,
+        inputs: &[],
     }
 }
 
@@ -182,7 +183,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
         },
         source: "E3 QA/QC rules on the tenement's standards, blanks and duplicates".into(),
         working: "/data?tab=quality",
-        demo: true,
+        inputs: &["qaqc"],
     };
     // Step 3: how much gold, with its range.
     let model = p.model();
@@ -228,36 +229,57 @@ pub fn steps(p: &Project) -> Vec<Step> {
         },
         source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", reals.len()),
         working: "/exploration",
-        demo: true,
+        inputs: &["collars", "surveys", "assays"],
     };
     // Step 4: which plant route, and how sure.
     let rs = route_page::Settings::from(&empty);
-    let ranked = route::select(&rs.ore, rs.price, rs.social);
+    let tests = ore_tests(p);
+    let mut ore = rs.ore;
+    if let Some((_, Some(g), _)) = &tests {
+        ore.grg = (g / 100.0).clamp(0.0, 1.0);
+    }
+    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.0), rs.price, rs.social);
     let live: Vec<_> = ranked.iter().filter(|v| v.excluded.is_none()).collect();
     let process = match live.as_slice() {
         [best, rest @ ..] => {
-            let gap = rest
-                .first()
-                .map_or(f64::INFINITY, |s| best.net_per_tonne - s.net_per_tonne);
+            // Routes rank on score: margin after capital and the no-cyanide weight.
+            let gap = rest.first().map_or(f64::INFINITY, |s| best.score - s.score);
             Step {
                 title: "How to process it",
                 answer: format!(
                     "Use {}. It should recover about {:.0}% of the gold and clear US${:.0} a tonne after operating cost.",
                     best.route.name, best.recovery * 100.0, best.net_per_tonne
                 ),
-                confidence: Confidence {
-                    // Never "good" on an assumed ore profile: only testwork earns that.
-                    level: if gap >= 10.0 { "fair" } else { "low" },
-                    reason: format!(
-                        "It beats the next route{} by US${:.0} a tonne, but the ore profile is assumed, not measured.",
+                confidence: {
+                    let beats = format!(
+                        "It leads the next route{} by US${:.0} a tonne once capital is counted",
                         rest.first().map_or(String::new(), |s| format!(" ({})", s.route.short)),
                         gap.min(9999.0)
-                    ),
+                    );
+                    match &tests {
+                        // Only testwork earns "good", and only on enough samples to show the spread.
+                        Some((_, _, n)) => Confidence {
+                            level: match (gap >= 10.0, *n >= 10) {
+                                (true, true) => "good",
+                                (true, false) => "fair",
+                                _ => "low",
+                            },
+                            reason: format!("Measured by diagnostic leach on {n} samples. {beats}."),
+                        },
+                        None => Confidence {
+                            level: if gap >= 10.0 { "fair" } else { "low" },
+                            reason: format!("{beats}, but the ore profile is assumed, not measured."),
+                        },
+                    }
                 },
-                next: "Send drill core for a diagnostic leach and a gravity test, then enter the results on the route tab.".into(),
+                next: match &tests {
+                    Some((_, _, n)) if *n < 10 => "Test more samples across the ore types so the spread shows, then load them as ore tests.".into(),
+                    Some(_) => "Confirm the route with a bulk sample through a pilot plant before you design the plant.".into(),
+                    None => "Send drill core for a diagnostic leach and a gravity test, then load the results as ore tests in step 2.".into(),
+                },
                 source: format!("E17 route selection over six gold routes at US${:.0}/oz", rs.price),
                 working: "/processing?tab=route",
-                demo: true,
+                inputs: &["ore_tests"],
             }
         }
         [] => Step {
@@ -270,7 +292,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
             next: "Check the ore profile on the route tab.".into(),
             source: "E17 route selection".into(),
             working: "/processing?tab=route",
-            demo: true,
+            inputs: &["ore_tests"],
         },
     };
     // Step 5: the money, and the call.
@@ -301,7 +323,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 next: next.into(),
                 source: "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23)".into(),
                 working: "/processing",
-                demo: true,
+                inputs: &["collars", "surveys", "assays"],
             }
         }
         None => Step {
@@ -314,7 +336,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
             next: "Finish step 3 first.".into(),
             source: "E24 cash flow with royalty and tax".into(),
             working: "/processing",
-            demo: true,
+            inputs: &["collars", "surveys", "assays"],
         },
     };
     let mut steps = vec![where_to_test(), data_step, there, process, worth];
@@ -343,14 +365,93 @@ fn cap_the_call(steps: &mut [Step]) {
     }
     call.confidence.level = LEVELS[w];
     call.confidence.reason = format!(
-        "{} No surer than step {i} ({}), the weakest under it.",
-        call.confidence.reason,
-        weak.to_lowercase()
+        "{} No surer than step {i}, \"{}\", the weakest under it.",
+        call.confidence.reason, weak
     );
     if w == 0 {
         if let Some(rest) = call.answer.strip_prefix("Go.") {
             call.answer = format!("Promising, but test more before you commit.{rest}");
             call.next = format!("Fix step {i} first: {fix}");
+        }
+    }
+}
+
+/// Where a step's numbers come from: public data, the user's own tables, the
+/// demo tenement, or nothing loaded at all (an assumed profile).
+pub fn basis(p: &Project, inputs: &[&str]) -> &'static str {
+    if inputs.is_empty() {
+        return "public data";
+    }
+    let has = |t: &&str| p.table(t).is_some_and(|t| !t.rows.is_empty());
+    let yours = inputs.iter().filter(|t| has(t) && p.is_yours(t)).count();
+    match yours {
+        n if n == inputs.len() => "your data",
+        0 if !inputs.iter().any(has) => "assumed",
+        0 => "demo data",
+        _ => "partly yours",
+    }
+}
+
+/// The mean diagnostic leach and gravity result over the `ore_tests` rows that
+/// parse, and how many rows that was.
+fn ore_tests(p: &Project) -> Option<(route::Diagnostic, Option<f64>, usize)> {
+    let t = p.table("ore_tests")?;
+    let cols: Vec<usize> = ["direct", "preg_robbed", "carbonate", "sulphide", "locked"]
+        .iter()
+        .map(|c| t.col(c))
+        .collect::<Option<_>>()?;
+    let v = |r: &[String], c: usize| {
+        r.get(c)
+            .and_then(|x| crate::store::num(x))
+            .filter(|x| *x >= 0.0)
+    };
+    let (mut sum, mut n, mut g, mut gn) = ([0.0; 5], 0, 0.0, 0);
+    for r in &t.rows {
+        let Some(x) = cols.iter().map(|&c| v(r, c)).collect::<Option<Vec<_>>>() else {
+            continue;
+        };
+        sum.iter_mut().zip(&x).for_each(|(s, x)| *s += x);
+        n += 1;
+        if let Some(x) = t.col("grg").and_then(|c| v(r, c)) {
+            g += x;
+            gn += 1;
+        }
+    }
+    let m = |k: usize| sum[k] / n as f64;
+    (n > 0).then(|| {
+        (
+            route::Diagnostic {
+                direct: m(0),
+                preg_robbed: m(1),
+                carbonate: m(2),
+                sulphide: m(3),
+                locked: m(4),
+            },
+            (gn > 0).then(|| g / gn as f64),
+            n,
+        )
+    })
+}
+
+/// Every input the deck reads, and whether it is the user's, the demo's or missing.
+fn checklist(p: &Project) -> Markup {
+    html! {
+        table.t {
+            thead { tr { th { "Input" } th { "Used by" } th { "Now" } th {} } }
+            tbody {
+                @for (t, cols, used) in data::INPUTS {
+                    @let state = match p.table(t) {
+                        Some(x) if !x.rows.is_empty() => if p.is_yours(t) { "yours" } else { "demo" },
+                        _ => "not loaded",
+                    };
+                    tr {
+                        td style="white-space:normal" { b { (t) } br; span.small.muted { (cols) } }
+                        td { (used) }
+                        td { span class={ "pill " (match state { "yours" => "pass", "demo" => "warn", _ => "fail" }) } { (state) } }
+                        td { a href={ "/data?tab=import&name=" (t) } { "Load" } }
+                    }
+                }
+            }
         }
     }
 }
@@ -365,7 +466,7 @@ pub fn page(p: &Project) -> Markup {
                 section.card.step {
                     div.row style="justify-content:space-between" {
                         h2 style="margin:0" { (i + 1) ". " (s.title) }
-                        @if s.demo { span.small.muted { "demo data" } }
+                        span.small.muted { (basis(p, s.inputs)) }
                     }
                     p.answer { (s.answer) }
                     p {
@@ -374,6 +475,7 @@ pub fn page(p: &Project) -> Markup {
                     }
                     p { b { "Next: " } (s.next) }
                     p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
+                    @if s.title == "Your data" { (checklist(p)) }
                 }
             }
         }
@@ -411,8 +513,58 @@ mod tests {
             assert!(s.working.starts_with('/'), "{}", s.title);
         }
         // Step 1 runs on real public data; the rest on the invented tenement.
-        let demo: Vec<_> = s.iter().map(|s| s.demo).collect();
-        assert_eq!(demo, [false, true, true, true, true]);
+        let p = Project::demo();
+        let basis: Vec<_> = s.iter().map(|s| basis(&p, s.inputs)).collect();
+        assert_eq!(
+            basis,
+            [
+                "public data",
+                "demo data",
+                "demo data",
+                "assumed",
+                "demo data"
+            ]
+        );
+    }
+
+    #[test]
+    fn labels_follow_whose_data_it_is() {
+        let mut p = Project::demo();
+        for t in ["collars", "surveys", "assays"] {
+            let csv = p.table(t).unwrap().to_csv();
+            crate::data::import(&mut p, t, "replace", &csv).unwrap();
+        }
+        let s = steps(&p);
+        assert_eq!(basis(&p, s[2].inputs), "your data");
+        assert_eq!(basis(&p, s[1].inputs), "demo data");
+        assert_eq!(basis(&p, &["assays", "qaqc"]), "partly yours");
+        let h = page(&p).into_string();
+        assert!(h.contains("yours") && h.contains("not loaded"), "{h}");
+    }
+
+    #[test]
+    fn measured_ore_tests_drive_the_route() {
+        let mut p = Project::demo();
+        let before = steps(&p).remove(3);
+        // Half the gold sits in sulphides: direct cyanide cannot be the answer.
+        let csv = "sample_id,direct,preg_robbed,carbonate,sulphide,locked,grg\n\
+                   MT1,30,5,3,55,7,10\nMT2,32,4,4,53,7,12\nMT3,28,6,3,56,7,8\n";
+        crate::data::import(&mut p, "ore_tests", "replace", csv).unwrap();
+        let after = steps(&p).remove(3);
+        assert_eq!(basis(&p, after.inputs), "your data");
+        assert!(before.answer.contains("CIL"), "{}", before.answer);
+        assert!(!after.answer.contains("CIL"), "{}", after.answer);
+        assert!(
+            after.confidence.reason.contains("3 samples"),
+            "{}",
+            after.confidence.reason
+        );
+        // The winner leads on score, so the lead it reports is never negative.
+        assert!(
+            !after.confidence.reason.contains("US$-"),
+            "{}",
+            after.confidence.reason
+        );
     }
 
     #[test]
