@@ -118,6 +118,7 @@ button.bar em{display:block;height:9px;border-radius:5px;background:#e8283f}butt
 .tool h3{font-size:13.5px;margin:6px 0 2px}.tool .do p.small{margin:2px 0}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .proofs{max-width:1500px;margin:0 auto;padding:22px 20px 48px}
+.proofs .card{min-width:0;overflow-x:auto}
 .proofs>h2:first-child{font-size:20px;margin:0 0 4px}
 .proofs svg.map text{fill:#44506a}
 .proofs svg.map{display:block;max-width:900px;margin:0 auto}

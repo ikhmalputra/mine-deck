@@ -301,7 +301,7 @@ o=vec4(min(c,1.)*al,al);}`));
     const sites = D.sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#10203a', 2.6), test: false }))
       .concat(D.east_sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#ffffff', 2.8), test: true })));
     const views = {
-      peninsula: { yaw: 0.3, pitch: 0.9, dist: 1160, t: [25, -45, 0] },
+      peninsula: { yaw: 0.3, pitch: 0.9, dist: 1420, t: [45, -70, 0] },
       borneo: { yaw: 0, pitch: 0.95, dist: 1900, t: [...toKm(114.6, 3.9), 0] },
     };
     const goTo = (p) => fly({ yaw: cam.yaw, pitch: 0.75, dist: 260, t: [p[0], p[1], 0] });
