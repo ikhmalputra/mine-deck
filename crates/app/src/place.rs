@@ -281,7 +281,7 @@ mod tests {
         let h = crate::journey::page(&Project::demo(), &q(&[])).into_string();
         for want in [
             "Test this spot first",
-            "4.162°N 101.737°E, Pahang",
+            "4.213°N 101.688°E, Pahang",
             "no samples and no drill holes",
             "Trust: low",
             "/field-plan.csv?c=gold",

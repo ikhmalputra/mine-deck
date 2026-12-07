@@ -414,6 +414,7 @@ pub fn where_to_test() -> Step {
     let n = m.held.rank.len();
     let k = m.held.rank.iter().filter(|&&r| r < 0.2).count();
     let pg = binomial_tail(k, n, 0.2);
+    let (low, high) = m.moved;
     Step {
         title: "Where to test",
         answer: format!(
@@ -421,15 +422,17 @@ pub fn where_to_test() -> Step {
             t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0)
         ),
         confidence: Confidence {
-            level: level(pg),
+            // Judged at the weakest place the suture line could be.
+            level: level(binomial_tail(low, n, 0.2)),
             reason: format!(
-                "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground. Guessing does that well {:.0}% of the time, so the map is a lead, not a find.",
-                pg * 100.0
+                "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; guessing does that well {:.0}% of the time. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
+                pg * 100.0,
+                peninsula::SUTURE_ERROR_KM
             ),
         },
         next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in the Data centre.".into(),
         source: format!(
-            "E5 prospectivity model learned from {} public gold sites (USGS) with Copernicus terrain, distance to granite and world geology",
+            "E5 prospectivity model learned from {} public gold sites (USGS) with Copernicus terrain, distance to granite and to the Bentong–Raub suture, and world geology",
             m.sites.len()
         ),
         working: "/discovery",

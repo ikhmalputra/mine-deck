@@ -13,6 +13,7 @@ Nothing in them is invented.
 | Magnetic anomaly | EMAG2v3 sea-level grid, NOAA NCEI | Public domain |
 | Geology, distance to granite | Chorlton, L.B. (2007), *Generalized Geology of the World*, GSC Open File 5529, through the Macrostrat API | CC-BY 4.0 |
 | Malaysian ground | Natural Earth 1:10m admin-0 countries | Public domain |
+| Bentong–Raub suture (`suture.csv`) | Traced by hand from Figure 1 of Makoundi et al. (2023), *Minerals* 13(2):221; good to about 10 to 15 km | CC BY 4.0 |
 | State borders and neighbouring land on the map | Natural Earth 1:10m admin-1 states and provinces (`malaysia_states.json`, built by `tools/peninsula/states.py`; thinned, for orientation only, not a legal boundary) | Public domain |
 
 Choices made in the build:
@@ -33,6 +34,7 @@ Choices made in the build:
 - The model trains on the peninsula only. Sabah and Sarawak are scored, and
   their sites are a test: their gold is of other kinds (see
   `reports/Southeast Asia open prospectivity data.md`).
+- `ns_grain` is the north–south grain of the ground, from the same DEM (`ns_grain` in `build.py`).
 - The magnetic grid has no value over much of the Central Belt, so the model
   leaves magnetics out (the column is kept, empty where EMAG2 is empty).
 

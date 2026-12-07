@@ -69,7 +69,7 @@ pub fn malaysia(lon: f64, lat: f64) -> Option<Markup> {
     };
 
     // Against the average ground the model trained on.
-    let mut average = [0.0; 7];
+    let mut average = [0.0; peninsula::FEATURES.len()];
     let mut n = 0.0;
     for t in m.cells.iter().filter(|c| c.train) {
         n += 1.0;
@@ -107,6 +107,25 @@ pub fn malaysia(lon: f64, lat: f64) -> Option<Markup> {
             d[3],
         ),
         ("Rock", unit.to_string(), d[4] + d[5] + d[6]),
+        (
+            "Distance to the suture",
+            if c.train {
+                format!("{:.0} km away", c.x[7].exp_m1())
+            } else {
+                "not used in Borneo".to_string()
+            },
+            d[7],
+        ),
+        (
+            "North–south grain",
+            match c.x[8] {
+                g if g > 0.15 => "ridges run north–south",
+                g if g < -0.15 => "ridges run east–west",
+                _ => "no clear direction",
+            }
+            .to_string(),
+            d[8],
+        ),
     ];
     parts.sort_by(|a, b| b.2.abs().total_cmp(&a.2.abs()));
     let top = parts[0].2.abs().max(1e-9);
@@ -294,6 +313,8 @@ mod tests {
             "Slope",
             "Relief",
             "Distance to granite",
+            "Distance to the suture",
+            "North–south grain",
             "Rock",
         ] {
             assert!(h.contains(why), "{why} in {h}");
@@ -319,6 +340,7 @@ mod tests {
 
         let borneo = card_of(|k, c| !c.train && m.inside[k]);
         assert!(borneo.contains("Not a target"), "{borneo}");
+        assert!(borneo.contains("not used in Borneo"), "{borneo}");
 
         let unlike = card_of(|k, c| !c.train && !m.inside[k]);
         assert!(unlike.contains("Do not use the map here"), "{unlike}");

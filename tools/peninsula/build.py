@@ -147,12 +147,24 @@ def km(a, b):
     return math.hypot(dx, (a["lat"] - b["lat"]) * 110.57)
 
 
+def ns_grain(jx, jy):
+    """North-south grain per cell, from the summed squares of the east-west (jx) and
+    north-south (jy) slopes over the 3 x 3 cells around it: +1 when ridges and
+    valleys run north-south, -1 when they run east-west, 0 on flat ground."""
+    def box(a):
+        p = np.pad(a, 1)
+        return sum(p[r:r + a.shape[0], c:c + a.shape[1]] for r in range(3) for c in range(3))
+    x, y = box(jx), box(jy)
+    return np.divide(x - y, x + y, out=np.zeros_like(x), where=x + y > 0)
+
+
 def terrain(data):
-    """Mean elevation, mean slope and relief (std of elevation) per cell, and
-    which cells are Malaysian land. Read tile by tile: the region is too large
+    """Mean elevation, mean slope, relief (std of elevation) and north-south
+    grain per cell, and which cells are Malaysian land. Read tile by tile: the region is too large
     to hold at 90 m in memory."""
     elev, slope, relief = (np.full((NY, NX), np.nan) for _ in range(3))
     land = np.zeros((NY, NX), bool)
+    jx, jy = np.zeros((NY, NX)), np.zeros((NY, NX))
     for name in sorted(os.listdir(os.path.join(data, "dem"))):
         m = re.search(r"_N(\d\d)_00_E(\d\d\d)_00_DEM\.tif$", name)
         if not m:
@@ -163,19 +175,22 @@ def terrain(data):
         north, west = int(m.group(1)) + 1, int(m.group(2))
         lat_c = north - (np.arange(dem.shape[0]) + 0.5) * res
         gy, gx = np.gradient(dem)
-        s = np.degrees(np.arctan(np.hypot(gx / (res * 111320 * np.cos(np.radians(lat_c))[:, None]), gy / (res * 110570))))
+        east, north_ = gx / (res * 111320 * np.cos(np.radians(lat_c))[:, None]), gy / (res * 110570)
+        s = np.degrees(np.arctan(np.hypot(east, north_)))
         k = round(CELL / res)
         ny, nx = dem.shape[0] // k, dem.shape[1] // k
         blk = lambda a: a[:ny * k, :nx * k].reshape(ny, k, nx, k).transpose(0, 2, 1, 3).reshape(ny, nx, k * k)
         D, S = blk(dem), blk(s)
+        E, N = blk(east ** 2).sum(axis=2), blk(north_ ** 2).sum(axis=2)
         j0, i0 = round((LAT1 - north) / CELL), round((west - LON0) / CELL)
         for jj in range(ny):
             for ii in range(nx):
                 J, I = j0 + jj, i0 + ii
                 if 0 <= J < NY and 0 <= I < NX:
                     elev[J, I], slope[J, I], relief[J, I] = D[jj, ii].mean(), S[jj, ii].mean(), D[jj, ii].std()
+                    jx[J, I], jy[J, I] = E[jj, ii], N[jj, ii]
                     land[J, I] = np.mean(D[jj, ii] > 0) > 0.5 and malaysia(LON0 + (I + 0.5) * CELL, LAT1 - (J + 0.5) * CELL)
-    return land, elev, slope, relief
+    return land, elev, slope, relief, ns_grain(jx, jy)
 
 
 def magnetics(data, lon, lat):
@@ -245,7 +260,7 @@ def geology(data, lon, lat):
 
 
 def write_cells(data):
-    land, elev, slope, relief = terrain(data)
+    land, elev, slope, relief, grain = terrain(data)
     j, i = np.nonzero(land)
     lon = LON0 + (i + 0.5) * CELL
     lat = LAT1 - (j + 0.5) * CELL
@@ -253,10 +268,11 @@ def write_cells(data):
     geol, dgran, feats = geology(data, lon, lat)
     with open(os.path.join(OUT, "malaysia.csv"), "w", newline="") as f:
         w = csv.writer(f)
-        w.writerow(["i", "j", "elev_m", "slope_deg", "relief_m", "mag_nt", "mag_grad_nt_km", "granite_km", "geology"])
+        w.writerow(["i", "j", "elev_m", "slope_deg", "relief_m", "mag_nt", "mag_grad_nt_km", "granite_km", "geology", "ns_grain"])
         for k in range(len(i)):
             w.writerow([i[k], j[k], round(elev[j[k], i[k]]), round(slope[j[k], i[k]], 2), round(relief[j[k], i[k]], 1),
-                        round(float(mag[k]), 1), round(float(grad[k]), 3), round(float(dgran[k]), 2), geol[k]])
+                        round(float(mag[k]), 1), round(float(grad[k]), 3), round(float(dgran[k]), 2), geol[k],
+                        round(float(grain[j[k], i[k]]), 3)])
     print("cells", len(i), "of", NX * NY, "geology units", len(feats))
 
 

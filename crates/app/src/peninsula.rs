@@ -34,9 +34,11 @@ pub const BUFFER_KM: f64 = 25.0;
 pub const L2: f64 = 10.0;
 /// Bootstrap refits for the spread.
 pub const BOOT: u32 = 40;
+/// How far (km) the traced suture may be wrong.
+pub const SUTURE_ERROR_KM: f64 = 10.0;
 
 /// What each feature is, as the page names it.
-pub const FEATURES: [(&str, &str); 7] = [
+pub const FEATURES: [(&str, &str); 9] = [
     (
         "Elevation",
         "mean height of the cell, log of metres (Copernicus GLO-90)",
@@ -64,6 +66,14 @@ pub const FEATURES: [(&str, &str); 7] = [
     (
         "Mesozoic sediments",
         "cell on Mesozoic sedimentary rocks (world geology map)",
+    ),
+    (
+        "Distance to the suture",
+        "to the Bentong–Raub suture, log of km (traced from a published map; not used in Borneo)",
+    ),
+    (
+        "North–south grain",
+        "whether ridges and valleys within 4 km run north–south (Copernicus GLO-90)",
     ),
 ];
 const UNITS: [&str; 3] = [
@@ -120,6 +130,8 @@ pub struct Model {
     /// Known sites in Sabah and Sarawak, and each one's rank there.
     pub east_sites: Vec<Site>,
     pub east_rank: Vec<f64>,
+    /// Hidden sites in the best 20% with the suture moved by its error: fewest, most.
+    pub moved: (usize, usize),
 }
 
 pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
@@ -131,6 +143,27 @@ pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
 
 const CELLS_CSV: &str = include_str!("../data/malaysia.csv");
 const SITES_CSV: &str = include_str!("../data/malaysia_sites.csv");
+const SUTURE_CSV: &str = include_str!("../data/suture.csv");
+
+/// Distance (km) from a point to the traced Bentong–Raub suture.
+fn suture_km(lon: f64, lat: f64) -> f64 {
+    static LINE: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
+    let line = LINE.get_or_init(|| {
+        let (_, rows) = parse_csv(SUTURE_CSV).expect("suture.csv");
+        rows.iter()
+            .map(|r| km(r[1].parse().expect("lon"), r[0].parse().expect("lat")))
+            .collect()
+    });
+    let p = km(lon, lat);
+    line.windows(2)
+        .map(|w| {
+            let (ax, ay) = w[0];
+            let (dx, dy) = (w[1].0 - ax, w[1].1 - ay);
+            let t = (((p.0 - ax) * dx + (p.1 - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (p.0 - ax - t * dx).hypot(p.1 - ay - t * dy)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
 
 fn load() -> Model {
     let (head, rows) = parse_csv(CELLS_CSV).expect("malaysia.csv");
@@ -145,6 +178,7 @@ fn load() -> Model {
         col("granite_km"),
         col("geology"),
     );
+    let cns = col("ns_grain");
     let f = |s: &str| s.parse::<f64>().unwrap_or(f64::NAN);
     let mut cells = Vec::with_capacity(rows.len());
     for r in &rows {
@@ -161,6 +195,8 @@ fn load() -> Model {
             continue;
         }
         let lon = LON0 + (i as f64 + 0.5) * CELL;
+        x.push(suture_km(lon, LAT1 - (j as f64 + 0.5) * CELL).ln_1p());
+        x.push(f(&r[cns]));
         cells.push(Cell {
             i,
             j,
@@ -170,6 +206,12 @@ fn load() -> Model {
             mag_missing: !f(&r[cm]).is_finite(),
             train: lon < TRAIN_LON,
         });
+    }
+    // The suture is the peninsula's: elsewhere the clue sits at its mean and says nothing.
+    let home: Vec<f64> = cells.iter().filter(|c| c.train).map(|c| c.x[7]).collect();
+    let mean = home.iter().sum::<f64>() / home.len() as f64;
+    for c in cells.iter_mut().filter(|c| !c.train) {
+        c.x[7] = mean;
     }
     let mut at = vec![None; NX * NY];
     for (k, c) in cells.iter().enumerate() {
@@ -231,6 +273,18 @@ fn load() -> Model {
         }
     }
     let east_rank = east_sites.iter().map(|s| rank[s.cell]).collect();
+    // The same test with the suture moved west, then east, by how far it may be wrong.
+    let best = |h: &HeldOut| (h.captured(0.20) * sites.len() as f64).round() as usize;
+    let mut moved = (best(&held), best(&held));
+    for east_km in [-SUTURE_ERROR_KM, SUTURE_ERROR_KM] {
+        let d = east_km / (111.32 * 4.0f64.to_radians().cos());
+        let mut other = pb.clone();
+        for (row, &k) in other.x.iter_mut().zip(&tr) {
+            row[7] = suture_km(cells[k].lon - d, cells[k].lat).ln_1p();
+        }
+        let n = best(&learn::held_out(&other, LINK_KM, BUFFER_KM).expect("held out"));
+        moved = (moved.0.min(n), moved.1.max(n));
+    }
     // Area of applicability; training folds are one-degree squares.
     let east: Vec<usize> = (0..cells.len()).filter(|&k| !cells[k].train).collect();
     let folds: Vec<usize> = tr
@@ -290,6 +344,7 @@ fn load() -> Model {
         inside,
         east_sites,
         east_rank,
+        moved,
     }
 }
 
@@ -493,7 +548,7 @@ pub fn section() -> Markup {
         .iter()
         .enumerate()
         .map(|(k, (name, about))| {
-            let e = if k >= 4 {
+            let e = if (4..7).contains(&k) {
                 m.fit.weights[k] / m.fit.sd[k]
             } else {
                 m.fit.weights[k]
@@ -515,7 +570,7 @@ pub fn section() -> Markup {
                 span.small.muted { (learn::ENGINE) (badge("screen")) }
             }
             p.small {
-                "Real public data, nothing invented: " (n) " known gold mines and prospects (USGS), terrain from the Copernicus 90 m elevation model and the world geology map, on "
+                "Real public data, nothing invented: " (n) " known gold mines and prospects (USGS), terrain from the Copernicus 90 m elevation model, the world geology map and the traced Bentong–Raub suture, on "
                 (m.cells.len()) " cells of 2.8 km across the peninsula, Sabah and Sarawak. The engine learns which ground the peninsula's known gold sits on and ranks the ground of each region. "
                 "To test it honestly, each group of nearby sites is hidden in turn (" (h.groups()) " groups), the model is retrained without it, and we see where the hidden sites land."
             }
@@ -540,6 +595,10 @@ pub fn section() -> Markup {
                         }
                     }
                     p.small.muted { "Per standard deviation for terrain and distance; for a geology unit, being on it against the rest. Hover a row for the source." }
+                    p.small.muted {
+                        "Distance to the suture and north–south grain were added on 7 December 2026, with the pass mark fixed first: 8 of 20 hidden sites in the best 20%, up from 5. The result is exactly on the pass mark. The line is only good to about "
+                        (format!("{SUTURE_ERROR_KM:.0}")) " km, and moved that far the count runs from " (m.moved.0) " to " (m.moved.1) "."
+                    }
                 }
                 div {
                     h3 { "Sabah and Sarawak: scored, not trained" }
@@ -593,14 +652,14 @@ pub fn section() -> Markup {
             details.deep style="margin-top:12px" {
                 summary { "What limits it, and the data that would lift it" }
                 ul.small {
-                    li { "The geology is a world map (Chorlton 2007), a few units for the whole peninsula. JMG's 1:500,000 geological map of Peninsular Malaysia, with its faults and the Bentong–Raub suture, is the single biggest lift." }
+                    li { "The geology is a world map (Chorlton 2007), a few units for the whole peninsula. JMG's 1:500,000 geological map of Peninsular Malaysia, with its faults and a surveyed Bentong–Raub suture, is the single biggest lift." }
                     li { (format!("{:.0}%", mag_gap * 100.0)) " of the cells have no value in the global magnetic grid (EMAG2v3), and the gaps fall over the Central Belt where the gold is. Filling them would invent data, and flagging them would teach the model that missing means gold, so magnetics is left out. Airborne magnetics and radiometrics (JMG or a new survey) would add structure and alteration." }
                     li { "No geochemistry is public. Stream-sediment gold and arsenic from JMG's regional surveys are what the soil layer does on the tenement, at the scale of the peninsula." }
                     li { "The site list is what USGS compiled, cleaned: five Mersing land parcels from one licence deal, a tin field, a copper skarn and a point 93 km from its mine are dropped, and records within 6 km count as one centre (" code { "tools/peninsula/build.py" } "). Many sites are located only to about 1 km. JMG's mineral occurrence records would add the many small workings and make the background less often wrong." }
                     li { "Rare earths: no ion-adsorption clay deposit is in any open list for Malaysia, so there is nothing to learn from yet. With JMG's REE occurrences, the same engine learns on granite, weathering depth, slope and radiometric thorium." }
                     li { "Background ground is treated as barren, so the scores rank ground; they are not the chance a cell holds a deposit." }
                 }
-                p.small { "Sources and licences: " a href="https://doi.org/10.5066/P13YRCDU" { "USGS Indo-Pacific mineral industries GIS (2024)" } ", USGS MRDS, Copernicus DEM GLO-90 (© DLR e.V. 2010–2014 and © Airbus 2014–2018, provided under COPERNICUS by the European Union and ESA), EMAG2v3 (NOAA NCEI), Generalized Geology of the World (GSC Open File 5529) via Macrostrat (CC-BY 4.0). Built by " code { "tools/peninsula/build.py" } "." }
+                p.small { "Sources and licences: " a href="https://doi.org/10.5066/P13YRCDU" { "USGS Indo-Pacific mineral industries GIS (2024)" } ", USGS MRDS, Copernicus DEM GLO-90 (© DLR e.V. 2010–2014 and © Airbus 2014–2018, provided under COPERNICUS by the European Union and ESA), EMAG2v3 (NOAA NCEI), Generalized Geology of the World (GSC Open File 5529) via Macrostrat (CC-BY 4.0), and the suture traced from Makoundi et al. (2023), Minerals 13(2):221 (CC BY 4.0). Built by " code { "tools/peninsula/build.py" } "." }
             }
         }
     }
@@ -640,7 +699,7 @@ mod tests {
         assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
         // A person places the spot by its state, not by its coordinates.
         let say = crate::journey::where_to_test().answer;
-        assert!(say.contains("101.737°E in Pahang,"), "{say}");
+        assert!(say.contains("101.688°E in Pahang,"), "{say}");
         assert!(section().into_string().contains("<th>State</th>"));
     }
 
@@ -681,6 +740,64 @@ mod tests {
             let shown = test_rank(m, s, r);
             assert_eq!(shown == NO_RANK, !m.inside[s.cell], "{}: {shown}", s.name);
         }
+    }
+
+    /// The two open clues, and the pass mark fixed for them before the run
+    /// (`research_notes/Gold and REE prospectivity models/open_clues_test.md`).
+    #[test]
+    fn the_two_open_clues_pass_the_mark_set_for_them() {
+        let m = model();
+        assert_eq!(FEATURES.len(), m.cells[0].x.len());
+        let found = (m.held.captured(0.20) * m.sites.len() as f64).round() as usize;
+        assert!(found >= 8, "{found} of {}", m.sites.len());
+        // Nearer the suture and a north-south grain count for gold, as geology expects.
+        assert!(m.fit.weights[7] < 0.0 && m.fit.weights[8] > 0.0);
+        // The suture is the peninsula's: in Borneo every cell reads the same.
+        let mut east = m.cells.iter().filter(|c| !c.train).map(|c| c.x[7]);
+        let first = east.next().unwrap();
+        assert!(east.all(|v| v == first));
+        // The line is only good to about 10 km, and the count moves with it.
+        let (low, high) = m.moved;
+        assert!(low < found && found < high, "{low} {found} {high}");
+        let step = crate::journey::where_to_test();
+        assert_eq!(
+            step.confidence.level, "low",
+            "judged at the weakest placing"
+        );
+        assert!(
+            step.confidence
+                .reason
+                .contains(&format!("from {low} to {high}")),
+            "{}",
+            step.confidence.reason
+        );
+        let shown = section().into_string();
+        for say in [
+            "Distance to the suture",
+            "North–south grain",
+            "exactly on the pass mark",
+        ] {
+            assert!(shown.contains(say), "{say}");
+        }
+        // A distance is read per standard deviation, not as a rock unit is.
+        let row = format!("÷{:.2}", (-m.fit.weights[7]).exp());
+        assert!(shown.contains(&row), "{row}");
+    }
+
+    /// The traced suture passes the towns it is described by.
+    #[test]
+    fn the_suture_passes_its_towns() {
+        for (town, lon, lat, near, far) in [
+            ("Bentong", 101.909, 3.522, 3.0, 8.0),
+            ("Raub", 101.857, 3.790, 8.0, 14.0),
+            ("Melaka", 102.250, 2.196, 10.0, 16.0),
+        ] {
+            let d = suture_km(lon, lat);
+            assert!(d > near && d < far, "{town}: {d:.1} km");
+        }
+        // On the line is 0, and the line ends where it ends: it is not extended.
+        assert!(suture_km(101.678, 5.819) < 0.01);
+        assert!(suture_km(101.678, 6.719) > 95.0);
     }
 
     /// The label faults found in `reports/Gold and REE prospectivity models.md`.

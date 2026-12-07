@@ -49,7 +49,8 @@ The tools narrow the lit ground to the best share (and count the hidden sites it
 the Peninsula or to Sabah and Sarawak, colour by how much the 40 refits disagree, and download a
 field plan (CSV, GPX). The colours are smoothed for the eye; hover reads the cell's own numbers. Every input is public
 and real: 20 known gold mines and prospects on the Peninsula (USGS 2024 Indo-Pacific compilation
-and MRDS), Copernicus 90 m terrain and the world geology map, on 42,431 cells of 2.8 km over all
+and MRDS), Copernicus 90 m terrain, the world geology map and the Bentong–Raub suture traced from a
+published map, on 42,431 cells of 2.8 km over all
 Malaysia (sources in `crates/app/data/SOURCES.md`, rebuilt by `tools/peninsula/`). Sabah and
 Sarawak are scored but not trained on.
 
@@ -59,6 +60,10 @@ Sarawak are scored but not trained on.
   buffer, and the hidden sites are ranked among all the ground. The page shows how many land in
   the best 10% and 20% against guessing, the median rank, the capture curve and each site.
 - The spread: 40 refits on resampled site groups.
+- Two open clues (distance to the suture, north–south grain of the ground) passed a mark fixed
+  before the run: 8 of 20 hidden sites in the best 20%, up from 5. That is exactly the mark, and
+  with the line moved by its 10 km error the count runs from 6 to 10, so trust stays low
+  (`research_notes/Gold and REE prospectivity models/open_clues_test.md`).
 - What it learned, as odds per feature; new leads (best ground 20 km from any listed site).
 - What limits it, said plainly: world-scale geology, gaps in the global magnetic grid over the
   Central Belt (so magnetics is left out), no public geochemistry, and no open rare-earth

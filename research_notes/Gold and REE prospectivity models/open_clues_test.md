@@ -31,3 +31,18 @@ longitude = 100.12 + (x − 590) / 412, latitude = 6.72 − (y − 247) / 436, w
 the 3382 × 2849 image. No gold site was used to place it. The line passes about 5 km from Bentong,
 11 km from Raub and 13 km from Melaka, the towns the zone is described as passing through, so
 expect an error of about 10 to 15 km.
+
+## The result (one run, 7 December 2026)
+
+**Pass, exactly on the mark: 8 of 20** hidden sites in the best 20% (was 5). Best 10%: 4 (was 1).
+Median rank: top 29% (was 37%). Both weights have the expected sign.
+
+Checks made afterwards, which could not change what was built:
+
+- With the line moved 10 km west the count is 6; moved 10 km east it is 10. The result rests on
+  where the line is drawn, so the app judges trust at the weakest placing: low.
+- The 8 hits lie in 5 of the 10 site groups; 3 are around Selinsing and 2 around Penjom.
+- This is at least the third change tried on these 20 sites (magnetics and pooling Borneo came
+  before and showed no gain that holds), so a lucky pass is more likely than 3 in 100.
+- Geologists drew the Central Belt partly from where gold was already found, so hiding sites does
+  not fully hide them from a clue like this.
