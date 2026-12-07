@@ -213,7 +213,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     })
 }
 
-fn money(v: f64) -> String {
+pub(crate) fn money(v: f64) -> String {
     let a = v.abs();
     let s = if a >= 1e9 {
         format!("{:.2}b", a / 1e9)

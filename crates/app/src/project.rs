@@ -126,6 +126,14 @@ pub const IDW: Idw = Idw {
 };
 
 impl Project {
+    /// True once the user has imported this table; the change log says so.
+    pub fn is_yours(&self, table: &str) -> bool {
+        self.log
+            .entries()
+            .iter()
+            .any(|e| e.change.table == table && e.change.action.starts_with("import"))
+    }
+
     pub fn demo() -> Self {
         let mut log = ChangeLog::default();
         let tables = demo::tables();

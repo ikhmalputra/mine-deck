@@ -12,6 +12,7 @@ mod demo;
 mod discovery;
 mod exploration;
 mod home;
+mod journey;
 mod layout;
 mod live;
 mod peninsula;
@@ -45,7 +46,7 @@ fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String
 
 async fn home(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Deck, "Deck", home::page(&p))
+    render(&p, Nav::Deck, "Lipis corridor", journey::page(&p))
 }
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
@@ -367,7 +368,10 @@ mod tests {
     fn every_centre_renders_on_the_demo_tenement() {
         let p = Project::demo();
         let empty = HashMap::new();
-        assert!(home::page(&p).into_string().contains("Discovery centre"));
+        assert!(journey::page(&p).into_string().contains("Where to test"));
+        assert!(home::engines()
+            .into_string()
+            .contains("Engine reference checks"));
         assert!(discovery::page(&p, &empty)
             .into_string()
             .contains("Ranked targets"));
