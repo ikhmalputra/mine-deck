@@ -148,6 +148,8 @@ pub struct Evidence {
     pub layers: Vec<Layer>,
     pub soil_points: Vec<(f64, f64)>,
     pub coverage: f64,
+    /// Cells with a soil sample within 250 m.
+    pub covered: Vec<bool>,
 }
 
 /// Survey readings of one kind from the `geophysics` table: (x, y, value).
@@ -195,7 +197,8 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
     let demo_ground = !p.is_yours("soil");
     let flat = || vec![0.5; GRID.len()];
     let au_grid = interpolate(&au);
-    let coverage = au_grid.iter().filter(|v| v.is_some()).count() as f64 / GRID.len() as f64;
+    let covered: Vec<bool> = au_grid.iter().map(Option::is_some).collect();
+    let coverage = covered.iter().filter(|&&c| c).count() as f64 / GRID.len() as f64;
     let mut values: Vec<Vec<f64>> = vec![
         anomaly(&au_grid),
         anomaly(&interpolate(&ars)),
@@ -266,6 +269,7 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
         layers,
         soil_points,
         coverage,
+        covered,
     }
 }
 
@@ -387,7 +391,20 @@ pub fn run(p: &Project, s: &Settings) -> Option<Result> {
     let ev = evidence(p, s);
     let map = prospectivity::combine(&GRID, &ev.layers, 200, 7, s.top_pct / 100.0)?;
     let targets = prospectivity::targets(&GRID, &map, 8, 400.0);
-    let next = prospectivity::where_next(&GRID, &map, &ev.soil_points, 120.0, 8);
+    let next = if p.is_yours("soil") {
+        // Off the user's survey every cell scores the same 0.25, so a pick
+        // there is arbitrary: sample inside it, between its lines.
+        let mut inside = map.clone();
+        for (t, &c) in inside.p_top.iter_mut().zip(&ev.covered) {
+            if !c {
+                *t = 0.0;
+            }
+        }
+        // shortcut: 75 m clears 50 m stations and finds the 100 m gap between 200 m lines; derive it from the survey's spacing when other grids arrive.
+        prospectivity::where_next(&GRID, &inside, &ev.soil_points, 75.0, 8)
+    } else {
+        prospectivity::where_next(&GRID, &map, &ev.soil_points, 120.0, 8)
+    };
     Some(Result {
         map,
         targets,

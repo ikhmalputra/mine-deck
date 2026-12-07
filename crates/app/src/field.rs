@@ -423,6 +423,32 @@ mod tests {
     }
 
     #[test]
+    fn the_infill_closes_the_lines_over_the_anomaly() {
+        let plan = next(&hot_soil()).unwrap();
+        let g = gold();
+        let near =
+            |s: &Station, d: f64| g.stations.iter().any(|t| (t.x - s.x).hypot(t.y - s.y) <= d);
+        for s in &plan.stations {
+            // Inside the survey, but not on a station already sampled.
+            assert!(
+                near(s, 250.0),
+                "{} at {} {} is off the survey",
+                s.id,
+                s.x,
+                s.y
+            );
+            assert!(!near(s, 74.0), "{} sits on a sampled station", s.id);
+        }
+        let first = &plan.stations[0];
+        assert!(
+            (first.x - 1400.0).hypot(first.y - 1300.0) < 400.0,
+            "first infill at {} {}",
+            first.x,
+            first.y
+        );
+    }
+
+    #[test]
     fn no_next_plan_without_your_own_mapped_soil() {
         assert!(next(&Project::demo()).is_none());
         // x that does not follow the longitude: another local grid.
