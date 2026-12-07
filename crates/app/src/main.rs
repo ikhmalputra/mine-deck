@@ -12,6 +12,8 @@ mod choose_page;
 mod claims_page;
 mod data;
 mod demo;
+#[cfg(test)]
+mod demo_script;
 mod discovery;
 mod exploration;
 mod field;
@@ -511,10 +513,9 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
     Redirect::to(&format!("/exploration?{}", q.join("&")))
 }
 
-#[tokio::main]
-async fn main() {
-    let state: Shared = Arc::new(RwLock::new(Project::demo()));
-    let app = Router::new()
+/// Every page and asset, on one shared project.
+fn app(state: Shared) -> Router {
+    Router::new()
         .route("/", get(home))
         .route("/engines", get(engines))
         .route("/field-plan.csv", get(field_csv))
@@ -584,7 +585,12 @@ async fn main() {
             get(|| async { js(include_str!("goldsim.js")) }),
         )
         .merge(assure_pages::routes())
-        .with_state(state);
+        .with_state(state)
+}
+
+#[tokio::main]
+async fn main() {
+    let app = app(Arc::new(RwLock::new(Project::demo())));
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
     let addr = format!("{host}:{port}");
