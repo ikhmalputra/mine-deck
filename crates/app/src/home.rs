@@ -81,18 +81,18 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     ("E23", "Prices and payability", "Processing", "assume"),
     ("E24", "DCF, royalty and tax", "Processing", "ref"),
-    ("E25", "Closure liability", "Operations (later)", "planned"),
+    ("E25", "Closure liability", "Operations (later)", "ref"),
     (
         "E26",
         "Monthly return and F-factors",
         "Operations (later)",
-        "planned",
+        "ref",
     ),
     (
         "E27",
         "Independent volume checks",
         "Operations (later)",
-        "planned",
+        "ref",
     ),
     (
         "E28",
@@ -144,7 +144,8 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }
                     }
                     @if c == "Operations (later)" {
-                        p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." }
+                        p.small { a href="/operations" { "Operations →" } " Is the mine delivering?" }
+                        p.small.muted { "Stages 9 and 10 (collect and trace, watch) come after." }
                         p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
                     }
                 }

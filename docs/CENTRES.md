@@ -11,9 +11,9 @@ estimate and the NPV all update.
 | **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
 | **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
 | **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
-| Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
+| **Operations** | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
-Stages 8 to 10 become a fifth centre after the four are in use.
+The fifth centre has started: stage 8 and the closure bill are live; stages 9 and 10 follow.
 
 ## What each centre lets you do
 
@@ -216,13 +216,41 @@ measured one, and the key pair's β follows the measured D).
 - NPV for every realisation, pairing the deposit's realisation with its own gold price, giving
   P90/P50/P10, the chance NPV is above zero, CVaR, and a go / sample more / stop call.
 
+### Operations (`/operations`)
+
+One question, "is the mine delivering?", in three steps (`ops_page.rs`). Each gives an answer, how
+far to trust it, and the one thing to do next. The data are four tables, loaded as CSV in the Data
+centre; the sliders under "What the error bars assume" set every error.
+
+1. **Did the tonnes reported really leave the pit?** (E27, `volumes.rs`) The volume between the
+   survey before a month and the month's own survey (`pit_survey`: survey, x, y, z on one grid),
+   × in-place density, against `moved_t` in the return. Point noise averages out and the offset
+   between surveys does not: σ_V = A·√(n(σ₁² + σ₂²) + (n·σ_datum)²). A month is queried only
+   beyond two standard deviations.
+2. **Did the ground give what the model promised?** (E26, `reconcile.rs`) F1 = grade control ÷
+   model, F2 = mill ÷ delivered to mill (grade control less stockpiled plus reclaimed), F3 = F1 ×
+   F2, with 90% ranges from 2,000 seeded draws of the measurement errors. The model is the deck's
+   kriged block model cut by the surveys, or the operator's `model_t` and `model_g`. A return
+   without grade control gives F3 only. A bias that repeats every month is not in the range.
+3. **Is the closure money enough?** (E25, `liability.rs`) Disturbed hectares × unit rate
+   (`disturbance`), plus monitoring years × annual cost, plus indirects (`closure_plan`), against
+   the security held, by tenement. A blank rate takes Western Australia's for the category,
+   labelled as foreign. The total is the closure cost the Processing DCF starts from, in place of
+   the flat figure, while the tables are complete. Money is not discounted.
+
+References: E25 reproduces the WA Auditor General's worked liability (Report 20 of 2014, Table 2)
+exactly; E26 reproduces Parker (2012), Table 9 (Antamina) within ±0.01; E27 recovers a synthetic
+pit of known volume within 0.1% without noise and within 2σ with it. Not yet done: a Nevada
+SRCE-style preset, footprint metrics, a real public pit pair, and the independent recalculation.
+
 ## How far each number can be trusted
 
 Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24, E25, E26, E27; `mine-deck check`
+  runs 30 checks).
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose

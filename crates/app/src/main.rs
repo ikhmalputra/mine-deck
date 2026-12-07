@@ -17,6 +17,7 @@ mod home;
 mod journey;
 mod layout;
 mod live;
+mod ops_page;
 mod peninsula;
 mod processing;
 mod project;
@@ -102,6 +103,11 @@ async fn replay(State(s): State<Shared>) -> Html<String> {
     // Real public data: the demo banner does not apply.
     let body = replay_page::page();
     Html(layout::page(Nav::Exploration, "Selinsing replay", &p.name, false, body).into_string())
+}
+
+async fn operations(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Operations, "Operations", ops_page::page(&p, &q))
 }
 
 async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -387,6 +393,7 @@ async fn main() {
         .route("/engines/claims", get(claims))
         .route("/engines/sx", get(sx_proof))
         .route("/discovery", get(discovery))
+        .route("/operations", get(operations))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
         .route("/data/import", post(data_import))
