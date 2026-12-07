@@ -63,6 +63,32 @@ Below the scene, folded away:
 - Propose where the next soil or auger sample is worth most (E7 screening rule: favourable but
   undecided ground, away from existing samples).
 
+**Field plan for crews and rigs** (`/discovery/fleet`, `fleet_page.rs`): E7's next soil samples
+and holes on up to four undrilled targets, shared out among the crews and rigs you set, each with
+its day, start time, walk and minutes. CSV and GPX per unit, only once a permit number and the
+approving geologist are typed in. Rig cards say how many anchors to set and the torque each must
+reach.
+
+- **E8 fleet planner** (`fleet.rs`): the first unit free takes the most value per minute, then one
+  job at a time moves while the value-weighted finish falls. Exact with no walking (Smith's rule);
+  with walking, one crew and seven jobs, tested within 10% of the best order. Limits: straight
+  lines at assumed speeds, no terrain; value is E7's screening score, not EVSI; refusal risk is
+  the same for every hole; no catchment or Orang Asli layer; the permit number is not checked or
+  stored; the older step-1 and step-3 field plans are not gated by it.
+- **E32 auger rig simulator** (`rig.rs`): a seeded, hidden regolith profile drilled second by
+  second. Limits: no measured log exists, so every coefficient is assumed until contractor holes
+  calibrate it. On the plan's own torque figures the 10 m rig (4 kN·m) usually stalls well short
+  of 10 m.
+- **E33 anchor capacity** (`rig.rs`): torque × K (Hoyt and Clemence 1989; K from Perko 2009),
+  with enough anchors that plate bearing (Nc = 9) also holds twice the pull-back. Limits: no load
+  test is reproduced; shaft size, helix size and clay strength are assumed; published K is to be
+  replaced by a site pull test.
+- **E34 MWD lithology and refusal** (`mwd.rs`): a random forest over penetration rate, torque,
+  thrust, rpm, vibration and depth. On 30 synthetic holes it never saw it names 95% of samples,
+  but only 48% of the saprock that warns of refusal. Limits: the score measures the simulator's
+  assumed noise, not real ground; a corestone gives no warning; one rig size only; it advises no
+  crew yet.
+
 ### Data centre (`/data`)
 
 The centre opens on its lab stream in 3-D (`data3d.js`, data from `/data/scene.json`): every
@@ -222,18 +248,19 @@ Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24, E33; `mine-deck check` runs 31 checks).
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
   full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
-  balance).
+  balance; E8, exact only when there is no walking).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
-  battery).
+  battery, E34 on synthetic holes).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
-- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
+- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate),
+  or that nobody has measured yet (E32's rig and ground).
 
 ## Demo data
 
