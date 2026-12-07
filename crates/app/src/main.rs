@@ -347,14 +347,21 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             ));
         }
         if let Some(t) = p.table_mut("planned_holes") {
-            t.push(vec![
-                id.clone(),
-                fmt_cell(x.round()),
-                fmt_cell(y.round()),
-                fmt_cell(az),
-                fmt_cell(dip),
-                fmt_cell(len),
-            ]);
+            // By column name: the user may have changed this table's columns.
+            let mut row = vec![String::new(); t.columns.len()];
+            for (col, v) in [
+                ("hole_id", id.clone()),
+                ("x", fmt_cell(x.round())),
+                ("y", fmt_cell(y.round())),
+                ("azimuth", fmt_cell(az)),
+                ("dip", fmt_cell(dip)),
+                ("length", fmt_cell(len)),
+            ] {
+                if let Some(k) = t.col(col) {
+                    row[k] = v;
+                }
+            }
+            t.push(row);
         }
         p.planned.push(h);
         p.log.record(
@@ -480,6 +487,28 @@ mod tests {
         assert!(processing::page(&p, &open)
             .into_string()
             .contains("Save as my settings"));
+    }
+
+    #[tokio::test]
+    async fn planned_hole_rows_follow_the_tables_columns() {
+        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        s.write()
+            .unwrap()
+            .tables
+            .push(Table::new("planned_holes", "", &["note", "y", "hole_id"]));
+        let f = q(&[
+            ("x", "1"),
+            ("y", "2"),
+            ("az", "90"),
+            ("dip", "-60"),
+            ("len", "100"),
+        ]);
+        let _ = plan_hole(State(s.clone()), Form(f)).await;
+        let p = s.read().unwrap();
+        assert_eq!(
+            p.table("planned_holes").unwrap().rows,
+            vec![vec!["".to_string(), "2".into(), "PLAN-1".into()]]
+        );
     }
 
     #[test]
