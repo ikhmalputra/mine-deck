@@ -145,3 +145,34 @@ Only Mamut has a stated coordinate (secondary source); Bau town is a place, not 
 ### Gaps
 - Kelian and Mt Muro are in Kalimantan and omitted from the table.
 - Not covered: Gading, Upper Rajang, Segama, Kuamut, Danum, Bidu-Bidu, Bungo Range, Olympus Pacific history.
+
+## Bau deposit positions from the 2013 feasibility study (read 7 December 2026)
+
+Source: Besra, *Bau Project Feasibility Study*, December 2013, 826 pages
+(<https://minedocs.com/12/Bau_FS_2013.pdf>, a third-party copy). The text states
+no coordinate. These were read by eye from its gridded maps: Figure 7-2
+(district geology), Figure 7-10 (Pejiru) and Figure 24-2 (Jugan trenches).
+
+The grid is taken to be UTM zone 49N. The study does not name the datum on the
+maps. Kapor reads within 10 m on Figures 7-2 and 7-10.
+
+| Place | East (m) | North (m) | Longitude | Latitude |
+| --- | --- | --- | --- | --- |
+| Jugan | 411400 | 160230 | 110.2035 | 1.4495 |
+| Sirenggok | 407170 | 157400 | 110.1655 | 1.4239 |
+| Tai Parit pit | 405540 | 156200 | 110.1509 | 1.4130 |
+| Bukit Young pit | 405780 | 155955 | 110.1530 | 1.4108 |
+| Bekajang (less certain) | 407000 | 155400 | 110.1640 | 1.4058 |
+| Taiton | 403680 | 154120 | 110.1342 | 1.3942 |
+| Kapor | 401775 | 152530 | 110.1171 | 1.3798 |
+| Pejiru Extension | 400530 | 152100 | 110.1059 | 1.3759 |
+| Bogag-Pejiru | 399110 | 151000 | 110.0931 | 1.3660 |
+
+The Bau town figure above (110°0'E) does not fit this grid. The town lies near
+110°9'E.
+
+E5, trained on the peninsula only, ranks these cells among Sabah and Sarawak:
+Jugan top 4%, Kapor and Pejiru Extension top 8%, Bogag-Pejiru top 13%, the
+central Bau cell (Sirenggok, Tai Parit, Bukit Young, Bekajang) top 17%, Taiton
+top 52%. This is one district, so it counts as about one test. The world geology
+map calls this ground Mesozoic granite; the study maps limestone and shale there.
