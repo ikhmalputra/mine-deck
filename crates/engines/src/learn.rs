@@ -436,9 +436,132 @@ pub fn bootstrap(pb: &Problem, link: f64, n: u32, seed: u64) -> Option<(Vec<f64>
     Some((mean, sd))
 }
 
+/// Where a model may be applied (Meyer & Pebesma 2021, "Predicting into
+/// unknown space?", Methods in Ecology and Evolution 12:1620).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Applicability {
+    /// Dissimilarity index of each target row.
+    pub di: Vec<f64>,
+    /// Largest index still inside: the 95th percentile of the training rows'
+    /// own index, each measured against the other folds.
+    pub threshold: f64,
+}
+
+impl Applicability {
+    /// Whether each target row is inside the area of applicability.
+    pub fn inside(&self) -> Vec<bool> {
+        self.di.iter().map(|&d| d <= self.threshold).collect()
+    }
+}
+
+/// Area of applicability of `fit` for `target` rows, given its `train` rows
+/// and their spatial `folds`. Features are standardised as the fit did and
+/// weighted by the size of the fit's weight on each. The dissimilarity index
+/// of a row is its distance to the nearest training row (for a training row,
+/// the nearest in another fold), divided by the mean distance between
+/// training rows. Returns `None` for fewer than two training rows.
+pub fn applicability(
+    train: &[Vec<f64>],
+    folds: &[usize],
+    target: &[Vec<f64>],
+    fit: &Fit,
+) -> Option<Applicability> {
+    if train.len() < 2 || folds.len() != train.len() {
+        return None;
+    }
+    let scale = |r: &Vec<f64>| -> Vec<f64> {
+        r.iter()
+            .zip(&fit.weights)
+            .zip(fit.mean.iter().zip(&fit.sd))
+            .map(|((v, w), (m, s))| w.abs() * (v - m) / s)
+            .collect()
+    };
+    let t: Vec<Vec<f64>> = train.iter().map(scale).collect();
+    let dist = |a: &[f64], b: &[f64]| -> f64 {
+        a.iter()
+            .zip(b)
+            .map(|(x, y)| (x - y) * (x - y))
+            .sum::<f64>()
+            .sqrt()
+    };
+    // shortcut: mean pairwise distance from at most 1,000 evenly spaced
+    // training rows; use all rows if a run ever needs the exact mean.
+    let step = t.len().div_ceil(1000);
+    let sample: Vec<&Vec<f64>> = t.iter().step_by(step).collect();
+    let (mut sum, mut pairs) = (0.0, 0.0);
+    for a in 0..sample.len() {
+        for b in a + 1..sample.len() {
+            sum += dist(sample[a], sample[b]);
+            pairs += 1.0;
+        }
+    }
+    let dbar = sum / pairs;
+    if dbar <= 0.0 {
+        return None;
+    }
+    let nearest = |r: &[f64], skip: Option<usize>| -> f64 {
+        t.iter()
+            .zip(folds)
+            .filter(|(_, &f)| Some(f) != skip)
+            .map(|(q, _)| dist(r, q))
+            .fold(f64::INFINITY, f64::min)
+    };
+    let mut own: Vec<f64> = t
+        .iter()
+        .zip(folds)
+        .map(|(r, &f)| nearest(r, Some(f)) / dbar)
+        .collect();
+    own.sort_by(f64::total_cmp);
+    let threshold = own[((own.len() as f64 * 0.95).ceil() as usize).max(1) - 1];
+    let di = target
+        .iter()
+        .map(|r| nearest(&scale(r), None) / dbar)
+        .collect();
+    Some(Applicability { di, threshold })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Area of applicability, worked by hand: training points 0..9 in one
+    /// feature, each its own fold. Mean pairwise distance is 165/45; each
+    /// training point's nearest other point is 1 away, so the threshold is
+    /// 45/165. A target at 4.5 is 0.5 from the data (inside); at 12, 3 away (outside).
+    #[test]
+    fn applicability_matches_hand_worked_case() {
+        let f = Fit {
+            weights: vec![1.0],
+            bias: 0.0,
+            mean: vec![0.0],
+            sd: vec![1.0],
+            iterations: 0,
+        };
+        let train: Vec<Vec<f64>> = (0..10).map(|i| vec![f64::from(i)]).collect();
+        let folds: Vec<usize> = (0..10).collect();
+        let a = applicability(&train, &folds, &[vec![4.5], vec![12.0]], &f).unwrap();
+        let dbar = 165.0 / 45.0;
+        assert!((a.threshold - 1.0 / dbar).abs() < 1e-12, "{}", a.threshold);
+        assert!((a.di[0] - 0.5 / dbar).abs() < 1e-12);
+        assert!((a.di[1] - 3.0 / dbar).abs() < 1e-12);
+        assert_eq!(a.inside(), vec![true, false]);
+    }
+
+    /// A feature the model gives no weight cannot push ground outside.
+    #[test]
+    fn applicability_ignores_unweighted_features() {
+        let f = Fit {
+            weights: vec![1.0, 0.0],
+            bias: 0.0,
+            mean: vec![0.0, 0.0],
+            sd: vec![1.0, 1.0],
+            iterations: 0,
+        };
+        let train: Vec<Vec<f64>> = (0..10).map(|i| vec![f64::from(i), 0.0]).collect();
+        let folds: Vec<usize> = (0..10).collect();
+        let a = applicability(&train, &folds, &[vec![4.5, 1e6]], &f).unwrap();
+        assert_eq!(a.inside(), vec![true]);
+    }
 
     /// Saturated model: one binary feature, no penalty. The MLE reproduces
     /// the observed share in each class exactly.

@@ -1,10 +1,12 @@
-//! Peninsular Malaysia: E5 learned from real gold sites on public data.
+//! Malaysia: E5 learned from real gold sites on public data.
 //!
 //! Unlike the demo tenement, nothing here is invented. The cells, the layers
 //! and the sites come from `tools/peninsula/build.py` (sources in
 //! `crates/app/data/SOURCES.md`). The engine (`learn`) fits a logistic
-//! regression to where gold is known and is tested by hiding each group of
-//! sites in turn.
+//! regression to where gold is known on the peninsula and is tested by hiding
+//! each group of sites in turn. Sabah and Sarawak are scored but not trained
+//! on: their gold is of other kinds, so their sites test the model, and ground
+//! unlike any it learned from is marked outside its area of applicability.
 
 use std::sync::OnceLock;
 
@@ -15,11 +17,13 @@ use crate::layout::{badge, stat};
 use crate::store::parse_csv;
 
 /// Grid of the build: west and north edges, cell size (degrees), size.
-pub const LON0: f64 = 100.25;
-pub const LAT1: f64 = 6.75;
+pub const LON0: f64 = 99.6;
+pub const LAT1: f64 = 7.5;
 pub const CELL: f64 = 0.025;
-pub const NX: usize = 170;
-pub const NY: usize = 220;
+pub const NX: usize = 792;
+pub const NY: usize = 268;
+/// Cells west of this longitude are the peninsula, where the model trains.
+pub const TRAIN_LON: f64 = 105.0;
 /// Sites closer than this (km) form one group, hidden together.
 pub const LINK_KM: f64 = 25.0;
 /// Ground this close (km) to a hidden group is left out of the refit.
@@ -74,6 +78,8 @@ pub struct Cell {
     pub lat: f64,
     pub x: Vec<f64>,
     pub mag_missing: bool,
+    /// On the peninsula, where the model trains.
+    pub train: bool,
 }
 
 /// One known gold site.
@@ -102,9 +108,16 @@ pub struct Model {
     pub sites: Vec<Site>,
     pub fit: Fit,
     pub held: HeldOut,
+    /// Rank of each cell among the cells of its own region (0 = best).
     pub rank: Vec<f64>,
+    /// Spread of each training cell's rank (NaN in Sabah and Sarawak).
     pub boot_sd: Vec<f64>,
     pub leads: Vec<Lead>,
+    /// Inside the area of applicability (always, for training cells).
+    pub inside: Vec<bool>,
+    /// Known sites in Sabah and Sarawak, and each one's rank there.
+    pub east_sites: Vec<Site>,
+    pub east_rank: Vec<f64>,
 }
 
 fn km(lon: f64, lat: f64) -> (f64, f64) {
@@ -114,8 +127,11 @@ fn km(lon: f64, lat: f64) -> (f64, f64) {
     )
 }
 
+const CELLS_CSV: &str = include_str!("../data/malaysia.csv");
+const SITES_CSV: &str = include_str!("../data/malaysia_sites.csv");
+
 fn load() -> Model {
-    let (head, rows) = parse_csv(include_str!("../data/peninsula.csv")).expect("peninsula.csv");
+    let (head, rows) = parse_csv(CELLS_CSV).expect("malaysia.csv");
     let col = |n: &str| head.iter().position(|h| h == n).expect("column");
     let (ci, cj, ce, cs, cr, cm, cg, cgeo) = (
         col("i"),
@@ -142,22 +158,24 @@ fn load() -> Model {
         if x.iter().any(|v| !v.is_finite()) {
             continue;
         }
+        let lon = LON0 + (i as f64 + 0.5) * CELL;
         cells.push(Cell {
             i,
             j,
-            lon: LON0 + (i as f64 + 0.5) * CELL,
+            lon,
             lat: LAT1 - (j as f64 + 0.5) * CELL,
             x,
             mag_missing: !f(&r[cm]).is_finite(),
+            train: lon < TRAIN_LON,
         });
     }
     let mut at = vec![None; NX * NY];
     for (k, c) in cells.iter().enumerate() {
         at[c.j * NX + c.i] = Some(k);
     }
-    let (sh, srows) = parse_csv(include_str!("../data/peninsula_sites.csv")).expect("sites");
+    let (sh, srows) = parse_csv(SITES_CSV).expect("sites");
     let sc = |n: &str| sh.iter().position(|h| h == n).expect("column");
-    let sites: Vec<Site> = srows
+    let (sites, east_sites): (Vec<Site>, Vec<Site>) = srows
         .iter()
         .filter_map(|r| {
             let (lon, lat) = (f(&r[sc("lon")]), f(&r[sc("lat")]));
@@ -175,22 +193,62 @@ fn load() -> Model {
                 cell,
             })
         })
-        .collect();
+        .partition(|s| cells[s.cell].train);
+    // Train on the peninsula only: `tr` maps a training row to its cell.
+    let tr: Vec<usize> = (0..cells.len()).filter(|&k| cells[k].train).collect();
+    let mut row = vec![usize::MAX; cells.len()];
+    for (r, &k) in tr.iter().enumerate() {
+        row[k] = r;
+    }
     let pb = Problem {
-        x: cells.iter().map(|c| c.x.clone()).collect(),
-        xy: cells.iter().map(|c| km(c.lon, c.lat)).collect(),
-        sites: sites.iter().map(|s| s.cell).collect(),
+        x: tr.iter().map(|&k| cells[k].x.clone()).collect(),
+        xy: tr.iter().map(|&k| km(cells[k].lon, cells[k].lat)).collect(),
+        sites: sites.iter().map(|s| row[s.cell]).collect(),
         l2: L2,
     };
     let fit = pb.fit_all().expect("fit");
     let held = learn::held_out(&pb, LINK_KM, BUFFER_KM).expect("held out");
-    let rank = learn::ranks(&pb.x.iter().map(|r| fit.score(r)).collect::<Vec<_>>());
-    let (_, boot_sd) = learn::bootstrap(&pb, LINK_KM, BOOT, 20_261_206).expect("bootstrap");
+    let (_, sd) = learn::bootstrap(&pb, LINK_KM, BOOT, 20_261_206).expect("bootstrap");
+    let mut boot_sd = vec![f64::NAN; cells.len()];
+    for (&k, v) in tr.iter().zip(sd) {
+        boot_sd[k] = v;
+    }
+    // Rank each region's cells among themselves.
+    let mut rank = vec![0.0; cells.len()];
+    for region in [true, false] {
+        let ks: Vec<usize> = (0..cells.len())
+            .filter(|&k| cells[k].train == region)
+            .collect();
+        let r = learn::ranks(
+            &ks.iter()
+                .map(|&k| fit.score(&cells[k].x))
+                .collect::<Vec<_>>(),
+        );
+        for (&k, v) in ks.iter().zip(r) {
+            rank[k] = v;
+        }
+    }
+    let east_rank = east_sites.iter().map(|s| rank[s.cell]).collect();
+    // Area of applicability; training folds are one-degree squares.
+    let east: Vec<usize> = (0..cells.len()).filter(|&k| !cells[k].train).collect();
+    let folds: Vec<usize> = tr
+        .iter()
+        .map(|&k| (cells[k].lon.floor() as usize) * 100 + cells[k].lat.floor() as usize)
+        .collect();
+    let target: Vec<Vec<f64>> = east.iter().map(|&k| cells[k].x.clone()).collect();
+    let aoa = learn::applicability(&pb.x, &folds, &target, &fit).expect("applicability");
+    let mut inside = vec![true; cells.len()];
+    for (&k, i) in east.iter().zip(aoa.inside()) {
+        inside[k] = i;
+    }
     // Leads: best ground at least 20 km from any listed site and 25 km apart.
     let mut order: Vec<usize> = (0..cells.len()).collect();
     order.sort_by(|&a, &b| rank[a].total_cmp(&rank[b]));
     let mut leads: Vec<Lead> = Vec::new();
     for k in order {
+        if !cells[k].train {
+            continue;
+        }
         if rank[k] > 0.10 || leads.len() == 8 {
             break;
         }
@@ -227,6 +285,9 @@ fn load() -> Model {
         rank,
         boot_sd,
         leads,
+        inside,
+        east_sites,
+        east_rank,
     }
 }
 
@@ -235,6 +296,9 @@ pub fn model() -> &'static Model {
     static M: OnceLock<Model> = OnceLock::new();
     M.get_or_init(load)
 }
+
+/// Ground the model was not trained on and that is unlike any it learned from.
+const OUTSIDE: [u8; 3] = [92, 96, 104];
 
 fn band(rank: f64) -> [u8; 3] {
     match rank {
@@ -254,7 +318,9 @@ pub fn png(view: &str) -> Vec<u8> {
     let hi = m.boot_sd.iter().copied().fold(0.0, f64::max).max(1e-9);
     let mut px = vec![0u8; NX * NY * 4];
     for (k, c) in m.cells.iter().enumerate() {
-        let rgb = if view == "sd" {
+        let rgb = if !m.inside[k] || (view == "sd" && !c.train) {
+            OUTSIDE
+        } else if view == "sd" {
             let t = (m.boot_sd[k] / hi).clamp(0.0, 1.0);
             [
                 (30.0 + 215.0 * t) as u8,
@@ -333,19 +399,34 @@ fn pct(r: f64) -> String {
     }
 }
 
+/// What a test site's rank reads as when its ground is unlike the training ground.
+const NO_RANK: &str = "no rank: unlike any ground the model learned from";
+
+/// A test site's rank, or [`NO_RANK`] when the model cannot speak for its ground.
+fn test_rank(m: &Model, s: &Site, r: f64) -> String {
+    if m.inside[s.cell] {
+        pct(r)
+    } else {
+        NO_RANK.into()
+    }
+}
+
 fn map_svg(m: &Model, view: &str) -> String {
     let x = |lon: f64, lat: f64| ((lon - LON0) / CELL, (LAT1 - lat) / CELL);
+    // The image is cached for an hour, so its URL names the data it was drawn from.
+    let tag = mine_deck_platform::fnv1a_64(CELLS_CSV.as_bytes())
+        ^ mine_deck_platform::fnv1a_64(SITES_CSV.as_bytes());
     let mut s = format!(
-        r##"<svg viewBox="0 0 {NX} {NY}" class="pmap" role="img" aria-label="Peninsular Malaysia gold prospectivity"><image href="/discovery/peninsula.png?v={view}" x="0" y="0" width="{NX}" height="{NY}" style="image-rendering:pixelated"/>"##
+        r##"<svg viewBox="0 0 {NX} {NY}" class="pmap" role="img" aria-label="Malaysia gold prospectivity"><image href="/discovery/peninsula.png?v={view}&amp;d={tag:x}" x="0" y="0" width="{NX}" height="{NY}" style="image-rendering:pixelated"/>"##
     );
-    for lat in [2, 3, 4, 5, 6] {
+    for lat in [1, 2, 3, 4, 5, 6, 7] {
         let py = (LAT1 - f64::from(lat)) / CELL;
         s += &format!(
             r##"<line x1="0" x2="{NX}" y1="{py}" y2="{py}" stroke="#ffffff14" stroke-width=".3"/><text x="1.5" y="{:.1}" >{lat}°N</text>"##,
             py - 1.0
         );
     }
-    for lon in [101, 102, 103, 104] {
+    for lon in [100, 102, 104, 110, 112, 114, 116, 118] {
         let px = (f64::from(lon) - LON0) / CELL;
         s += &format!(
             r##"<line y1="0" y2="{NY}" x1="{px}" x2="{px}" stroke="#ffffff14" stroke-width=".3"/><text x="{:.1}" y="{}" >{lon}°E</text>"##,
@@ -371,6 +452,16 @@ fn map_svg(m: &Model, view: &str) -> String {
             esc(&st.name),
             esc(&st.status),
             pct(r)
+        );
+    }
+    for (st, r) in m.east_sites.iter().zip(&m.east_rank) {
+        let (a, b) = x(st.lon, st.lat);
+        s += &format!(
+            r##"<path d="M{a:.1} {:.1}l2 3.4h-4z" fill="#4fb3a9" stroke="#000" stroke-width=".4"><title>{} · {} · test site, not trained on: {}</title></path>"##,
+            b - 2.2,
+            esc(&st.name),
+            esc(&st.status),
+            test_rank(m, st, *r)
         );
     }
     s + "</svg>"
@@ -452,15 +543,22 @@ pub fn section(view: &str) -> Markup {
         })
         .collect();
     let view = if view == "sd" { "sd" } else { "rank" };
+    let east = m.cells.iter().filter(|c| !c.train).count();
+    let east_in = m
+        .cells
+        .iter()
+        .zip(&m.inside)
+        .filter(|(c, &i)| !c.train && i)
+        .count();
     html! {
         section.card.real {
             div.row style="justify-content:space-between;align-items:baseline" {
-                h2 style="margin:0" { "Peninsular Malaysia: a gold model learned from real sites" }
+                h2 style="margin:0" { "Malaysia: a gold model learned from real sites" }
                 span.small.muted { (learn::ENGINE) (badge("screen")) }
             }
             p.small {
                 "Real public data, nothing invented: " (n) " known gold mines and prospects (USGS), terrain from the Copernicus 90 m elevation model and the world geology map, on "
-                (m.cells.len()) " cells of 2.8 km. The engine learns which ground the known gold sits on, then ranks all of Malaysia's peninsula. "
+                (m.cells.len()) " cells of 2.8 km across the peninsula, Sabah and Sarawak. The engine learns which ground the peninsula's known gold sits on and ranks the ground of each region. "
                 "To test it honestly, each group of nearby sites is hidden in turn (" (h.groups()) " groups), the model is retrained without it, and we see where the hidden sites land."
             }
             div.stats {
@@ -469,8 +567,7 @@ pub fn section(view: &str) -> Markup {
                 (stat("Median rank of a hidden site", &pct(h.median()), "guessing gives top 50%"))
                 (stat("New leads", &m.leads.len().to_string(), "best 10% of ground, 20 km from any listed site, at most 2 per degree square"))
             }
-            div.grid.g2e style="margin-top:12px" {
-                div {
+            div style="margin-top:12px" {
                     form.row method="get" action="/discovery" style="gap:8px;margin-bottom:6px" {
                         label.pick { input type="radio" name="pv" value="rank" checked[view == "rank"] onchange="this.form.submit()"; span { "Where gold is likely" } }
                         label.pick { input type="radio" name="pv" value="sd" checked[view == "sd"] onchange="this.form.submit()"; span { "How sure (spread)" } }
@@ -482,12 +579,14 @@ pub fn section(view: &str) -> Markup {
                                 @let c = band(r);
                                 span { i style=(format!("background:rgb({},{},{})", c[0], c[1], c[2])) {} (lab) }
                             }
-                            span { "△ known gold site" } span { i style="border:1px solid #4fb3a9;border-radius:50%;background:none" {} "new lead" }
+                            span { "△ known gold site" } span { "▲ test site (Sabah and Sarawak)" } span { i style="border:1px solid #4fb3a9;border-radius:50%;background:none" {} "new lead" }
+                            span { i style=(format!("background:rgb({},{},{})", OUTSIDE[0], OUTSIDE[1], OUTSIDE[2])) {} "unlike any ground the model learned from" }
                         }
                     } @else {
                         p.small.muted { "Brighter: the cell's rank moves more when the " (BOOT) " refits draw the site groups afresh. Bright ground is ranked on thin evidence." }
                     }
-                }
+            }
+            div.grid.g2e style="margin-top:12px" {
                 div {
                     h3 { "Does it work? Hidden sites against guessing" }
                     (PreEscaped(capture_svg(h)))
@@ -502,6 +601,26 @@ pub fn section(view: &str) -> Markup {
                         }
                     }
                     p.small.muted { "Per standard deviation for terrain and distance; for a geology unit, being on it against the rest. Hover a row for the source." }
+                }
+                div {
+                    h3 { "Sabah and Sarawak: scored, not trained" }
+                    div.stats {
+                        (stat("Cells", &east.to_string(), "Sabah and Sarawak"))
+                        (stat("Like ground the model learned from", &format!("{:.0}%", 100.0 * east_in as f64 / east.max(1) as f64), "the rest is grey on the map"))
+                        (stat("Test sites", &m.east_sites.len().to_string(), "known gold, never trained on"))
+                    }
+                    table.t {
+                        thead { tr { th { "Test site" } th { "Status" } th.num { "Rank among Sabah and Sarawak" } } }
+                        tbody {
+                            @for (s, r) in m.east_sites.iter().zip(&m.east_rank) {
+                                tr title=(s.source) { td { (s.name) } td { (s.status) } td.num { (test_rank(m, s, *r)) } }
+                            }
+                        }
+                    }
+                    p.small.muted {
+                        "The model learned the peninsula's gold, mostly quartz veins along the Central Belt. Borneo's known gold is of other kinds: Bau's gold in shale and limestone (Sarawak) and Mamut's copper-gold porphyry (Sabah). So its ranks there are a test of how far the model carries, not targets. Grey ground is unlike any ground it learned from (area of applicability, Meyer and Pebesma 2021), and nothing there should be read from the colour. "
+                        "One test site cannot pass or fail the model; Bau's deposits need located records before they can join."
+                    }
                 }
             }
             div.grid.g2e style="margin-top:12px" {
@@ -555,6 +674,15 @@ mod tests {
     const MERGE_KM: f64 = 6.0;
 
     #[test]
+    fn the_map_url_changes_with_its_data() {
+        // The PNG is cached for an hour: a rebuilt grid must get a new URL.
+        let tag = mine_deck_platform::fnv1a_64(CELLS_CSV.as_bytes())
+            ^ mine_deck_platform::fnv1a_64(SITES_CSV.as_bytes());
+        let h = map_svg(model(), "rank");
+        assert!(h.contains(&format!("&amp;d={tag:x}")), "{h}");
+    }
+
+    #[test]
     fn real_data_loads_and_model_beats_guessing() {
         let m = model();
         assert!(m.cells.len() > 15_000);
@@ -564,6 +692,26 @@ mod tests {
         assert!(m.held.median() < 0.5, "median {}", m.held.median());
         let p = png("rank");
         assert_eq!(&p[1..4], b"PNG");
+    }
+
+    /// Sabah and Sarawak are on the map and tested, never trained on.
+    #[test]
+    fn sabah_and_sarawak_are_scored_not_trained() {
+        let m = model();
+        let east = m.cells.iter().filter(|c| !c.train).count();
+        assert!(east > 15_000, "{east} cells in Sabah and Sarawak");
+        assert!(m.sites.iter().all(|s| m.cells[s.cell].train));
+        assert!(m.east_sites.iter().any(|s| s.name == "Mamut"));
+        assert_eq!(m.east_rank.len(), m.east_sites.len());
+        // Training ground is inside by definition; some Borneo ground is not.
+        assert!(m.cells.iter().zip(&m.inside).all(|(c, &i)| i || !c.train));
+        let out = m.inside.iter().filter(|&&i| !i).count();
+        assert!(out > 0 && out < east, "{out} of {east} outside");
+        // A rank on ground unlike the training ground means nothing: say so instead.
+        for (s, &r) in m.east_sites.iter().zip(&m.east_rank) {
+            let shown = test_rank(m, s, r);
+            assert_eq!(shown == NO_RANK, !m.inside[s.cell], "{}: {shown}", s.name);
+        }
     }
 
     /// The label faults found in `reports/Gold and REE prospectivity models.md`.
