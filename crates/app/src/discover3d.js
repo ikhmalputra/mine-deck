@@ -67,13 +67,19 @@
     }
     // Each draw's top cells, as the engine ranks them.
     var L = s.layers, k = Math.max(1, Math.ceil(n * s.top_share)), score = new Float64Array(n), idx = new Array(n);
-    this.tops = []; this.drawW = [];
+    this.tops = []; this.topW = []; this.drawW = [];
     s.draws.forEach(function (w) {
       var tot = w.reduce(function (a, b) { return a + b; }, 0);
       if (tot <= 0) return;
       for (var c = 0; c < n; c++) { var sum = 0; for (var l = 0; l < L.length; l++) sum += L[l].values[c] * w[l]; score[c] = sum / tot; idx[c] = c; }
-      idx.sort(function (a, b) { return score[b] - score[a] || a - b; });
-      self.tops.push(Int32Array.from(idx.slice(0, k))); self.drawW.push(w);
+      idx.sort(function (a, b) { return score[b] - score[a]; });
+      // Cells tied at the cut share the places left, as the engine counts them.
+      var cut = score[idx[k - 1]], above = 0, end = 0;
+      while (score[idx[above]] > cut) above++;
+      end = above; while (end < n && score[idx[end]] === cut) end++;
+      var tw = new Float64Array(end), share = (k - above) / (end - above);
+      for (var i = 0; i < end; i++) tw[i] = i < above ? 1 : share;
+      self.tops.push(Int32Array.from(idx.slice(0, end))); self.topW.push(tw); self.drawW.push(w);
     });
     this.k = k;
     // Corner normals and base colours of the ground, once.
@@ -99,7 +105,8 @@
     if (+t.value > +t.max) t.value = t.max;
     if (draws) {
       var s = this.s, cells = s.targets.map(function (x) { return x.cell; });
-      this.ui.sparkBars(this.tops.map(function (tp) { var c = 0; for (var i = 0; i < tp.length; i++) if (cells.indexOf(tp[i]) >= 0) c++; return c; }));
+      var tw = this.topW;
+      this.ui.sparkBars(this.tops.map(function (tp, r) { var c = 0; for (var i = 0; i < tp.length; i++) if (cells.indexOf(tp[i]) >= 0) c += tw[r][i]; return c; }));
     } else this.ui.sparkBars([]);
     this.drawChart();
   };
@@ -193,13 +200,14 @@
     } else {
       L.forEach(function (_, k) { st.show('sheet' + k, false); self.sheetLabels[k].visible = false; });
       var cnt = new Float64Array(g.nx * g.ny);
-      for (var r = 0; r < t; r++) { var tp = this.tops[r]; for (var i = 0; i < tp.length; i++) cnt[tp[i]]++; }
+      for (var r = 0; r < t; r++) { var tp = this.tops[r], tw = this.topW[r]; for (var i = 0; i < tp.length; i++) cnt[tp[i]] += tw[i]; }
       this.cnt = cnt;
       st.mesh('ground', this.ground(function (c) { return PAL.gold(t ? cnt[c] / t : 0); }, function (c) { return t ? 0.15 + 0.85 * cnt[c] / t : 0; }), null, { rough: 0.9, tex: 1, emis: 1 });
       var B = T0();
       if (t > 0) {
-        var tp2 = this.tops[t - 1];
-        for (i = 0; i < tp2.length; i++) { var c = tp2[i], p = this.xy(c), z = s.terrain[c], h = g.cell / 2 - 4; box(B, p[0] - h, p[1] - h, z, p[0] + h, p[1] + h, z + 26, PAL.gold(0.9), 0.6, true); }
+        var tp2 = this.tops[t - 1], tw2 = this.topW[t - 1];
+        // A cell that only shares a tied place stands lower, by its share.
+        for (i = 0; i < tp2.length; i++) { var c = tp2[i], p = this.xy(c), z = s.terrain[c], h = g.cell / 2 - 4; box(B, p[0] - h, p[1] - h, z, p[0] + h, p[1] + h, z + 26 * tw2[i], PAL.gold(0.9), 0.6, true); }
       }
       st.mesh('tops', B, null, { metal: 0.6, rough: 0.35, emis: 1 }); st.show('tops', true);
       ui.legendRamp('Share of calls this ground is on top', PAL.gold, '0%', '100%');
@@ -208,7 +216,7 @@
     st.show('shears', ui.val('l_shears')); st.show('nogo', ui.val('l_nogo')); st.show('collars', ui.val('l_collars'));
     st.show('soil', ui.val('l_soil')); st.show('targets', ui.val('l_targets')); st.show('tglow', ui.val('l_targets'));
     st.show('next', ui.val('l_next')); st.show('nglow', ui.val('l_next'));
-    var inTop = function (cell, r) { var tp = self.tops[r]; for (var i = 0; i < tp.length; i++) if (tp[i] === cell) return true; return false; };
+    var inTop = function (cell, r) { var tp = self.tops[r]; for (var i = 0; i < tp.length; i++) if (tp[i] === cell) return self.topW[r][i] === 1; return false; };
     this.tLabels.forEach(function (x) {
       x.l.visible = ui.val('l_targets');
       x.l.el.classList.toggle('hot', mode === 'draws' && t > 0 && inTop(x.t.cell, t - 1));
@@ -238,8 +246,8 @@
         var w = this.drawW[t - 1];
         sub = 'Call ' + t + ': the raised gold is the top ' + share + '% under these weights.';
         txt = 'Judgement call ' + t + ' of ' + n + ': ' + L.map(function (l, i) { return l.label.toLowerCase() + ' ' + w[i].toFixed(1); }).join(', ') + '. The raised gold squares are the top ' + share + '% under these weights; the ground glows where it has come out on top most often. ' +
-          (T ? 'Target 1 has been on top in ' + c + ' of ' + t + ' calls (' + pct(c / t) + ').' : '');
-        if (unsure.length) txt += ' ' + unsure.map(function (x) { return 'T' + x.rank + ' ' + self.cnt[x.cell] + '/' + t; }).join(', ') + ': these flip with the weights.';
+          (T ? 'Target 1 has been on top in ' + Math.round(c) + ' of ' + t + ' calls (' + pct(c / t) + ').' : '');
+        if (unsure.length) txt += ' ' + unsure.map(function (x) { return 'T' + x.rank + ' ' + Math.round(self.cnt[x.cell]) + '/' + t; }).join(', ') + ': these flip with the weights.';
         if (t === n) txt += ' After every call the counts are the engine’s own chance-of-a-target map, the same map the targets were ranked on.';
       }
     }
@@ -315,7 +323,7 @@
     var tgt = s.targets.filter(function (q) { return q.cell === c; })[0];
     var rows = s.layers.map(function (l) { return '<span style="color:#aab1ba">' + l.label + '</span> ' + l.values[c].toFixed(2); }).join('<br>');
     ui.showTip((tgt ? '<b>Target ' + tgt.rank + (tgt.tested ? ' · drilled' : ' · not drilled') + '</b><br>' : '') + '<b>' + Math.round(s.map.p_top[c] * 100) + '% chance of a target</b><br>' + s.rocks[s.rock[c]] + ', ' + Math.round(hit[0]) + ' E ' + Math.round(hit[1]) + ' N<br>' + rows +
-      '<br>score ' + s.map.mean[c].toFixed(2) + ' ± ' + s.map.sd[c].toFixed(2) + (ui.val('mode') === 'draws' && t ? '<br>on top in ' + this.cnt[c] + ' of ' + t + ' calls so far' : ''), x, y);
+      '<br>score ' + s.map.mean[c].toFixed(2) + ' ± ' + s.map.sd[c].toFixed(2) + (ui.val('mode') === 'draws' && t ? '<br>on top in ' + Math.round(this.cnt[c]) + ' of ' + t + ' calls so far' : ''), x, y);
   };
 
   document.querySelectorAll('[data-view=discover]').forEach(function (el) { new Discover(el); });
