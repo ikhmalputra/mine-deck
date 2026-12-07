@@ -103,6 +103,13 @@ main{padding:0;max-width:none}
 .wkey b,.wchart b{display:block;margin-bottom:4px;font-size:13px}
 .wkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-2px}
 .wchart svg{width:100%;display:block}
+.tool .ctl{margin-bottom:6px}
+.tool .row{font-size:13px;color:var(--ink)}
+.tool .do>input[type=range]{margin-top:6px}
+button.bar{display:grid;grid-template-columns:30px 1fr 40px;gap:8px;align-items:center;width:100%;background:none;color:var(--ink);padding:2px 0;font-weight:600;font-size:12px;text-align:left}
+button.bar i{display:block;height:9px;border-radius:5px;background:var(--panel2)}
+button.bar em{display:block;height:9px;border-radius:5px;background:#e8283f}button.bar em.done{background:#10203a}
+[data-view=tenement] .wchart{width:270px}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .proofs{max-width:1500px;margin:0 auto;padding:22px 20px 48px}
 .proofs>h2:first-child{font-size:20px;margin:0 0 4px}

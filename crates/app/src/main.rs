@@ -496,10 +496,6 @@ async fn main() {
         .route("/data/scene.json", get(data_json))
         .route("/processing/gold.json", get(gold_json))
         .route(
-            "/assets/discover3d.js",
-            get(|| async { js(include_str!("discover3d.js")) }),
-        )
-        .route(
             "/assets/data3d.js",
             get(|| async { js(include_str!("data3d.js")) }),
         )
@@ -921,7 +917,7 @@ mod tests {
 
         assert!(discovery::page(&p, &q(&[("place", "tenement")]))
             .into_string()
-            .contains("data-view=\"discover\""));
+            .contains("data-view=\"tenement\""));
         assert!(data::page(&p, &empty)
             .into_string()
             .contains("data-view=\"data\""));

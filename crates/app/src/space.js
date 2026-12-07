@@ -216,7 +216,7 @@ o=vec4(min(c,1.)*al,al);}`));
     if (click && scene && scene.click) { const [x, y] = at(e); scene.click(x, y); }
   });
   cv.addEventListener('pointerleave', () => showTip(null));
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); cancelAnimationFrame(anim); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 60, 6000); draw(); }, { passive: false });
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); cancelAnimationFrame(anim); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 60, 14000); draw(); }, { passive: false });
   cv.addEventListener('keydown', (e) => {
     const k = { ArrowLeft: ['yaw', 0.12], ArrowRight: ['yaw', -0.12], ArrowUp: ['pitch', 0.08], ArrowDown: ['pitch', -0.08] }[e.key];
     if (k) cam[k[0]] = k[0] === 'pitch' ? clamp(cam.pitch + k[1], 0.08, 1.5) : cam.yaw + k[1];
@@ -350,6 +350,186 @@ o=vec4(min(c,1.)*al,al);}`));
     return me;
   }
 
+  // ====================================================================
+  // The tenement: six clues combined (E5), and the draws behind them.
+  // ====================================================================
+  const WARM = [[0, '#c4ecdf'], [0.15, '#55c795'], [0.35, '#ffd21f'], [0.6, '#ff8a00'], [0.82, '#e8283f'], [1, '#8e0063']];
+
+  // Which cells each draw of the weights puts in the top share; ties on the
+  // line share the last places, as the engine does (a Rust test checks that
+  // the counts after every draw equal its chance map).
+  function topSets(D) {
+    const n = D.grid.nx * D.grid.ny, L = D.layers, k = Math.max(1, Math.ceil(n * D.top_share));
+    const score = new Float64Array(n), idx = new Array(n), out = [];
+    for (const w of D.draws) {
+      const tot = w.reduce((a, b) => a + b, 0);
+      if (tot <= 0) continue;
+      for (let c = 0; c < n; c++) {
+        let sum = 0;
+        for (let l = 0; l < L.length; l++) sum += L[l].values[c] * w[l];
+        score[c] = sum / tot; idx[c] = c;
+      }
+      idx.sort((a, b) => score[b] - score[a]);
+      const cut = score[idx[k - 1]];
+      let above = 0;
+      while (score[idx[above]] > cut) above++;
+      let end = above;
+      while (end < n && score[idx[end]] === cut) end++;
+      const share = (k - above) / (end - above);
+      out.push(idx.slice(0, end).map((c, i) => [c, i < above ? 1 : share]));
+    }
+    return out;
+  }
+
+  function tenement() {
+    const form = $('#discf'), call = $('#call');
+    let D = null, ground = null, marks = {}, tops = null, timer = 0, loading = 0;
+    const Z = 3; // heights drawn three times taller
+    const wanted = (k) => { const el = document.querySelector(`[data-show=${k}]`); return el ? el.checked : false; };
+    const chosen = () => { const r = form.querySelector('input[name=view]:checked'); return r ? r.value : 'ptop'; };
+    const centre = (c) => { const g = D.grid; return [g.x0 + (c % g.nx + 0.5) * g.cell, g.y0 + (Math.floor(c / g.nx) + 0.5) * g.cell]; };
+    let mid = [0, 0, 0];
+    const zi = (i, j) => (D.terrain[clamp(j, 0, D.grid.ny - 1) * D.grid.nx + clamp(i, 0, D.grid.nx - 1)] - mid[2]) * Z;
+    const zAt = (x, y) => zi(Math.floor((x - D.grid.x0) / D.grid.cell), Math.floor((y - D.grid.y0) / D.grid.cell));
+    const local = (x, y, up) => [x - mid[0], y - mid[1], zAt(x, y) + (up || 0)];
+    const cellAt = (c) => { const p = centre(c); return local(p[0], p[1]); };
+
+    function values() {
+      const t = +call.value;
+      if (t > 0 && tops) {
+        const n = new Float64Array(D.grid.nx * D.grid.ny);
+        for (let r = 0; r < t && r < tops.length; r++) for (const [c, w] of tops[r]) n[c] += w;
+        return n.map((v) => v / t);
+      }
+      const v = chosen();
+      if (v === 'mean') return D.map.mean;
+      if (v === 'sd') { const mx = D.map.sd.reduce((a, b) => Math.max(a, b), 1e-9); return D.map.sd.map((x) => x / mx); }
+      const layer = D.layers.find((l) => l.key === v);
+      return layer ? layer.values : D.map.p_top;
+    }
+    function paint() {
+      const g = D.grid, V = values(), t = T();
+      free(ground);
+      for (let j = 0; j < g.ny - 1; j++) for (let i = 0; i < g.nx - 1; i++) {
+        const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
+        for (const k of [0, 1, 2, 0, 2, 3]) {
+          const [a, b] = q[k], c = b * g.nx + a, p = centre(c);
+          const n = norm([-(zi(a + 1, b) - zi(a - 1, b)) / (2 * g.cell), -(zi(a, b + 1) - zi(a, b - 1)) / (2 * g.cell), 1]);
+          push(t, [p[0] - mid[0], p[1] - mid[1], zi(a, b)], n, ramp(WARM, V[c]));
+        }
+      }
+      ground = mesh(t, {});
+      draw();
+    }
+    function lines(pts, col) {
+      const t = T();
+      for (const [a, b] of pts) {
+        const steps = 80;
+        for (let k = 0; k < steps; k++) {
+          const p = lerp([a[0], a[1], 0], [b[0], b[1], 0], k / steps), q = lerp([a[0], a[1], 0], [b[0], b[1], 0], (k + 1) / steps);
+          tube(t, local(p[0], p[1], 12), local(q[0], q[1], 12), 7, col, 6);
+        }
+      }
+      return mesh(t, {});
+    }
+    function build() {
+      Object.values(marks).forEach(free);
+      const posts = (list, r, h, col) => {
+        const t = T();
+        for (const [x, y] of list) tube(t, local(x, y), local(x, y, h), r, col, 8);
+        return mesh(t, {});
+      };
+      const tgt = T(), nxt = T();
+      for (const t of D.targets) {
+        const col = hex(t.tested ? '#10203a' : '#e8283f');
+        tube(tgt, local(t.x, t.y), local(t.x, t.y, 330), 8, col, 12);
+        tube(tgt, local(t.x, t.y, 330), local(t.x, t.y, 390), 28, col, 24);
+      }
+      for (const p of D.next) {
+        tube(nxt, local(p.x, p.y), local(p.x, p.y, 180), 6, hex('#1757ff'), 12);
+        tube(nxt, local(p.x, p.y, 180), local(p.x, p.y, 222), 20, hex('#1757ff'), 24);
+      }
+      marks = {
+        targets: mesh(tgt, {}), next: mesh(nxt, {}),
+        collars: posts(D.collars, 12, 70, hex('#10203a')),
+        soil: posts(D.soil, 7, 12, hex('#566583')),
+        shears: lines(D.shears.map((s) => [s.a, s.b]), hex('#10203a')),
+        nogo: lines(D.nogo.map((p, i) => [p, D.nogo[(i + 1) % D.nogo.length]]), hex('#0b7a4b')),
+      };
+      show();
+    }
+    function show() {
+      for (const k of ['targets', 'next', 'collars', 'soil', 'shears']) if (marks[k]) marks[k].on = wanted(k);
+      // Targets go last so their labels sit on top: the headline names one.
+      pins((wanted('next') ? D.next.map((p) => ({ at: local(p.x, p.y, 245), text: 'S' + p.rank, bg: '#1757ff' })) : [])
+        .concat(wanted('targets') ? D.targets.map((t, k) => ({ at: local(t.x, t.y, 420), text: 'T' + t.rank, bg: t.tested ? '#10203a' : '#e8283f', go: () => flyTo(k) })) : []));
+    }
+    const flyTo = (k) => { const t = D.targets[k]; fly({ yaw: cam.yaw, pitch: 0.75, dist: 2600, t: local(t.x, t.y) }); };
+    function stop() { clearInterval(timer); timer = 0; $('#play').textContent = 'Play'; }
+    function step() {
+      const t = +call.value, n = tops ? tops.length : 0;
+      $('#callout').textContent = t ? `After ${t} of ${n} draws: colour is how often each spot came out on top` : '';
+      paint();
+    }
+    function play() {
+      if (timer) { stop(); return; }
+      tops = tops || topSets(D);
+      if (+call.value >= tops.length) call.value = 0;
+      $('#play').textContent = 'Pause';
+      timer = setInterval(() => {
+        call.value = Math.min(+call.value + 2, tops.length);
+        step();
+        if (+call.value >= tops.length) stop();
+      }, 120);
+    }
+    function load(first) {
+      const q = new URLSearchParams(new FormData(form)), ask = ++loading;
+      getJson('/discovery/scene.json?' + q).then((d) => {
+        if (ask !== loading || d.error) return;
+        D = d; tops = null; stop(); call.value = 0; $('#callout').textContent = '';
+        if (first) {
+          const g = D.grid;
+          mid = [g.x0 + g.nx * g.cell / 2, g.y0 + g.ny * g.cell / 2, D.terrain.reduce((a, b) => a + b, 0) / D.terrain.length];
+          scene = me;
+          home({ yaw: -0.4, pitch: 0.82, dist: 7200, t: [0, -150, 0] });
+        }
+        build(); paint();
+      }).catch(fail);
+    }
+    const me = {
+      meshes: () => [ground, ...Object.values(marks)],
+      tip(x, y) {
+        if (!D) return null;
+        const c = nearest(Array.from(D.terrain.keys()), cellAt, x, y, 18);
+        if (c === null) return null;
+        const p = centre(c);
+        return `<b>${Math.round(D.map.p_top[c] * 100)}% chance of a target</b><br>${esc(D.rocks[D.rock[c]])}, ${Math.round(p[0])} E ${Math.round(p[1])} N<br>score ${D.map.mean[c].toFixed(2)} ± ${D.map.sd[c].toFixed(2)}<br>` +
+          D.layers.map((l) => `${esc(l.label)}: ${l.values[c].toFixed(2)}`).join('<br>');
+      },
+    };
+
+    let wait = 0;
+    form.addEventListener('input', (e) => {
+      if (e.target === call) { e.stopPropagation(); stop(); tops = tops || (D && topSets(D)); step(); return; }
+      if (/^(w_|sd$|top$)/.test(e.target.name || '')) { clearTimeout(wait); wait = setTimeout(load, 200); }
+    });
+    form.addEventListener('change', (e) => {
+      if (e.target === call) { e.stopPropagation(); return; }
+      if (e.target.dataset.show) { e.stopPropagation(); show(); }
+      else if (e.target.name === 'view') paint();
+      else if (e.target.name === 'nogo') load();
+    });
+    form.addEventListener('submit', (e) => e.preventDefault());
+    document.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-target]');
+      if (b && D) flyTo(+b.dataset.target);
+    });
+    $('#play').addEventListener('click', () => D && play());
+    $('#stop').addEventListener('click', () => { stop(); call.value = 0; if (D) step(); });
+    load(true);
+  }
+
   const view = root.dataset.view;
   if (view === 'malaysia') getJson('/discovery/peninsula.json').then((d) => { scene = malaysia(d); draw(); }).catch(fail);
+  if (view === 'tenement') tenement();
 })();

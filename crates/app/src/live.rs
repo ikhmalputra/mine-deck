@@ -3,8 +3,8 @@
 //! numeric is decided here or in the engines; the scripts only draw and step
 //! time.
 //!
-//! - Discovery (`discover3d.js`): the evidence layers over the ground, and
-//!   the weight draws the prospectivity engine (E5) runs, one by one.
+//! - Discovery (`space.js`): the evidence layers over the ground, and the
+//!   weight draws the prospectivity engine (E5) runs.
 //! - Data (`data3d.js`): every assay in place, replayed batch by batch in the
 //!   order the lab reported them, with each batch's quality controls.
 //! - Gold plant (`goldsim.js`): the CIL train (E17 kinetics) run in time.
@@ -176,47 +176,6 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         "collars": collars.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "shears": shears,
         "nogo": if s.nogo { demo::NO_GO.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>() } else { Vec::new() },
-    })
-}
-
-pub fn discovery_hero(q: &HashMap<String, String>) -> Markup {
-    let s = discovery::Settings::from(q);
-    stage(Stage {
-        view: "discover",
-        kicker: html! { "E5 prospectivity · " (DRAWS) " weight draws" (crate::layout::badge("screen")) },
-        title: "Where the gold is likely to be",
-        seg: seg(
-            "mode",
-            &[("stack", "Evidence"), ("draws", "Judgement calls")],
-        ),
-        timeline: true,
-        drawer: html! {
-            h4 { "Weights: how much each layer counts" }
-            @for ((key, label, _), w) in LAYERS.iter().zip(s.weights) {
-                (rng(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, ""))
-            }
-            (rng("sd", "Doubt in the weights", s.sd, 0.0, 1.5, 0.1, "×"))
-            (rng("top", "A target is the top", s.top_pct, 1.0, 20.0, 1.0, "%"))
-            h4 { "Colour the ground by" }
-            div.pills {
-                label { input type="radio" name="colour" value="ptop" checked; span { "chance of a target" } }
-                label { input type="radio" name="colour" value="mean"; span { "score" } }
-                label { input type="radio" name="colour" value="sd"; span { "uncertainty" } }
-            }
-            h4 { "Show" }
-            div.pills {
-                label { input type="checkbox" name="l_targets" checked; span { "targets" } }
-                label { input type="checkbox" name="l_next" checked; span { "sample next" } }
-                label { input type="checkbox" name="l_collars" checked; span { "drill collars" } }
-                label { input type="checkbox" name="l_shears" checked; span { "shear zones" } }
-                label { input type="checkbox" name="l_soil"; span { "soil samples" } }
-                label { input type="checkbox" name="l_nogo" checked; span { "forest reserve" } }
-            }
-            (rng("ex", "Vertical exaggeration", 3.0, 1.0, 10.0, 0.5, "×"))
-            p.small.muted { "Ground relief is the demo tenement's surface; the land beyond it is drawn for context only." }
-        },
-        under: html! { div.tchart {} },
-        scripts: &["/assets/discover3d.js"],
     })
 }
 
