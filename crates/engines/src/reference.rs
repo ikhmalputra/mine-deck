@@ -80,74 +80,6 @@ fn voi_case() -> [(f64, f64, f64); 2] {
     [(pi, voi::evpi(&v), se_pi), (si, e.value, e.se)]
 }
 
-/// Parker (2012), Mining Technology 121(3), Table 9: Antamina, 2003–2004.
-/// Each stage is (Mt, kt of metal): long-range model depletions, short-range
-/// model depletions, received at mill. Then the published F1, F2 and F3 as
-/// (tonnes, grade, metal). Returns the largest difference from any of the 36.
-fn antamina() -> f64 {
-    type Published = [(f64, f64, f64); 3];
-    let cases: [(f64, f64, f64, [f64; 3], Published); 4] = [
-        // Copper-only ore: Cu, then Zn.
-        (
-            30.5,
-            32.3,
-            30.1,
-            [460.6, 539.4, 457.5],
-            [(1.06, 1.11, 1.17), (0.93, 0.91, 0.85), (0.99, 1.01, 0.99)],
-        ),
-        (
-            30.5,
-            32.3,
-            30.1,
-            [76.3, 71.1, 75.3],
-            [(1.06, 0.88, 0.93), (0.93, 1.14, 1.06), (0.99, 1.00, 0.99)],
-        ),
-        // Copper-zinc ore: Cu, then Zn.
-        (
-            23.9,
-            27.1,
-            27.6,
-            [229.4, 290.0, 278.8],
-            [(1.13, 1.11, 1.26), (1.02, 0.94, 0.96), (1.15, 1.05, 1.21)],
-        ),
-        (
-            23.9,
-            27.1,
-            27.6,
-            [726.6, 869.9, 720.4],
-            [(1.13, 1.06, 1.20), (1.02, 0.81, 0.83), (1.15, 0.86, 0.99)],
-        ),
-    ];
-    let mut worst = 0.0f64;
-    for (model, short, mill, metal, published) in cases {
-        let parcel = |tonnes, metal| reconcile::Parcel { tonnes, metal };
-        let f = reconcile::factors(&reconcile::Period {
-            model: parcel(model, metal[0]),
-            grade_control: Some(parcel(short, metal[1])),
-            mill: parcel(mill, metal[2]),
-            ..reconcile::Period::default()
-        });
-        for (got, want) in [f.f1, f.f2, f.f3].into_iter().zip(published) {
-            let g = got.unwrap_or_default();
-            for d in [g.tonnes - want.0, g.grade - want.1, g.metal - want.2] {
-                worst = worst.max(d.abs());
-            }
-        }
-    }
-    worst
-}
-
-/// The synthetic pit through E27: the measured volume and the closed form.
-fn pit_volume(noise: Option<u64>) -> (f64, volumes::Measured) {
-    let e = volumes::Errors {
-        point: 0.05,
-        datum: 0.03,
-    };
-    let (before, after, truth) = volumes::frustum_pit(2.0, noise.map(|seed| (e, seed)));
-    let v = volumes::pair(&before, &after).map(|p| volumes::volume(&p, e));
-    (truth, v.unwrap_or_default())
-}
-
 /// E21 and E22, each route against its published testwork.
 fn mineral_checks() -> Vec<Check> {
     let check = |engine, reference, expected, got, tol| Check {
@@ -219,6 +151,74 @@ fn mineral_checks() -> Vec<Check> {
         check(e22, "Kuala Lipis Mozley table, sample C (same): 42.20% to concentrate", 42.20, mozley(1), 0.05),
         check(e22, "Every route's mass balance closes: largest imbalance, t", 0.0, closure, 1e-6),
     ]
+}
+
+/// Parker (2012), Mining Technology 121(3), Table 9: Antamina, 2003–2004.
+/// Each stage is (Mt, kt of metal): long-range model depletions, short-range
+/// model depletions, received at mill. Then the published F1, F2 and F3 as
+/// (tonnes, grade, metal). Returns the largest difference from any of the 36.
+fn antamina() -> f64 {
+    type Published = [(f64, f64, f64); 3];
+    let cases: [(f64, f64, f64, [f64; 3], Published); 4] = [
+        // Copper-only ore: Cu, then Zn.
+        (
+            30.5,
+            32.3,
+            30.1,
+            [460.6, 539.4, 457.5],
+            [(1.06, 1.11, 1.17), (0.93, 0.91, 0.85), (0.99, 1.01, 0.99)],
+        ),
+        (
+            30.5,
+            32.3,
+            30.1,
+            [76.3, 71.1, 75.3],
+            [(1.06, 0.88, 0.93), (0.93, 1.14, 1.06), (0.99, 1.00, 0.99)],
+        ),
+        // Copper-zinc ore: Cu, then Zn.
+        (
+            23.9,
+            27.1,
+            27.6,
+            [229.4, 290.0, 278.8],
+            [(1.13, 1.11, 1.26), (1.02, 0.94, 0.96), (1.15, 1.05, 1.21)],
+        ),
+        (
+            23.9,
+            27.1,
+            27.6,
+            [726.6, 869.9, 720.4],
+            [(1.13, 1.06, 1.20), (1.02, 0.81, 0.83), (1.15, 0.86, 0.99)],
+        ),
+    ];
+    let mut worst = 0.0f64;
+    for (model, short, mill, metal, published) in cases {
+        let parcel = |tonnes, metal| reconcile::Parcel { tonnes, metal };
+        let f = reconcile::factors(&reconcile::Period {
+            model: parcel(model, metal[0]),
+            grade_control: Some(parcel(short, metal[1])),
+            mill: parcel(mill, metal[2]),
+            ..reconcile::Period::default()
+        });
+        for (got, want) in [f.f1, f.f2, f.f3].into_iter().zip(published) {
+            let g = got.unwrap_or_default();
+            for d in [g.tonnes - want.0, g.grade - want.1, g.metal - want.2] {
+                worst = worst.max(d.abs());
+            }
+        }
+    }
+    worst
+}
+
+/// The synthetic pit through E27: the measured volume and the closed form.
+fn pit_volume(noise: Option<u64>) -> (f64, volumes::Measured) {
+    let e = volumes::Errors {
+        point: 0.05,
+        datum: 0.03,
+    };
+    let (before, after, truth) = volumes::frustum_pit(2.0, noise.map(|seed| (e, seed)));
+    let v = volumes::pair(&before, &after).map(|p| volumes::volume(&p, e));
+    (truth, v.unwrap_or_default())
 }
 
 /// Every reference check.
