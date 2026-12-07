@@ -140,7 +140,7 @@ Below the scene, folded away:
 
 ### Processing centre (`/processing`)
 
-Three tabs. The gold tab opens on the plant running (`goldsim.js`, data from
+Four tabs. The gold tab opens on the plant running (`goldsim.js`, data from
 `/processing/gold.json`): ore through crusher and mill (Bond power, and the grind coarsening if
 the tonnage outruns it), gravity, six carbon-in-leach tanks and elution to a gold room where
 bars stack up. Each tank is well mixed: leachable gold dissolves at a first-order rate, the rest
@@ -203,6 +203,33 @@ sourced; the others are assumptions until measured: a table `sx_distribution` (e
 shake-out results replaces them (unmeasured elements keep the ladder's ratio to the nearest
 measured one, and the key pair's β follows the measured D).
 
+**Iron, bauxite, tin, silica, monazite.** Pick the mineral, give the feed, and read the product,
+whether it meets what its buyer needs, the mass balance of every stream, and a P90/P50/P10 NPV
+(E24, price draws only) with a go / sample more / stop call. E22 runs each route as curves fitted
+to testwork on one balance: iron ore through the Kuala Lipis plant's magnetic split or its Mozley
+table tests; bauxite through a wash screen against the 30% fines limit for sea transport; tin
+through gravity and then the amang split, where a magnet and a high-tension roll send each mineral
+by what it is (magnetic or not, conductor or not); silica sand through deslime, spirals and
+magnets against 150 ppm Fe₂O₃. Tin passes its monazite and xenotime to E21, which cracks them with
+caustic soda, dissolves them in hydrochloric acid, removes thorium and hands the mixed rare-earth
+solution to E19, which designs the split as it does for clay.
+
+Limits of E21 and E22:
+
+- The tin test is on Canadian flotation tailings and the silica test on Jordanian sandstone. No
+  Malaysian test of either was found with a full balance.
+- E21's 89% recovery (Steenkampskraal, from the thesis abstract) is what its stage efficiencies
+  are set to, so it is not an independent check. Only the caustic route is modelled; uranium and
+  the radioactive-residue licence are not.
+- The Kuala Lipis paper prints its upgrade without saying points or relative; it is read as
+  points of Fe₃O₄. One of the four Bukit Goh samples prints 40% fines where its own sieves give 35%.
+- Mineral shares in alluvium and in concentrate, element shares of monazite and xenotime,
+  separator efficiencies, bauxite chemistry by size, and every price, cost and royalty rate are
+  assumptions.
+- Ilmenite and zircon are paid on the mineral they hold, whatever the concentrate's grade.
+- Bauxite moisture and the federal export gate for river sand are not modelled.
+- NPV varies the price only: these routes do not yet take tonnes and grade from Exploration.
+
 **Gold plant.**
 
 - Feed from the Exploration estimate (kriged or IDW; P50 tonnes and grade at a cut-off) or
@@ -222,7 +249,7 @@ Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs them all).
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
@@ -230,7 +257,7 @@ Every result carries a badge:
   balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
-  battery).
+  battery, E21 and E22 on the testwork named above).
 - **sourced**: an input value taken from a cited publication (Al-removal loss, separation
   factors), not an engine check.
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).

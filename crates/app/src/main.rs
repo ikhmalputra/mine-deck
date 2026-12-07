@@ -17,6 +17,7 @@ mod home;
 mod journey;
 mod layout;
 mod live;
+mod minerals_page;
 mod peninsula;
 mod processing;
 mod project;
