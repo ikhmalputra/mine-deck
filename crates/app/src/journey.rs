@@ -240,13 +240,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
         inputs: &["collars", "surveys", "assays"],
     };
     // Step 4: which plant route, and how sure.
-    let rs = route_page::Settings::from(&p.saved("route"));
-    let tests = ore_tests(p);
-    let mut ore = rs.ore;
-    if let Some((_, Some(g), _)) = &tests {
-        ore.grg = (g / 100.0).clamp(0.0, 1.0);
-    }
-    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.0), rs.price, rs.social);
+    let (rs, tests, ranked) = routes(p);
     let live: Vec<_> = ranked.iter().filter(|v| v.excluded.is_none()).collect();
     let process = match live.as_slice() {
         [best, rest @ ..] => {
@@ -304,11 +298,12 @@ pub fn steps(p: &Project) -> Vec<Step> {
         },
     };
     // Step 5: the money, and the call.
-    let gs = processing::Settings::from(&p.saved("gold"));
-    let worth = match processing::run(p, &gs)
-        .ok()
-        .and_then(|o| o.summary.map(|s| (s, o.npvs)))
-    {
+    let (chosen, gs) = valued_route(p);
+    let valued = chosen
+        .as_ref()
+        .and_then(|_| processing::run(p, &gs).ok())
+        .and_then(|o| o.summary.map(|s| (s, o.npvs)));
+    let worth = match valued {
         Some((s, npvs)) => {
             let n = npvs.len();
             let (mut call, mut next) = match s.p_positive {
@@ -357,32 +352,85 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 },
                 next,
                 source: format!(
-                    "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}",
+                    "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}{}",
+                    chosen.as_ref().map_or(String::new(), |v| format!(
+                        ", on step 4's route ({}, {:.0}% recovery)",
+                        v.route.short,
+                        v.recovery * 100.0
+                    )),
                     d.map_or(String::new(), |d| format!(
                         "; {}: regression on the new holes' mean grade, R² {:.2}",
                         voi::ENGINE, d.evsi.r2[0]
                     ))
                 ),
                 working: "/processing",
-                inputs: &["collars", "surveys", "assays", "settings:gold"],
+                inputs: &["collars", "surveys", "assays", "ore_tests", "settings:route", "settings:gold"],
             }
         }
         None => Step {
             title: "Is it worth it",
-            answer: "Not yet known: the estimate has no tonnes above the cut-off.".into(),
+            answer: if chosen.is_none() {
+                "Not yet known: no gold route suits this ore, so there is no plant to value."
+            } else {
+                "Not yet known: the estimate has no tonnes above the cut-off."
+            }
+            .into(),
             confidence: Confidence {
                 level: "low",
                 reason: "There is nothing to value yet.".into(),
             },
-            next: "Finish step 3 first.".into(),
+            next: if chosen.is_none() {
+                "Find a route in step 4 first."
+            } else {
+                "Finish step 3 first."
+            }
+            .into(),
             source: "E24 cash flow with royalty and tax".into(),
             working: "/processing",
-            inputs: &["collars", "surveys", "assays", "settings:gold"],
+            inputs: &[
+                "collars",
+                "surveys",
+                "assays",
+                "ore_tests",
+                "settings:route",
+                "settings:gold",
+            ],
         },
     };
     let mut steps = vec![where_to_test(), data_step, there, process, worth];
     cap_the_call(&mut steps);
     steps
+}
+
+/// Step 4's routes, ranked, with the route settings and any ore tests.
+type OreTests = Option<(route::Diagnostic, Option<f64>, usize)>;
+fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
+    let rs = route_page::Settings::from(&p.saved("route"));
+    let tests = ore_tests(p);
+    let mut ore = rs.ore;
+    if let Some((_, Some(g), _)) = &tests {
+        ore.grg = (g / 100.0).clamp(0.0, 1.0);
+    }
+    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.0), rs.price, rs.social);
+    (rs, tests, ranked)
+}
+
+/// Step 5 values the plant step 4 picks: its recovery, and its costs and
+/// payability against the gravity + CIL plant the gold page models.
+fn valued_route(p: &Project) -> (Option<route::Verdict>, processing::Settings) {
+    let mut gs = processing::Settings::from(&p.saved("gold"));
+    let v = routes(p).2.into_iter().find(|v| v.excluded.is_none());
+    if let Some(v) = &v {
+        let base = route::ROUTES
+            .iter()
+            .find(|r| r.key == route::RouteKey::Gcil)
+            .expect("gravity + CIL is a route");
+        gs.recovery = Some(v.recovery);
+        gs.payable *= v.route.payability / base.payability;
+        gs.opex_t += v.route.opex - base.opex;
+        gs.capex_m += (v.route.capex_per_tpa - base.capex_per_tpa) * gs.plant.tonnes_per_year / 1e6;
+    }
+    (v, gs)
 }
 
 /// What a drilling programme is worth to the step 5 call (E7).
@@ -717,8 +765,8 @@ mod tests {
                 .collect()
         };
         p.save_settings("route", &f(&[("price", "1500")]));
-        // Step 5 reads the gold plant's settings, so route settings alone leave it on demo.
-        assert_eq!(basis(&p, steps(&p)[4].inputs), "demo data");
+        // Step 5 values step 4's route, so route settings reach it too.
+        assert_eq!(basis(&p, steps(&p)[4].inputs), "partly yours");
         p.save_settings("gold", &f(&[("price", "900")]));
         let after = steps(&p);
         assert!(
@@ -740,6 +788,51 @@ mod tests {
     }
 
     #[test]
+    fn step_five_values_the_route_step_four_picks() {
+        let mut p = Project::demo();
+        let (v, gs) = valued_route(&p);
+        let v = v.expect("a route");
+        let s = steps(&p);
+        assert!(s[3].answer.contains(v.route.name), "{}", s[3].answer);
+        assert_eq!(gs.recovery, Some(v.recovery));
+        let on_route = processing::run(&p, &gs).unwrap().summary.unwrap().p50;
+        let plain = processing::Settings::from(&p.saved("gold"));
+        let off_route = processing::run(&p, &plain).unwrap().summary.unwrap().p50;
+        assert!(
+            (on_route - off_route).abs() > 1e6,
+            "{on_route} vs {off_route}"
+        );
+        assert!(
+            s[4].answer.contains(&processing::money(on_route)),
+            "{}",
+            s[4].answer
+        );
+        assert!(s[4].source.contains(v.route.short), "{}", s[4].source);
+        // No cyanide on free-milling ore: no route survives, so there is no plant to value.
+        let nocn = |sulph: &str| {
+            HashMap::from([
+                ("nocn".to_string(), "on".to_string()),
+                ("sulph".to_string(), sulph.to_string()),
+            ])
+        };
+        p.save_settings("route", &nocn("30"));
+        assert!(valued_route(&p).0.is_none());
+        let s = steps(&p);
+        assert!(s[4].answer.starts_with("Not yet known"), "{}", s[4].answer);
+        // On sulphide ore it moves step 4 to a concentrate, paid at 90%: step 5 follows.
+        p.save_settings("route", &nocn("80"));
+        let (v, gs) = valued_route(&p);
+        let v = v.expect("a route");
+        assert!(!v.route.cyanide, "{}", v.route.name);
+        assert!(
+            gs.payable < plain.payable * 0.95,
+            "{} vs {}",
+            gs.payable,
+            plain.payable
+        );
+    }
+
+    #[test]
     fn drilling_is_valued_against_its_cost() {
         let mut p = Project::demo();
         // The demo ore pays in every run: no data can change the call.
@@ -749,8 +842,8 @@ mod tests {
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
         assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
-        // At US$1,100/oz the call is a coin-flip, so drilling has value.
-        let q = HashMap::from([("price".to_string(), "1100".to_string())]);
+        // At US$1,300/oz the call is a coin-flip, so drilling has value.
+        let q = HashMap::from([("price".to_string(), "1300".to_string())]);
         p.save_settings("gold", &q);
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
