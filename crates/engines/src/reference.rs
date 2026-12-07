@@ -256,6 +256,13 @@ pub fn checks() -> Vec<Check> {
             tolerance: Tolerance::Abs(0.5),
         },
         Check {
+            engine: economics::ENGINE,
+            reference: "Selinsing 2019 FS: E24's own Malaysian tax (Schedule 3 allowances, ECER allowance) → NPV US$27,557k (±0.5%)",
+            expected: 27_557.0,
+            got: fs.malaysian_tax_npv,
+            tolerance: Tolerance::Abs(137.785),
+        },
+        Check {
             engine: royalty::ENGINE,
             reference: "Perak: RM111 m REE royalty at 12% implies RM925 m value",
             expected: 925_000_000.0,
