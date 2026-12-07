@@ -298,6 +298,92 @@ impl Replay {
     }
 }
 
+/// One Camm cost equation: `a × max(X, min)^b`, X in short tons per day.
+struct Camm {
+    a: f64,
+    b: f64,
+    min: f64,
+}
+
+impl Camm {
+    fn read(v: &Value) -> Camm {
+        let f = |k: &str| v[k].as_f64().expect(k);
+        Camm {
+            a: f("a"),
+            b: f("b"),
+            min: f("min"),
+        }
+    }
+
+    fn cost(&self, x: f64, escalation: f64) -> f64 {
+        self.a * x.max(self.min).powf(self.b) * escalation
+    }
+}
+
+/// Version 3's sourced costs (Camm 1991).
+struct Costs {
+    short_tons_per_tonne: f64,
+    escalation: f64,
+    mill_days: f64,
+    mills: Vec<(String, Camm)>,
+    mine_days: f64,
+    strip: f64,
+    mine_capital: Camm,
+    mine_operating: Camm,
+}
+
+impl Costs {
+    fn read(c: &Value) -> Costs {
+        let mills = c["mill_capital"]["models"]
+            .as_object()
+            .expect("mill models")
+            .iter()
+            .map(|(k, v)| (k.clone(), Camm::read(v)))
+            .collect();
+        let m = &c["mine"];
+        Costs {
+            short_tons_per_tonne: c["short_tons_per_tonne"].as_f64().expect("st/t"),
+            escalation: c["escalation"]["value"].as_f64().expect("escalation"),
+            mill_days: c["mill_capital"]["days_per_year"].as_f64().expect("days"),
+            mills,
+            mine_days: m["days_per_year"].as_f64().expect("days"),
+            strip: m["strip_ratio"].as_f64().expect("strip"),
+            mine_capital: Camm::read(&m["capital"]),
+            mine_operating: Camm::read(&m["operating_per_short_ton_moved"]),
+        }
+    }
+
+    fn mill(&self, key: RouteKey) -> &Camm {
+        let name = format!("{key:?}");
+        let m = self.mills.iter().find(|(k, _)| *k == name);
+        &m.unwrap_or_else(|| panic!("no Camm mill for {name}")).1
+    }
+
+    /// Short tons of ore and waste moved for `ore` tonnes.
+    fn moved(&self, ore: f64) -> f64 {
+        ore * (1.0 + self.strip) * self.short_tons_per_tonne
+    }
+
+    /// Mill and mine capital for `tpa` tonnes of ore a year through `key`.
+    fn capital(&self, key: RouteKey, tpa: f64) -> f64 {
+        let mill = self.mill(key).cost(
+            tpa * self.short_tons_per_tonne / self.mill_days,
+            self.escalation,
+        );
+        mill + self
+            .mine_capital
+            .cost(self.moved(tpa) / self.mine_days, self.escalation)
+    }
+
+    /// Mining cost for `t` tonnes of ore in a year at `tpa` capacity.
+    fn mining(&self, tpa: f64, t: f64) -> f64 {
+        let per_st = self
+            .mine_operating
+            .cost(self.moved(tpa) / self.mine_days, self.escalation);
+        per_st * self.moved(t)
+    }
+}
+
 struct Priors {
     price: f64,
     density: (f64, f64),
@@ -317,6 +403,8 @@ struct Priors {
     realisations: u32,
     seed: u64,
     go_threshold: f64,
+    /// Version 3 only; earlier versions cost capital per t/yr of capacity.
+    costs: Option<Costs>,
 }
 
 impl Priors {
@@ -355,6 +443,7 @@ impl Priors {
                 .and_then(|s| s.rsplit(">=").next())
                 .and_then(|s| s.trim().parse().ok())
                 .expect("go threshold"),
+            costs: p["priors"].get("costs").map(Costs::read),
         }
     }
 }
@@ -367,7 +456,10 @@ fn project_npv(tonnes: f64, grade: f64, recovery: f64, r: &route::Route, p: &Pri
     let life = 0.2 * tonnes.powf(0.25); // Taylor's rule
     let tpa = tonnes / life;
     let years = life.ceil() as usize;
-    let capex = r.capex_per_tpa * tpa;
+    let capex = match &p.costs {
+        Some(c) => c.capital(r.key, tpa),
+        None => r.capex_per_tpa * tpa,
+    };
     let mut rows = vec![Year {
         capex,
         ..Year::default()
@@ -380,7 +472,7 @@ fn project_npv(tonnes: f64, grade: f64, recovery: f64, r: &route::Route, p: &Pri
         rows.push(Year {
             revenue,
             royalty: p.royalty * revenue,
-            opex: r.opex * t,
+            opex: r.opex * t + p.costs.as_ref().map_or(0.0, |c| c.mining(tpa, t)),
             depreciation: capex / years as f64,
             ..Year::default()
         });
@@ -634,6 +726,62 @@ mod tests {
         assert!((tw[1].1 - 0.30 / 0.43).abs() < 1e-12);
         // 87% and 95%: the mean recovery, 91%, gives the share.
         assert!((tw[2].1 - 0.41 / 0.43).abs() < 1e-12);
+    }
+
+    #[test]
+    fn camm_costs_follow_the_power_law_with_a_floor() {
+        let c = Priors::read(&parse(PREREGISTRATION_V3))
+            .costs
+            .expect("v3 has costs");
+        let cil = c.mill(RouteKey::Cil);
+        // Table 19: 50,000 X^0.745 (1989 US$), times CPI-U 255.657 / 124.0.
+        let want = 50_000.0 * 1000f64.powf(0.745) * 255.657 / 124.0;
+        assert!((cil.cost(1000.0, c.escalation) / want - 1.0).abs() < 1e-5);
+        // Below the smallest plant, the cost is the smallest plant's.
+        assert_eq!(cil.cost(100.0, 1.0), cil.cost(500.0, 1.0));
+        assert!(cil.cost(600.0, 1.0) > cil.cost(500.0, 1.0));
+        assert_eq!(c.mill(RouteKey::Flot).a, 92_600.0);
+        assert_eq!(c.mill(RouteKey::Heap).min, 1000.0);
+    }
+
+    #[test]
+    fn mine_capital_and_mining_cost_follow_camm_table_6_at_a_1_to_1_strip() {
+        let c = Priors::read(&parse(PREREGISTRATION_V3))
+            .costs
+            .expect("v3 has costs");
+        let esc = 255.657 / 124.0;
+        let tpa: f64 = 400_000.0;
+        // Ore plus an equal tonnage of waste, in short tons a day.
+        let mine_x = tpa * 2.0 * 1.10231 / 260.0;
+        let mill_x = tpa * 1.10231 / 350.0;
+        let want = (50_000.0 * mill_x.powf(0.745) + 160_000.0 * mine_x.powf(0.515)) * esc;
+        assert!((c.capital(RouteKey::Cil, tpa) / want - 1.0).abs() < 1e-5);
+        // A part year at full capacity: unit cost at capacity, on tonnes moved.
+        let want = 71.0 * mine_x.powf(-0.414) * esc * 1e5 * 2.0 * 1.10231;
+        assert!((c.mining(tpa, 1e5) / want - 1.0).abs() < 1e-5);
+
+        // The mining cost reaches the NPV.
+        let p = Priors::read(&parse(PREREGISTRATION_V3));
+        let mut free = Priors::read(&parse(PREREGISTRATION_V3));
+        free.costs.as_mut().expect("costs").mine_operating.a = 0.0;
+        let r = &route::ROUTES[1];
+        assert!(project_npv(2e6, 3.0, 0.9, r, &free) > project_npv(2e6, 3.0, 0.9, r, &p));
+    }
+
+    #[test]
+    fn a_fixed_part_makes_small_deposits_worth_less_per_tonne() {
+        let r = &route::ROUTES[1];
+        let per_t = |p: &Priors, t: f64| project_npv(t, 3.0, 0.9, r, p) / t;
+        let v2 = Priors::read(&parse(PREREGISTRATION_V2));
+        let v3 = Priors::read(&parse(PREREGISTRATION_V3));
+        let gain = |p: &Priors| per_t(p, 5e6) - per_t(p, 5e4);
+        assert!(
+            gain(&v3) > gain(&v2) + 10.0,
+            "{} vs {}",
+            gain(&v3),
+            gain(&v2)
+        );
+        assert!(project_npv(2e4, 3.0, 0.9, r, &v3) < 0.0);
     }
 
     #[test]

@@ -393,7 +393,7 @@ mod tests {
         assert!(ex.contains("Significant intercepts"), "{ex}");
         let rp = replay_page::page().into_string();
         assert!(
-            rp.contains("Batch by batch") && rp.contains("Pass mark"),
+            rp.contains("Batch by batch") && rp.contains("Pass mark") && !rp.contains("US$-"),
             "{rp}"
         );
         let pr = processing::page(&p, &empty).into_string();
