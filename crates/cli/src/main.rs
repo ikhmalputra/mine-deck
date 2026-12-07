@@ -6,10 +6,12 @@
 use std::process::ExitCode;
 
 use mine_deck_engines::reference::{checks, Tolerance};
-use mine_deck_engines::{sx_proof, twins};
+use mine_deck_engines::{makuutu, sx_proof, twins};
 
 fn usage() -> ExitCode {
-    eprintln!("usage: mine-deck <check|sx|twins|twins v1|twins v2|twins calibrate|version>");
+    eprintln!(
+        "usage: mine-deck <check|sx|study-ree|twins|twins v1|twins v2|twins calibrate|version>"
+    );
     ExitCode::from(2)
 }
 
@@ -164,10 +166,41 @@ fn sx() -> ExitCode {
     ExitCode::SUCCESS
 }
 
+/// Proof D, REE half: the Makuutu study rebuilt and run through E24.
+fn study_ree() -> ExitCode {
+    let r = makuutu::run();
+    let mark = |p: bool| if p { "pass" } else { "FAIL" };
+    println!(
+        "Proof D (REE), Makuutu 2021, pre-registration {}",
+        makuutu::FROZEN_HASH
+    );
+    println!(
+        "  {}  NPV8 {:.0} US$ M (study 321, range 248–421)",
+        mark(r.npv_passes),
+        r.npv
+    );
+    println!(
+        "  {}  IRR {:.1}% (study 37.6%, range 34–48%)",
+        mark(r.irr_passes),
+        r.irr_percent
+    );
+    println!("Reported, not tested (US$ M):");
+    println!("  REO revenue {:.0} (study 2,151)", r.reo_revenue);
+    println!("  EBITDA {:.0} (study 1,281)", r.ebitda);
+    println!("  post-tax free cash flow {:.0} (study 766)", r.fcf);
+    println!("  tax and royalty {:.0} (study 399)", r.tax_and_royalty);
+    println!(
+        "Proof D (REE): {}",
+        if r.passes { "passes" } else { "misses" }
+    );
+    ExitCode::SUCCESS
+}
+
 fn main() -> ExitCode {
     match std::env::args().nth(1).as_deref() {
         Some("check") => check(),
         Some("sx") => sx(),
+        Some("study-ree") => study_ree(),
         Some("twins") => twins(std::env::args().nth(2).as_deref()),
         Some("version" | "--version" | "-V") => {
             println!("mine-deck {}", env!("CARGO_PKG_VERSION"));
