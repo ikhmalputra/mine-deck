@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = ["crates/platform", "crates/engines", "crates/cli", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.82"
+license = "UNLICENSED"
+publish = false
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+mine-deck-platform = { path = "crates/platform" }
+mine-deck-engines = { path = "crates/engines" }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+missing_docs = "warn"
+
+[workspace.lints.clippy]
+# Money is written as RM_sen (e.g. 400_00 is RM400.00), which this lint flags.
+inconsistent_digit_grouping = "allow"
+
+# The learned-prospectivity tests fit and check 42,000 map cells; unoptimised they take minutes.
+[profile.dev.package.mine-deck-engines]
+opt-level = 3

@@ -26,6 +26,17 @@ reproduces the published FORGE positions to 2.6 mm, and its API TR 5C3 ratings m
 tables. The mine deck's engines are held to the same standard: **each one reproduces a published
 reference to a stated tolerance, runs on real public data, and says what it does not do.**
 
+## The four centres (December 2026)
+
+The deck is now organised around four centres: **Discovery**, **Data**, **Exploration** and
+**Processing**. Each is a working screen that shares one project and one set of realisations
+with the others. [CENTRES.md](CENTRES.md) maps every stage and engine (E1–E34) to a centre and
+says what each centre lets you do. Stages 8–10 become a fifth, Operations, centre later.
+
+The build is in Rust (see [MILESTONE_1.md](MILESTONE_1.md)); where this plan names TypeScript
+files, packages or a Vite stack, read them as the design intent, not the implementation. The
+"Modules" table under [The deck](#the-deck) is superseded by the centres.
+
 ## The standard every engine meets
 
 This standard is what "workbench caliber" means. An engine is not merged until it has all seven

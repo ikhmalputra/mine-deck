@@ -1,0 +1,147 @@
+# Gold and REE occurrences and prospectivity data: Sabah and Sarawak (Malaysian Borneo)
+
+Method note: about 18 tool calls. Several primary pages blocked fetch (Mindat 403, USGS pubs 403, one Besra URL 404). Coordinates are given only where a source states them. No coordinate was geocoded in this pass, so no [geocoded] rows exist; rows without coordinates need a geocode step before use.
+
+## (a1) Sarawak gold: Bau district and other Sarawak gold
+
+### Takeaway
+Bau (SW Sarawak, near Kuching) is the only Sarawak gold district with modern JORC resources: 53.0 Mt at 1.34 g/t for 2.285 Moz (Besra, Oct 2025). Style is sediment-hosted ("Carlin-like") plus skarn and intrusion-related gold around Miocene stocks. Other Sarawak gold is mostly historic alluvial and has no resource numbers found.
+
+### Cited Findings
+- Besra Oct 2025 JORC 2012 MRE for Bau: Measured 3.87 Mt at 1.68 g/t (209 koz); Indicated 8.69 Mt at 1.67 g/t (467 koz); Inferred 40.45 Mt at 1.24 g/t (1,609 koz); total 53.01 Mt at 1.34 g/t for 2,285 koz. Four resource areas: Jugan, Pejiru, Sirenggok, Bekajang. Taiton removed from the reported resource. Competent Person Lynn Widenbar. — [Besra MRE PDF](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf)
+- By deposit (same source, cut-off 0.3 g/t Au except Jugan underground 1.2 g/t): Jugan open-cut 8.63 Mt at 1.49 g/t (414 koz) plus underground 3.99 Mt at 2.05 g/t (263 koz); Bekajang 8.55 Mt at 1.45 g/t (399 koz; includes BYG-Krian 0.47 Mt, Bekajang South, Bekajang North, tailings); Sirenggok 8.63 Mt at 0.99 g/t (275 koz); Pejiru 22.38 Mt at 1.24 g/t (889 koz; Pejiru-Bogag, Pejiru Extension, Kapor, Boring). Pit shells: US$3,000/oz (Pejiru, Sirenggok, Bekajang), US$2,500/oz (Jugan). — [Besra MRE PDF](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf)
+- Same report: Bekajang constrained by urban development; Pejiru reduced for insufficient drill control; Jugan model uses 231 holes for 33,492 m. The MRE text gives no latitude/longitude (plan figures only). — [Besra MRE PDF](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf)
+- Older estimate cited by press: 73.6 Mt at 1.43 g/t for 3.3 Moz (superseded). — [Stockhead](https://stockhead.com.au/resources/besra-kicks-off-landmark-drilling-program-at-3-3moz-bau-gold-project)
+- Besra says more than 3 Moz were mined at Bau historically and past mining never exceeded 60 m depth; Besra holds 98.5% (93.8% equity-adjusted). Another source says about 2 Moz produced from alluvial plus over 50 hard-rock mines. The two figures conflict; treat both as unverified. — [Besra](https://www.besra.com/malaysia/); [IJOG/Search summary of Bau](https://ijog.geologi.esdm.go.id/index.php/IJOG/article/view/1028/501)
+- Tai Parit: largest single producer, about 0.7 Moz at about 7.5 g/t; worked 1898-1921 and 1991-1997. Bukit Young pit mined until Sep 1992. — [AusIMM World Gold 97](https://ausimm.com/publications/conference-proceedings/world-gold-97-conference-singapore-september-1997/the-bau-gold-district----east-malaysia); [MarketScreener/Besra](https://www.marketscreener.com/quote/stock/BESRA-GOLD-INC-126415786/news/Besra-Gold-Inc-Commences-Bekajang-Drilling-Program-40464724/)
+- Style: Jugan is hosted in carbonaceous shale/sandstone of the Lower Cretaceous Pedawan Formation; fine arsenopyrite-pyrite; Au-As-Sb-Hg-Tl; silicic-argillic-carbonate alteration. Lateral zoning outward from Miocene felsic stocks in domed Bau Limestone: skarn/calc-silicate, then silica breccias, then limestone-contact replacement, then distal disseminated (Jugan). — [Besra MRE PDF](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf)
+- Villareal-Tirona et al. 2022 conclude Jugan differs from both Carlin-type and Carlin-like deposits and infer "sedimentary-hosted gold deposit"; district bounded by ENE Tubah fault (north) and Traan Staat fault (south); NW-trending faults cut the district; intrusives mid-Miocene; Serian Volcanics (Upper Triassic) are oldest unit. Jugan was worked by local Chinese for eluvial gold in the 1900s. — [Bull. Geol. Soc. Malaysia 74, 55-67, doi:10.7186/bgsm74202204](https://gsm.org.my/wp-content/uploads/2023/01/bgsm74202204.pdf)
+- Bau compared with Nevada Carlin: oxidised disseminated replacement ores resemble Carlin; smaller and more structurally controlled. — [search summary of Economic Geology 2018 review, via Hero/EPA index](https://hero.epa.gov/hero/index.cfm/reference/details/reference_id/7283589) (secondary; not verified)
+- Besra places Bau on the arcuate Borneo metalliferous belt with Kelian (about 7 Moz) and Mt Muro (about 3 Moz), both in Kalimantan, Indonesia (belt crosses the border; not Sarawak). — [Besra MRE PDF](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf)
+- Stated coordinate: Bau town about 1°25'N, 110°0'E (town, not a deposit). Jugan Hill about 7 km NE of Bau. — [Wikipedia Bau](https://EN.wikipedia.com/wiki/Bau,_Sarawak); [Mining Data Online](https://miningdataonline.com/property/645/Bau-Project.aspx)
+- Historic alluvial gold washed at Bau, Paku, Grumbang, Sirin (Samarahan), Malikin (Sadong). — [Borneo History: Sarawak Gold](https://borneohistory.net/sarawak-gold/)
+- Mindat has Bau-district locality pages (Saburan, Rumoh, Kojok, Tai Ton, Jambusan) that would carry coordinates, but Mindat blocked fetch. — [Mindat Saburan](https://www.mindat.org/loc-302907.html)
+
+### Inferences
+- A label set for Sarawak is realistically about 10 Bau deposits and mines (Jugan, Pejiru group, Sirenggok, Bekajang/BYG-Krian, Tai Parit, Bukit Young, Taiton) in one district of roughly 20-30 km extent. All sit inside one small box SW of Kuching.
+- The 2025 MRE is cut by pit shells, so ounces are not comparable with historic production.
+
+### Gaps
+- No coordinates for any Bau deposit from a stated source. Needs Mindat, JMG MinDex, Besra 2013 feasibility study (the Mining Data Online copy returned 404) or USGS geodatabase.
+- Gading, Serian, Upper Rajang (Kapit) gold: searches returned nothing on resources or occurrences. Only generic alluvial history found.
+- Bungo Range, Krian (beyond BYG-Krian in Bekajang), Olympus Pacific history: not found.
+
+## (a2) Sabah gold and copper-gold
+
+### Takeaway
+Sabah has one large closed deposit (Mamut porphyry Cu-Au, Ranau, 1975-1999) with a stated coordinate, and a Tawau-Semporna epithermal Au-Ag-Cu field (Bukit Mantri / Mount Wullersdorf, Nagos) where a small mine was permitted. Segama, Kuamut, Danum and Bidu-Bidu were not documented in retrievable sources.
+
+### Cited Findings
+- Mamut mine: 6°1'37.7"N 116°39'21.0"E (6.027139, 116.655833), Ranau District; open pit; opened 1975, closed Oct 1999; operator Mamut Copper Mining Sdn Bhd. Production stated as 2.1 Mt concentrate containing 520,000 t Cu, 39 t Au, 255 t Ag. Reserve figures conflict within the page (about 179 Mt vs 77 Mt at 0.608% Cu). Coordinate source is Wikipedia, secondary. — [Wikipedia Mamut Mine](https://en.wikipedia.org/wiki/Mamut_Mine)
+- Mamut geology: adamellite porphyry stocks (about 9 Ma, Late Miocene) intruded Trusmadi Formation turbidites and Cretaceous ophiolite; intrusion along N-S and E-W fault intersections; quartz-biotite alteration; output about 480,000 t ore per month at 0.57% Cu and 0.65 g/t Au (1984 case history). — [Akiyama 1984, Bull. GSM 17](https://gsm.org.my/articles/702001-101153/); [Wikipedia](https://en.wikipedia.org/wiki/Mamut_Mine)
+- Bukit Mantri / Balung, Tawau: low-sulphidation epithermal; quartz-sulphide hydrothermal breccia veins in andesite; mining lease 2013, development 2017-2018; no coordinates in the paper. — [Mad Isa and Musta, Borneo Science](https://jurcon.ums.edu.my/ojums/index.php/borneo-science/article/view/4347)
+- Mantri Block (Southsea Gold EIA summary): about 1.45 Mt ore with 4.03 t Au, 12.07 t Ag, 3,279 t Cu; site was Mount Wullersdorf and Ulu Kalumpang forest reserves; 948 ha site near Tawau. It is an EIA expected tonnage, not a JORC resource. — [Chemsain SEIA](https://www.chemsain.com/featured-projects/special-environmental-impact-assessment-seia-for-proposed-gold-mining-phase-1-on-cl-105651438); [The Star 2017](https://www.thestar.com.my/news/nation/2017/04/12/gold-mining-company-set-to-start-operations-in-tawau)
+- Tawau ore is refractory, high base metals, gold not visible (sub-micron or solid solution). — [USM eRepo](https://erepo.usm.my/handle/123456789/18885)
+- Nagos prospect (Semporna) is high-sulphidation (acid-sulphate); Mantri is low-sulphidation (adularia-sericite); about 40 km apart (Yan 1991). Miocene-Pliocene volcanics of Semporna and Dent peninsulas host Au-Ag-Cu and Pb-Zn; alteration is strongest near NE structures such as the Sembakung Lineament. — [Goldschmidt 2019 abstract](https://goldschmidtabstracts.info/2019/1854.pdf)
+- JICA reports include Segama and Kinabalu/Labuk area stream-sediment, pan-concentrate, rock and soil work (content not retrieved). — [JICA report 10986792_07](https://openjicareport.jica.go.jp/pdf/10986792_07.pdf); [JICA 10986800_02](https://openjicareport.jica.go.jp/pdf/10986800_02.pdf)
+
+### Inferences
+- Sabah labels from stated sources: Mamut (coordinate known), Mantri/Balung, Nagos. Everything else needs the JICA reports or JMG Sabah records.
+- Mamut is a copper-dominant porphyry with gold as by-product, so it will not look like Peninsular orogenic gold in a model.
+
+### Gaps
+- Bukit Mantri, Nagos, Segama, Kuamut, Danum, Bidu-Bidu coordinates and resources: not found. Segama placer and ophiolite-hosted occurrences: no content retrieved.
+- Bukit Mantri JORC or equivalent resource: not found.
+
+## (a3) REE in Sabah and Sarawak
+
+### Takeaway
+Only Sarawak has an official IAC-REE potential area: 100 km2, 125,000 t TREE inferred (145,625 t TREO), from JMG's 11MP survey. Five Sarawak sites exceeded 300 ppm REE. Sabah had no IAC-REE; its one flagged spot is scandium in hard rock and nickel laterite with REE below 300 ppm. No placer monazite found.
+
+### Cited Findings
+- NRES business model Table 4.2: Sarawak potential area 100 km2, inferred 125,000 t TREE, 145,625 t TREO (TREO = TREE x 1.165); only Sarawak and Melaka are 100 km2, the smallest of 10 states; total 12,955 km2 and 16.19 Mt TREE nationally. — [NRES Business Model PDF](https://www.nres.gov.my/ms-my/pustakamedia/Penerbitan/Business%20Model%20for%20the%20Development%20of%20Ion-Adsorption%20Clay%20Rare%20Earths%20Industry%20in%20Malaysia.pdf) (Table 4.2, JMG data)
+- Figure 4.4 in that report maps the 11MP (2017-2020) reconnaissance in Sabah and Sarawak with one marked Sarawak location (REE greater than 500 ppm legend) and Sabah location 2 as Sc in hard rock and nickel laterite, not IAC, with REE under 300 ppm. The figure has no place names in extractable text. — same PDF, Figure 4.4
+- Deputy Minister Ali Biju named five Sarawak areas above 300 ppm NR-REE from the JMG study begun 2017: Munggu Belian (Lundu), Kg Serikin (Bau), Kg Sorak Melayu (Serian), Kg Riih (Serian), Berikok (Simunjan). No grades given. — [Borneo Post, 12 Nov 2020](https://www.theborneopost.com/2020/11/12/ali-explore-huge-rare-earth-potential-in-sarawak/)
+- Serian Volcanics (andesite) laterite: kaolinite-dominated adsorption, no discrete REE minerals, extractable REY above 75%; a UKM thesis reports maximum total REE of 1715.98 ppm in the Riih (Serian) area. — [Sains Malaysiana 54(4) 2025](https://ukm.my/jsm/english_journals/vol54num4_2025/vol54num4_2025pg%202.html); [UKM thesis](https://ptsldigital.ukm.my/handle/123456789/784130?mode=full)
+- Policy: Sarawak says it will not export REE (Oct 2025) and set a REE development panel (May 2026). — [FMT Oct 2025](https://www.freemalaysiatoday.com/category/nation/2025/10/29/sarawak-wont-export-rare-earth-elements-says-abang-jo); [FMT May 2026](https://www.freemalaysiatoday.com/category/nation/2026/05/20/sarawak-sets-up-special-panel-to-develop-rare-earth-elements-industry)
+
+### Inferences
+- The Sarawak 100 km2 area is most likely the Serian Volcanics belt (Serian, Bau), because Serikin (Bau) and two Serian sites lead the list. The report does not say this. Unconfirmed.
+- Host is volcanic (andesite) laterite, not granite, so the Peninsular granite-IAC model does not transfer directly.
+
+### Gaps
+- No site coordinates, no sample grades, no placer monazite or alkaline/carbonatite occurrences found. Sabah Sc locations unnamed.
+
+## (b) Evidence layers and access
+
+### Takeaway
+JMG is a federal agency with state offices in Sabah and Sarawak. Two coarse open map services exist (OneGeology 1:1M Eastern Malaysia, JMG ArcGIS "Geology of Sabah 2015"). Finer maps are paper or sale items; airborne geophysics and geochemistry licensing was not confirmed.
+
+### Cited Findings
+- OneGeology record: "MYS Eastern JMG 1:1M Combined Bedrock and Superficial Geology and Age", layer MYS_EASTERN_JMG_1M_Combined_BLT_SLT_BA, WMS at onegeology-asia.org/ows/GSJ_JMG_Combined_Bedrock_and_Superficial_Geology_and_Age/wms, provider JMG, hosted by Geological Survey of Japan, revised 2014-01-20, extent 109.53-119.27E, 0.85-7.36N, EPSG:4326, licence not stated. — [BGS hosted metadata](https://hosted-metadata.bgs.ac.uk/geonetwork/srv/api/records/bb52aa35-956e-44d7-8d73-bf4bb8670c98)
+- JMG ArcGIS REST layer "Lithology of Sabah" ("Geology of Sabah 2015"), polygons, EPSG:3857, fields include geologic age and lithology codes, no copyright text. — [JMG MyGEMS layer 26](https://mygems.jmg.gov.my/server/rest/services/Demarcation/Litology_by_Negeri/FeatureServer/26)
+- Historic 1:500,000 sheets: Geological Map of Sabah (Wilford, 2nd ed. 1967) and Geological Map of Sarawak Sheet II (1960); scanned paper maps. — [BVB catalogue](https://bvbvf1.bib-bvb.de/vufind/Record/DE-604.BV018790599/TOC); [ANU repository](https://opensearch-repository.anu.edu.au/items/3f9790d5-6fd5-4f0a-8358-f0bebcebe25d/full)
+- JICA open reports hold regional geochemistry (stream sediment, pan concentrate) for Segama and Kinabalu/Labuk areas. — [JICA Open Report](https://openjicareport.jica.go.jp/pdf/10986792_07.pdf)
+- Sarawak is seeking RM300m federal funding for a minerals study (2023), implying no modern state-wide survey; snippet only, page blocked. — [Malay Mail 2023](https://www.malaymail.com/amp/news/malaysia/2023/07/11/sarawak-hopes-for-rm300m-federal-funding-to-carry-out-minerals-study/78980)
+- USGS geodatabase doi:10.5066/P13YRCDU (Neustaedter and Wolfe 2024): 19 countries including Malaysia and Brunei; 7 feature classes: mineral production and processing facilities, mineral exploration sites, facilities under development, undiscovered copper tracts, coal occurrence areas, hydrocarbon provinces, cumulative production by province group. Public domain. Sources are USGS, foreign government and open source. — [data.gov catalog](https://catalog.data.gov/dataset/compilation-of-geospatial-data-gis-for-the-mineral-industries-of-select-countries-in-the-i); [USGS OFR 2024-1066](https://pubs.usgs.gov/publication/ofr20241066)
+- Datum notes (general knowledge, not checked this session): EPSG:29873 is Timbalai 1948 / RSO Borneo (m); EPSG:3376 is GDM2000 / East Malaysia BRSO. Old Borneo coordinates are on Timbalai 1948; convert with a documented transformation and expect shifts of tens to a few hundred metres.
+
+### Inferences
+- The USGS "mineral exploration sites" class is the likely place for Bau and Mamut points, but I did not open the data, so Sabah/Sarawak gold content is unverified. MRDS was not checked at all.
+- Using the 1:1M WMS gives only coarse geology; for a deposit-scale model use JMG paper sheets or Besra figures.
+
+### Gaps
+- Licence and purchase route for JMG Sabah and Sarawak 1:250,000 maps and mineral occurrence maps: not found. CCOP holdings: not checked.
+- Airborne geophysics coverage of Sabah and Sarawak: not found.
+- Fault layers: only inside the above geology layers; not checked.
+
+## (c) Style differences from the Peninsula
+
+### Takeaway
+East Malaysia gold is mostly sediment-hosted/skarn/intrusion-related (Bau, Miocene stocks) and porphyry and epithermal (Mamut, Tawau), tied to Cenozoic subduction and ophiolite; the Peninsula Central Belt is Triassic-Cretaceous orogenic. REE is volcanic-laterite IAC in Sarawak, not granite.
+
+### Cited Findings
+- Bau: Miocene intrusion-linked, carbonate and Pedawan shale hosts; Au-As-Sb-Hg-Tl. — [Besra MRE](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf); [BGSM 74](https://gsm.org.my/wp-content/uploads/2023/01/bgsm74202204.pdf)
+- Mamut: 9 Ma porphyry in ophiolite and turbidite; Tawau/Semporna: Miocene-Pliocene volcanic epithermal. — [Wikipedia](https://en.wikipedia.org/wiki/Mamut_Mine); [Goldschmidt](https://goldschmidtabstracts.info/2019/1854.pdf)
+- Sarawak IAC-REE hosted in Serian Volcanics laterite. — [Sains Malaysiana 2025](https://ukm.my/jsm/english_journals/vol54num4_2025/vol54num4_2025pg%202.html)
+
+### Inferences
+- A Peninsula-trained gold model (orogenic, shear-zone) will not carry over; Bau needs carbonate/Pedawan-contact and Miocene-stock features, Sabah needs Neogene volcanic and ophiolite features.
+- Peninsula claims on orogenic style come from the project's own earlier work, not re-verified here.
+
+### Gaps
+- No comparative paper found that contrasts the two directly.
+
+## Consolidated table
+
+### Takeaway
+Only Mamut has a stated coordinate (secondary source); Bau town is a place, not a deposit. Most rows are not yet usable as labels.
+
+### Cited Findings
+
+| name | state | lat | lon | coordinate basis | commodity | style | status / resource | usable as label | source |
+|---|---|---|---|---|---|---|---|---|---|
+| Jugan | Sarawak | n/a | n/a | none; about 7 km NE of Bau | Au | sediment-hosted (Pedawan shale), Carlin-like | JORC 2025 open-cut 8.63 Mt at 1.49 g/t (414 koz) + UG 3.99 Mt at 2.05 g/t (263 koz) | no, needs coordinate | [Besra](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf) |
+| Pejiru (Bogag, Ext, Kapor, Boring) | Sarawak | n/a | n/a | none | Au | limestone-hosted replacement, fault intersections | Inferred 22.38 Mt at 1.24 g/t (889 koz) | no, needs coordinate | same |
+| Sirenggok | Sarawak | n/a | n/a | none | Au | Au-As, arsenopyrite-pyrite | Inferred 8.63 Mt at 0.99 g/t (275 koz) | no, needs coordinate | same |
+| Bekajang incl. BYG-Krian | Sarawak | n/a | n/a | none | Au | Bau district | 8.55 Mt at 1.45 g/t (399 koz), partly urbanised | no, needs coordinate | same |
+| Tai Parit | Sarawak | n/a | n/a | none | Au | Bau district | past producer about 0.7 Moz; 1898-1921, 1991-1997 | no, needs coordinate | [AusIMM](https://ausimm.com/publications/conference-proceedings/world-gold-97-conference-singapore-september-1997/the-bau-gold-district----east-malaysia) |
+| Bukit Young | Sarawak | n/a | n/a | none | Au | Bau district | pit mined to Sep 1992 | no, needs coordinate | [MarketScreener](https://www.marketscreener.com/quote/stock/BESRA-GOLD-INC-126415786/news/Besra-Gold-Inc-Commences-Bekajang-Drilling-Program-40464724/) |
+| Taiton (Tai Ton) | Sarawak | n/a | n/a | none | Au | Bau district (dolerite stock) | removed from 2025 resource | no | [Besra](https://www.besra.com/wp-content/uploads/2025/10/21-10-2025-Updated-Mineral-Resource-Estimate-BEZ.pdf) |
+| Bau town (reference only) | Sarawak | 1.42 | 110.0 | source states about 1°25'N 110°0'E | n/a | n/a | town | no (not a deposit) | [Wikipedia](https://EN.wikipedia.com/wiki/Bau,_Sarawak) |
+| Mamut | Sabah | 6.027139 | 116.655833 | stated by source (Wikipedia, DMS 6°1'37.7"N 116°39'21.0"E) | Cu-Au | porphyry Cu-Au, 9 Ma | closed 1999; 39 t Au, 520 kt Cu produced; reserves conflict | yes (as past producer, verify coordinate against a primary source) | [Wikipedia](https://en.wikipedia.org/wiki/Mamut_Mine) |
+| Bukit Mantri / Mount Wullersdorf (Balung, Tawau) | Sabah | n/a | n/a | none; named place near Balung | Au-Ag-Cu | low-sulphidation epithermal | lease 2013; EIA ore 1.45 Mt, 4.03 t Au | no, needs coordinate | [Chemsain](https://www.chemsain.com/featured-projects/special-environmental-impact-assessment-seia-for-proposed-gold-mining-phase-1-on-cl-105651438) |
+| Nagos prospect (Semporna) | Sabah | n/a | n/a | none | Au | high-sulphidation epithermal | prospect, no resource found | no | [Goldschmidt](https://goldschmidtabstracts.info/2019/1854.pdf) |
+| Kg Serikin | Sarawak (Bau) | n/a | n/a | none | REE | IAC on volcanic laterite | above 300 ppm REE | no | [Borneo Post](https://www.theborneopost.com/2020/11/12/ali-explore-huge-rare-earth-potential-in-sarawak/) |
+| Kg Sorak Melayu | Sarawak (Serian) | n/a | n/a | none | REE | IAC | above 300 ppm | no | same |
+| Kg Riih | Sarawak (Serian) | n/a | n/a | none | REE | IAC, Serian Volcanics; max 1716 ppm TREE (thesis) | above 300 ppm | no | same; [UKM](https://ptsldigital.ukm.my/handle/123456789/784130?mode=full) |
+| Munggu Belian | Sarawak (Lundu) | n/a | n/a | none | REE | not stated | above 300 ppm | no | same |
+| Berikok | Sarawak (Simunjan) | n/a | n/a | none | REE | not stated | above 300 ppm | no | same |
+| Sarawak IAC potential area | Sarawak | n/a | n/a | none | REE | IAC | 100 km2; 125,000 t TREE inferred | no (polygon, unlocated) | [NRES](https://www.nres.gov.my/ms-my/pustakamedia/Penerbitan/Business%20Model%20for%20the%20Development%20of%20Ion-Adsorption%20Clay%20Rare%20Earths%20Industry%20in%20Malaysia.pdf) |
+
+### Inferences
+- Realistic training labels for East Malaysia are about 8 gold points (Bau group plus Mamut, Mantri, Nagos) once geocoded; far too few to train a model alone.
+
+### Gaps
+- Kelian and Mt Muro are in Kalimantan and omitted from the table.
+- Not covered: Gading, Upper Rajang, Segama, Kuamut, Danum, Bidu-Bidu, Bungo Range, Olympus Pacific history.

@@ -1,0 +1,48 @@
+{
+  "proof": "F · Claim checks (docs/PLAN.md, Proof tests, row F)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "39c4646",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "royalty": "E24 royalty (implied_value_sen)",
+    "claims": "E28 claim checks"
+  },
+  "seen_before_freeze": "The four public sources were read to confirm the figures the plan quotes, and the arithmetic was done by hand. The figures are not loaded into the repository until the commit after this one. The pass mark below is the one docs/PLAN.md set before this session; Perak's line is added here.",
+  "data": {
+    "file": "crates/engines/fixtures/claims/claims.csv",
+    "rows": "One row per stated number, with its quote, source URL, publication date and the date it was read.",
+    "period": "An absolute period (a year, quarter or date range) as the source states it. Empty when the source gives none, or only a relative one such as 'last year'.",
+    "scope": "What the number covers (named mine, operation, product). Empty when the source does not name it."
+  },
+  "rules": {
+    "grams_per_troy_oz": 31.1035,
+    "metal_balance": {
+      "does": "Gold produced = ore tonnes × feed grade × recovery ÷ 31.1035, against the reported ounces.",
+      "tolerance_pct": 0.5
+    },
+    "unit_conversion": {
+      "does": "Where the same gold is stated in ounces and in tonnes, the two agree.",
+      "tolerance_pct": 1.0
+    },
+    "recovered_grade": {
+      "does": "A recovered grade (g/t) is not above the head grade, contained gold ÷ tonnes. Uses the larger of the stated contained-gold figures, so the check favours the claim."
+    },
+    "royalty": {
+      "does": "A royalty and its flat rate imply a sale value (E24), and a value per tonne. The arithmetic passes when the rate and quantity are stated."
+    },
+    "period_and_scope": {
+      "does": "Every row of a claim has an absolute period and a named scope. Otherwise the claim needs a year and scope."
+    }
+  },
+  "verdicts": {
+    "passes": "Every rule that applies holds.",
+    "inconsistent": "A stated number contradicts another, by the rules above.",
+    "needs_year_and_scope": "The arithmetic cannot be judged until the period or scope is stated."
+  },
+  "pass_mark": {
+    "selinsing_q4_fy2026": "passes",
+    "bukit_ibam_tailings": "inconsistent",
+    "pahang_gold_output": "needs_year_and_scope",
+    "perak_ree_royalty": "passes"
+  }
+}

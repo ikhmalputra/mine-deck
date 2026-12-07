@@ -9,12 +9,50 @@ worth; and whether an operating mine delivers what it promised.
 First client: Pahang Mining Corporation. Minerals: gold and rare earths first, then iron ore,
 bauxite, tin, and sand and silica. Designed for every Malaysian state and for ASEAN.
 
-mine-deck is an independent application. It shares ideas, and some ported code, with
-subsurface-workbench, but has no build or run-time dependency on it.
+mine-deck is an independent application, written in Rust. It shares ideas with
+subsurface-workbench, but no code, and has no build or run-time dependency on it.
+
+## Run it
+
+```sh
+cargo run -p mine-deck-app --release   # then open http://127.0.0.1:7878
+cargo test                             # unit, property and reference tests
+cargo run -p mine-deck-cli -- check    # every engine against its published reference
+```
+
+The app has four centres, each opening on a live view: **Discovery** (the tenement in 3-D, the
+evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
+where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
+controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
+**Exploration** (the deposit in 3-D, the drilling campaign and a pit dug year by year; plan and
+section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
+plant and the rare-earth SX plant running live; route selection, mass balance, power and
+reagents, cash flow and NPV range).
+Every live view is drawn by one small WebGL renderer written for the app (`stage.js`: sun and
+sky lighting, shadows, haze, forested hills and valleys around every site, a benched pit, an x-ray
+pass for the orebody), with the
+same HUD: caption, KPI tiles, legend, timeline and a slide-in Adjust drawer.
+See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
+such on every screen, until you import real data.
 
 ## Status
 
-Planning. No application code yet.
+Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs/MILESTONE_1.md).
+
+- `crates/platform`: provenance (`Known<T>`), revision hashes, seeded realisations.
+- `crates/engines`: E1 custody ledger, E2 desurvey and compositing, E16 comminution, E20 oxide
+  to metal, E24 DCF and royalty.
+- `crates/engines` also holds E3 QA/QC, E4 Malaysian datums (Cassini–Soldner, Pahang Grid),
+  E5 prospectivity and the E7 screening rule, E9 volumetric Monte Carlo, E10 variogram fitting
+  and 3-D anisotropic two-pass ordinary block kriging with cross-validation, E17 gold plant
+  balance and route selection (back-tested on the four Pahang gold mines, with robustness,
+  tipping points and diagnostic-leach caps) and CIL kinetics tank by tank, E18 REE front end from auger data to NPV with a
+  tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
+  with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
+  shells by floating cone and E15 schedule (screening).
+- `cargo run -p mine-deck-cli -- check` runs the 20 reference checks.
+- `crates/cli`: the `mine-deck` command.
+- `crates/app`: the four centres, served in the browser by one Rust program.
 
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
   reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,

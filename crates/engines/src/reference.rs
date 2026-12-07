@@ -1,0 +1,398 @@
+//! The reference checks: each engine against its published reference.
+//!
+//! The same list runs in `cargo test` (`tests/reference.rs`) and from the
+//! command line (`mine-deck check`), so what CI proves is what the deck prints.
+
+use crate::{
+    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty, study,
+    voi,
+};
+
+/// How a result is compared with its reference.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Tolerance {
+    /// Equal when both are rounded to this many significant figures.
+    SigFigs(u32),
+    /// Absolute difference at most this.
+    Abs(f64),
+    /// Exactly equal.
+    Exact,
+}
+
+/// One check.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Check {
+    /// Engine ID and name.
+    pub engine: &'static str,
+    /// What is reproduced, and where it comes from.
+    pub reference: &'static str,
+    /// The published value.
+    pub expected: f64,
+    /// What the engine gives.
+    pub got: f64,
+    /// The tolerance, stated before the check runs.
+    pub tolerance: Tolerance,
+}
+
+fn round_sig(v: f64, sig: u32) -> f64 {
+    if v == 0.0 {
+        return 0.0;
+    }
+    let mag = v.abs().log10().floor() as i32;
+    let scale = 10f64.powi(sig as i32 - 1 - mag);
+    (v * scale).round() / scale
+}
+
+impl Check {
+    /// Whether the engine meets its reference.
+    pub fn passes(&self) -> bool {
+        match self.tolerance {
+            Tolerance::SigFigs(s) => round_sig(self.got, s) == round_sig(self.expected, s),
+            Tolerance::Abs(t) => (self.got - self.expected).abs() <= t,
+            Tolerance::Exact => self.got == self.expected,
+        }
+    }
+}
+
+/// E7 against the normal–normal two-action problem: θ ~ N(2, 5²), a sample
+/// X = θ + N(0, 4²), act for θ or walk away for 0. Returns the closed form
+/// and the Monte Carlo result with its standard error, for EVPI then EVSI.
+fn voi_case() -> [(f64, f64, f64); 2] {
+    let (mu0, sd0, noise) = (2.0, 5.0, 4.0);
+    let mut rng = mine_deck_platform::SplitMix64::new(20_261_207);
+    let n = 100_000;
+    let (mut v, mut x) = (Vec::with_capacity(n), Vec::with_capacity(n));
+    for _ in 0..n {
+        let t = mu0 + sd0 * rng.next_normal();
+        v.push(vec![t, 0.0]);
+        x.push(t + noise * rng.next_normal());
+    }
+    let (pi, si) = voi::normal_two_action(mu0, sd0, noise);
+    // EVPI per run: the best action less acting (acting is best on average).
+    let d: Vec<f64> = v.iter().map(|r| r[0].max(0.0) - r[0]).collect();
+    let m = d.iter().sum::<f64>() / n as f64;
+    let se_pi = (d.iter().map(|x| (x - m).powi(2)).sum::<f64>() / (n * (n - 1)) as f64).sqrt();
+    let e = voi::evsi(&v, &x).unwrap_or(voi::Evsi {
+        value: f64::NAN,
+        r2: Vec::new(),
+        se: 0.0,
+    });
+    [(pi, voi::evpi(&v), se_pi), (si, e.value, e.se)]
+}
+
+/// Every reference check.
+pub fn checks() -> Vec<Check> {
+    let [voi_pi, voi_si] = voi_case();
+    let fs = study::reproduce();
+    let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
+
+    let r = 100.0;
+    let md = std::f64::consts::PI * r / 2.0;
+    let hole = drillhole::Hole::desurvey(
+        drillhole::Collar {
+            at: drillhole::Xyz {
+                x: 0.0,
+                y: 0.0,
+                z: 0.0,
+            },
+            azimuth: 90.0,
+            dip: -90.0,
+        },
+        &[
+            drillhole::Station {
+                depth: 0.0,
+                azimuth: 90.0,
+                dip: -90.0,
+            },
+            drillhole::Station {
+                depth: md,
+                azimuth: 90.0,
+                dip: 0.0,
+            },
+        ],
+    );
+    let end = hole.at(md);
+
+    let flows = [-100.0, 60.0, 60.0];
+
+    let (te, tn) = datums::cassini_forward(&datums::trinidad(), 10.0, -62.0);
+    let (pe, pn) = datums::cassini_forward(&datums::pahang_grid(), 3.8, 102.3);
+    let backtest = route::back_test(3600.0, 0.15);
+    let hits = backtest.iter().filter(|b| b.2).count() as f64;
+    let mt = ree::mccabe_thiele(1.5, 0.99, 0.01, 0.5, 1e6);
+    let two = [
+        crate::estimate::Point {
+            x: -30.0,
+            y: 0.0,
+            z: 0.0,
+            grade: 2.0,
+        },
+        crate::estimate::Point {
+            x: 30.0,
+            y: 0.0,
+            z: 0.0,
+            grade: 4.0,
+        },
+    ];
+    let vg = kriging::Variogram {
+        nugget: 0.0,
+        sill: 1.0,
+        range: 100.0,
+        azimuth: 0.0,
+        minor_ratio: 1.0,
+        vert_ratio: 1.0,
+        ..kriging::Variogram::default()
+    };
+    let k = kriging::krige_at(
+        &two,
+        0.0,
+        0.0,
+        0.0,
+        &vg,
+        &kriging::Search {
+            max: 2,
+            radius: 500.0,
+            disc: vec![(0.0, 0.0, 0.0)],
+        },
+    );
+    // Isaaks & Srivastava (1989), An Introduction to Applied Geostatistics,
+    // ch. 12: seven V samples around (65 E, 137 N), covariance 10·e^(−0.3h).
+    let is_data: Vec<crate::estimate::Point> = [
+        (61.0, 139.0, 477.0),
+        (63.0, 140.0, 696.0),
+        (64.0, 129.0, 227.0),
+        (68.0, 128.0, 646.0),
+        (71.0, 140.0, 606.0),
+        (73.0, 141.0, 791.0),
+        (75.0, 128.0, 783.0),
+    ]
+    .iter()
+    .map(|&(x, y, grade)| crate::estimate::Point {
+        x,
+        y,
+        z: 0.0,
+        grade,
+    })
+    .collect();
+    let is_model = kriging::Variogram {
+        nugget: 0.0,
+        sill: 10.0,
+        // Practical range 10 m: e^(−3h/10) = e^(−0.3h).
+        range: 10.0,
+        shape: kriging::Shape::Exponential,
+        ..kriging::Variogram::default()
+    };
+    let is_ok = kriging::krige_at(
+        &is_data,
+        65.0,
+        137.0,
+        0.0,
+        &is_model,
+        &kriging::Search {
+            max: 7,
+            radius: 1e6,
+            disc: vec![(0.0, 0.0, 0.0)],
+        },
+    );
+    let ok_var = 1.0 - vg.cov(30.0) - (vg.cov(30.0) - (1.0 + vg.cov(60.0)) / 2.0);
+    let x = (-60.0 + 27_600f64.sqrt()) / 120.0;
+
+    vec![
+        Check {
+            engine: comminution::ENGINE,
+            reference: "Bond worked example: Wi 16.5, F80 2,000 µm, P80 75 µm → 15.4 kWh/t",
+            expected: 15.4,
+            got: bond,
+            tolerance: Tolerance::SigFigs(3),
+        },
+        Check {
+            engine: metal::ENGINE,
+            reference: "Faraday: 3F/M for Nd → 557 Ah/kg",
+            expected: 557.0,
+            got: metal::nd_charge_ah_per_kg(),
+            tolerance: Tolerance::SigFigs(3),
+        },
+        Check {
+            engine: metal::ENGINE,
+            reference: "Nd2O3 is 85.7% Nd by mass",
+            expected: 85.7,
+            got: 100.0 * metal::metal_fraction_in_sesquioxide(metal::atomic_weight::ND),
+            tolerance: Tolerance::SigFigs(3),
+        },
+        Check {
+            engine: metal::ENGINE,
+            reference: "SO2 : CN- = 2.46 g/g for cyanide destruction",
+            expected: 2.46,
+            got: metal::so2_per_cn_g_per_g(),
+            tolerance: Tolerance::SigFigs(3),
+        },
+        Check {
+            engine: drillhole::ENGINE,
+            reference:
+                "Quarter-circle build, R 100 m: end 100 m east, 100 m down; largest error, m",
+            expected: 0.0,
+            got: (end.x - r).abs().max((end.z + r).abs()).max(end.y.abs()),
+            tolerance: Tolerance::Abs(1e-9),
+        },
+        Check {
+            engine: economics::ENGINE,
+            reference: "IRR of −100, 60, 60 against its closed-form root",
+            expected: 1.0 / x - 1.0,
+            got: economics::irr(&flows).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(1e-9),
+        },
+        Check {
+            engine: economics::ENGINE,
+            reference: "Selinsing 2019 FS (Snowden, Table 22.3): NPV at 8% → US$27,557k (±0.5%)",
+            expected: 27_557.0,
+            got: fs.npv,
+            tolerance: Tolerance::Abs(137.785),
+        },
+        Check {
+            engine: economics::ENGINE,
+            reference: "Selinsing 2019 FS (Snowden, Table 22.3): IRR → 49%, stated to the whole percent (±0.5 point)",
+            expected: 49.0,
+            got: fs.irr_percent,
+            tolerance: Tolerance::Abs(0.5),
+        },
+        Check {
+            engine: royalty::ENGINE,
+            reference: "Perak: RM111 m REE royalty at 12% implies RM925 m value",
+            expected: 925_000_000.0,
+            got: royalty::implied_value_sen(111_000_000_00, 1200) / 100.0,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "IOGP GN7-2 Cassini–Soldner, Trinidad: easting 66,644.94 links",
+            expected: 66_644.94,
+            got: te,
+            tolerance: Tolerance::Abs(0.01),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "IOGP GN7-2 Cassini–Soldner, Trinidad: northing 82,536.22 links",
+            expected: 82_536.22,
+            got: tn,
+            tolerance: Tolerance::Abs(0.01),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "EPSG:3379 Pahang Grid at 102.30° E, 3.80° N (PROJ): easting −14,954.6321 m",
+            expected: -14_954.6321,
+            got: pe,
+            tolerance: Tolerance::Abs(0.001),
+        },
+        Check {
+            engine: datums::ENGINE,
+            reference: "EPSG:3379 Pahang Grid at 102.30° E, 3.80° N (PROJ): northing 9,871.1957 m",
+            expected: 9871.1957,
+            got: pn,
+            tolerance: Tolerance::Abs(0.001),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Ordinary kriging, symmetric two-point case: textbook variance (Isaaks & Srivastava)",
+            expected: ok_var,
+            got: k.map(|k| k.variance).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(1e-10),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Isaaks & Srivastava (1989) ch. 12: ordinary kriging of 7 samples, C(h) = 10e^(−0.3h) → 592.7 ppm",
+            expected: 592.7,
+            got: is_ok.as_ref().map(|k| k.est).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(0.05),
+        },
+        Check {
+            engine: kriging::ENGINE,
+            reference: "Isaaks & Srivastava (1989) ch. 12: the same estimate's kriging variance → 8.96 ppm²",
+            expected: 8.96,
+            got: is_ok.as_ref().map(|k| k.variance).unwrap_or(f64::NAN),
+            tolerance: Tolerance::Abs(0.005),
+        },
+        Check {
+            engine: route::ENGINE,
+            reference: "Back-test: picks the route each of the 4 Pahang gold mines built",
+            expected: 4.0,
+            got: hits,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "Fenske: β 1.5, 99.9% / 99.9% → 34.07 stages at total reflux",
+            expected: 34.07,
+            got: ree::fenske(1.5, 0.999, 0.999),
+            tolerance: Tolerance::Abs(0.005),
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "Kremser: E 2, N 3 leaves 1/15 unextracted",
+            expected: 1.0 / 15.0,
+            got: ree::kremser_unextracted(2.0, 3.0),
+            tolerance: Tolerance::Abs(1e-12),
+        },
+        Check {
+            engine: cascade::ENGINE,
+            reference: "Stage-by-stage solver, one element, extraction only: E 2, N 3 → Kremser 1/15",
+            expected: 1.0 / 15.0,
+            got: {
+                let mut feed = [0.0; 15];
+                feed[0] = 1.0;
+                let b = cascade::Battery { extract: 3, scrub: 0, o_f: 1.0, s_f: 0.0, feed, d: [2.0; 15] };
+                cascade::solve(&b).raffinate[0]
+            },
+            tolerance: Tolerance::Abs(1e-12),
+        },
+        Check {
+            engine: ree::ENGINE_SX,
+            reference: "McCabe–Thiele at total reflux steps the Fenske count (β 1.5, 99%/99%)",
+            expected: ree::fenske(1.5, 0.99, 0.99).ceil(),
+            got: mt.stages as f64,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: crate::gold_plant::ENGINE,
+            reference: "Selinsing Q4 FY2026: 234,007 t × 1.48 g/t × 88.77% → 9,902 oz reported (±0.5%)",
+            expected: 9902.0,
+            got: 234_007.0 * 1.48 * 0.8877 / crate::gold_plant::GRAMS_PER_TROY_OZ,
+            tolerance: Tolerance::Abs(49.5),
+        },
+        Check {
+            engine: crate::claims::ENGINE,
+            reference: "Proof F (pre-registered): Selinsing passes, Bukit Ibam inconsistent, Pahang output needs year and scope, Perak passes",
+            expected: 1.0,
+            got: f64::from(u8::from(crate::claims::meets_pass_mark(
+                crate::claims::PREREGISTRATION,
+                &crate::claims::check(crate::claims::PREREGISTRATION),
+            ))),
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: voi::ENGINE,
+            reference: "Normal–normal two-action problem (Raiffa and Schlaifer 1961), μ0 2, σ0 5: EVPI from 100,000 runs, within 3 Monte Carlo SE",
+            expected: voi_pi.0,
+            got: voi_pi.1,
+            tolerance: Tolerance::Abs(3.0 * voi_pi.2),
+        },
+        Check {
+            engine: voi::ENGINE,
+            reference: "The same problem with a sample of noise σ 4: EVSI by regression, within 3 Monte Carlo SE",
+            expected: voi_si.0,
+            got: voi_si.1,
+            tolerance: Tolerance::Abs(3.0 * voi_si.2),
+        },
+    ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn significant_figures() {
+        assert_eq!(round_sig(15.363, 3), 15.4);
+        assert_eq!(round_sig(557.43, 3), 557.0);
+        assert_eq!(round_sig(0.0012345, 2), 0.0012);
+    }
+}

@@ -1,0 +1,25 @@
+[package]
+name = "mine-deck-app"
+description = "The mine deck's four centres: Discovery, Data, Exploration and Processing."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "mine-deck-app"
+path = "src/main.rs"
+
+[dependencies]
+mine-deck-platform.workspace = true
+mine-deck-engines.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sha2.workspace = true
+axum = { version = "0.8", features = ["form", "query", "multipart"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "signal"] }
+maud = "0.27"
+
+[lints]
+workspace = true

@@ -1,0 +1,285 @@
+# The four centres
+
+The deck is organised around four centres. Each one is a screen you work in, not a list of
+tiles. They share one project (one set of tables) and one set of Monte Carlo realisations, so a
+change in one centre moves the others: fix an assay in the Data centre and the targets, the
+estimate and the NPV all update.
+
+| Centre | The question it answers | Plan stages | Engines |
+| --- | --- | --- | --- |
+| **Discovery** | Where is the gold, how sure are we, and where should the next sample go? | 2 Explore | E5, E6, E7, E8, E32, E33, E34 |
+| **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
+| **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
+| **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
+| Operations (later) | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
+
+Stages 8 to 10 become a fifth centre after the four are in use.
+
+## What each centre lets you do
+
+### Discovery centre (`/discovery`)
+
+The page opens on **Peninsular Malaysia, learned from real sites** (`peninsula.rs`, engine
+`learn.rs`). Unlike the demo tenement, every input is public and real: 32 known gold mines and
+prospects (USGS 2024 Indo-Pacific compilation and MRDS), Copernicus 90 m terrain and the world
+geology map, on 16,851 cells of 2.8 km (sources in `crates/app/data/SOURCES.md`, rebuilt by
+`tools/peninsula/`).
+
+- E5 learned: L2-regularised logistic regression (Newton/IRLS) with balanced weights, fitted
+  to where gold is known.
+- The honest test: nearby sites are grouped (25 km), each group is hidden in turn with a 25 km
+  buffer, and the hidden sites are ranked among all the ground. The page shows how many land in
+  the best 10% and 20% against guessing, the median rank, the capture curve and each site.
+- The spread: 40 refits on resampled site groups.
+- What it learned, as odds per feature; new leads (best ground 20 km from any listed site).
+- What limits it, said plainly: world-scale geology, gaps in the global magnetic grid over the
+  Central Belt (so magnetics is left out), no public geochemistry, and no open rare-earth
+  deposit list for Malaysia. JMG's 1:500,000 geology, airborne geophysics, stream-sediment
+  geochemistry and mineral occurrence records are what would lift it; the engine retrains on
+  them unchanged.
+
+Below it, the demo tenement:
+
+The page opens on the tenement in 3-D (`discover3d.js`, data from `/discovery/scene.json`):
+
+- **Evidence, layer by layer**: the five evidence layers float over the ground as sheets, brighter
+  and more solid the more weight they carry. Play, and they sink and merge into the prospectivity
+  map, with the ranked targets (gold poles), where to sample next (teal), collars, shears and the
+  forest reserve. Click the ground for every layer's value there.
+- **200 judgement calls**: the engine's own weight draws, played one by one. Each call raises the
+  top 5% of the ground as columns and the ground's colour is the running count. After the last
+  call the counts equal the engine's chance-of-a-target map cell for cell (a test checks this;
+  ties break on cell index in both). The story names the targets the weights decide.
+- Weights move the scene and the folded map below together.
+
+Below the scene, folded away:
+
+- Combine evidence layers on one 50 m grid: soil gold, arsenic pathfinder, closeness to a mapped
+  shear, rock favourability and magnetic low.
+- Set the weight of each layer, and how unsure you are of the weights. 200 realisations redraw
+  the weights, so the map shows the score, its spread and the chance each cell is a target.
+- Exclude no-go ground (the forest reserve in the demo).
+- Rank targets at least 400 m apart, marked drilled or untested.
+- Propose where the next soil or auger sample is worth most (E7 screening rule: favourable but
+  undecided ground, away from existing samples).
+
+### Data centre (`/data`)
+
+The centre opens on its lab stream in 3-D (`data3d.js`, data from `/data/scene.json`): every
+assay in place down its hole, replayed batch by batch in the order the lab reported them. Beside
+it the standards (as SD from their certified value) and blanks (as multiples of detection) plot
+as they arrive. A batch fails if a standard reads beyond the failure limit or a blank is
+contaminated, and warns on a standard beyond the warning limit or four in a row on one side.
+Failed batches light up the samples they touch; the story gives the reason and the share of
+the gold (gram-metres) that rests on them, and "hold back failed batches" removes them. Click a
+sample for its interval, grade, batch and verdict.
+
+The other tabs:
+
+- See every table, page through it, filter it (=, ≠, >, ≥, <, ≤, contains, empty, not a number)
+  and sort by any column.
+- Double-click a cell to fix it.
+- Replace below-detection values (`<0.005`) with half the limit, top-cut outliers, derive a
+  column (×, ÷, +, −, log₁₀ against a column or a number), rename or remove columns, delete the
+  filtered rows, join two tables on a key, remove a table.
+- Statistics (count, mean, SD, median, quartiles, P97.5), a histogram (log scale when skewed),
+  and a scatter of any two columns with Pearson r.
+- QA/QC (E3): control charts for each certified standard, blanks against a multiple of the
+  detection limit, field duplicates by HARD, and a list of batches to act on. Limits are inputs.
+- Project latitude and longitude (GDM2000, decimal or EPSG packed DMS) to the Pahang Grid
+  (EPSG:3379, Cassini–Soldner) with E4, adding `pg_east` and `pg_north`.
+- Import CSV (upload or paste; new table, replace or append) and export any table.
+- Every change goes into a SHA-256 hash-chained log, the E1 construction, verified on screen.
+
+### Exploration centre (`/exploration`)
+
+The page opens on the deposit in 3-D (WebGL on the shared `stage.js`; drawn in `scene3d.js` from
+`/exploration/scene.json`, every number decided in Rust in `scene.rs`):
+
+- Turn, move and zoom the holes, their assays and the kriged blocks; slice across strike;
+  stretch the vertical; show the kriging search ellipsoid; click a block to see its grade, search
+  pass, the year the pit takes it and the hole that first reached it.
+- **Drilling, hole by hole** (time as the fourth dimension): play the campaign in table order and
+  watch each hole light up the blocks within the search radius, with the ounces reached so far.
+  The grades shown are the final model's, revealed as holes reach them, not re-estimated at
+  each step.
+- **Mining, year by year**: E14 nests floating-cone pit shells at 50–100% of the gold price;
+  E15 mines them shell by shell and bench by bench at the chosen tonnes a year. Play the years
+  and watch the pit deepen, with ore milled, ounces poured and cash so far. Price, costs,
+  recovery, slope and rate redesign the pit. Screening grade: a floating cone can miss ore that
+  only pays when two cones are taken together (Lerchs–Grossmann or max-flow finds it), and the
+  cash is before capital and tax.
+
+Below the scene, folded away:
+
+- Plan view of every desurveyed hole (E2), with assays coloured by grade over the block model.
+- A cross-section across strike that you slide along the deposit, with traces, assays, blocks and
+  the ground surface.
+- Significant intercepts for every hole at a chosen cut-off, ranked by gram-metres.
+- A block model: 2 m composites, 20 × 20 × 10 m blocks, up to 12 composites, by E10 ordinary
+  block kriging (2 × 2 × 2 discretisation) or by inverse distance squared within 55 m for
+  comparison. Kriging takes at most 8 composites from one hole and searches in two passes: the
+  fitted 3-D ellipsoid (same volume as IDW's sphere, composites from at least two holes), then
+  one twice as large and never narrower than IDW's sphere. Every block IDW reaches is kriged;
+  tonnes and grade are reported by pass, so the pass-2 tonnes (wider-spaced data) show where to
+  drill next.
+- Directional variograms and a 3-D anisotropic model. The plane of the mineralisation is found
+  from the top-quartile composites (smallest principal component: strike and dip); the major axis
+  is found by a rake rose in that plane. Experimental variograms along the major, semi-major and
+  minor (thickness) axes (±22.5° cones) are drawn with the spherical model; nugget and sill come
+  from the omnidirectional fit (Cressie weights), ranges per axis.
+- Leave-one-hole-out cross-validation of kriging against IDW: correlation, RMSE, mean error and
+  slope of truth on estimate. On the demo the fitted plane is 047°/61° (truth 048°/60°) and
+  kriging scores correlation 0.61, RMSE 0.95 g/t, slope 1.02 against IDW's −0.04 and 1.46 g/t.
+- Grade–tonnage table and curve.
+- E9 volumetric Monte Carlo: 500 realisations of density, volume and mean grade (bootstrap),
+  giving tonnes, grade and ounces at P90, P50 and P10.
+- A hole planner: click the plan to place a collar, set azimuth, dip and length, and see what the
+  model predicts it will cut and how far it is from existing data. Planned holes go into a
+  `planned_holes` table for export.
+
+### Processing centre (`/processing`)
+
+Three tabs. The gold tab opens on the plant running (`goldsim.js`, data from
+`/processing/gold.json`): ore through crusher and mill (Bond power, and the grind coarsening if
+the tonnage outruns it), gravity, six carbon-in-leach tanks and elution to a gold room where
+bars stack up. Each tank is well mixed: leachable gold dissolves at a first-order rate, the rest
+passes to tailings, and dissolved gold loads onto carbon at k·(K·c − q) while carbon is pumped
+from tank to tank against the slurry. E17 CIL kinetics solves the steady state directly (a 2n
+linear system); the browser runs the same equations in time (semi-implicit) and settles on it,
+then compares it with the leach recovery the balance assumes. Change feed, grade, cyanide,
+carbon or carbon advance, or trigger a rich patch, a cyanide trip or a carbon-transfer stop, and
+watch it pass through the tanks. The rate constants are assumptions (screening) until column and
+bottle-roll testwork on the ore gives them.
+
+The rare-earth tab opens on the separation plant running: a dynamic simulation of
+the SX battery (`sxsim.js`, data from `/processing/sx.json`). Each stage is a mixer-settler with
+a set hold-up; every step moves liquor and organic between stages (implicit Euler) and then
+loads the organic to equilibrium with D = D₀·φ³, where φ is the free-extractant fraction. Start
+it empty and it fills, the separation front travels along the battery, and it settles on the
+steady state the E19 solver predicts (the screen says when it is within 1%, which cross-checks
+the two). Move organic flow, scrub flow, acid strength, feed strength or hold-up, or swing the
+feed by +30% of the heavy key, and watch the front move and the purities drift.
+
+**Gold route selection.** Set the ore's oxide share, gold locked in sulphides, preg-robbing
+index, gravity-recoverable gold, grade and whether cyanide is allowed on site, or load one of the
+four Pahang mines. E17 screens and ranks six routes (heap leach, CIL, gravity + CIL, gravity +
+RIL, flotation concentrate, flotation + oxidation) with the reason for each verdict. The
+back-test runs live: given each mine's public description, the selector picks the route
+Selinsing, Penjom, Raub and Bukit Ibam actually built (4 of 4 at US$3,600/oz). Because those
+profiles are our reading of public descriptions, each pick is also tested on 1,000 plausible
+profiles around it (oxide, sulphide and GRG ±15 points, PRI ±30%, grade ±25%, costs ±30%): it
+holds in 94% (Penjom) to 100% (the other three). A tipping-point table sweeps each input with the
+others held and shows the value at which the recommendation changes, and to what. A diagnostic
+(sequential) leach can be entered in place of the reading: direct cyanide, carbon (preg-robbed),
+HCl (carbonates), HNO₃ (sulphides) and residue. It sets the sulphide share and caps each route's
+recovery at what its stages can reach (cyanide the free gold, carbon also the preg-robbed,
+oxidation or a concentrate everything but the silicate-locked).
+
+**Rare earths: front end and SX.** The feed comes from the `ree_auger` table (every element,
+leachable share and thorium per 1 m interval) or is entered by hand. The clay resource is
+length-weighted above a TREO cut-off, each hole standing for its square of the auger grid, with
+500 bootstrap realisations over holes. E18 follows the clay through ammonium-sulfate desorption,
+aluminium removal (23.27% REE loss at pH 5.4 by default, Minerals 12(5):554) and MREC
+precipitation, element by element, with a loss waterfall that closes to rounding. The thorium
+check against 1 Bq/g shows the share of the leach's thorium that may report to the MREC before it
+becomes regulated. The MREC is carried to an after-tax NPV per realisation (each with its own
+basket price), P90/P50/P10, CVaR and a break-even basket price. A tornado shows how far each
+input (price, payability, leachable share, Al-removal loss, leach efficiency, cost, capital,
+grade, discount rate) moves the NPV on its own, and a "what has to be true" table gives the value
+each would need, alone, for NPV = 0, or says that no reachable value is enough on its own.
+
+E19 designs a split (Nd/Pr, Ce/La, Pr/Ce, Sm/Nd, Dy/Tb, Ho/Y) by Fenske minimum stages and a
+McCabe–Thiele staircase at a chosen multiple of minimum reflux, then runs the full countercurrent
+battery stage by stage for all 15 elements (tridiagonal balance per element; with one element and
+no scrub it equals Kremser). Distribution ratios follow the P507 ladder; organic-to-feed flow is a
+plant input and the extraction level and scrub flow are chosen for the best group recovery. The
+battery is then solved again with organic loading: each stage's D falls with the cube of the free
+extractant (mass action for RE³⁺ and a dimeric acidic extractant), solved with the stage balances
+by Newton's method (Broyden updates, continuation from a large capacity when needed), and the acid
+strength and scrub flow are re-tuned for the loaded battery. The page shows the ideal and the
+loaded split side by side and the organic flow needed to recover the ideal. Ce/La and Nd/Pr β are
+sourced; the others are assumptions until measured: a table `sx_distribution` (element, d) of
+shake-out results replaces them (unmeasured elements keep the ladder's ratio to the nearest
+measured one, and the key pair's β follows the measured D).
+
+**Gold plant.**
+
+- Feed from the Exploration estimate (kriged or IDW; P50 tonnes and grade at a cut-off) or
+  entered by hand.
+- A gold flowsheet: crush and grind, gravity, CIL leach, elution and electrowinning, gold room,
+  cyanide detox and tailings, drawn with the year's numbers on it.
+- A mass balance that closes for tonnes and gold, with grinding energy (E16 Bond), mill power,
+  cyanide, lime, WAD cyanide to detox, SO₂ to destroy it (E20 ratio), tailings and water.
+- Cash flow by year with royalty (E24 royalty engine), Malaysian corporate tax with losses
+  carried forward, closure cost, NPV and IRR (E24 DCF).
+- NPV for every realisation, pairing the deposit's realisation with its own gold price, giving
+  P90/P50/P10, the chance NPV is above zero, CVaR, and a go / sample more / stop call.
+
+## How far each number can be trusted
+
+Every result carries a badge:
+
+- **reference-checked**: the engine reproduces a published reference to a stated tolerance
+  (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
+  variance 8.96), E16, E19 cascade against Kremser, E20, E24; `mine-deck check` runs 20 checks).
+  E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
+  is still to be added.
+- **rule check**: a standard method applied exactly and tested on its defining properties, whose
+  full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
+  balance).
+- **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
+  E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
+  battery).
+- **sourced**: an input value taken from a cited publication (Al-removal loss, separation
+  factors), not an engine check.
+- **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate).
+
+## Demo data
+
+Until real data is loaded, the app runs on an invented 4 × 3 km tenement in local metres
+(`crates/app/src/demo.rs`). Two north-east shear zones dip to the south-east. Shear A holds a
+drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and duplicates). Shear B
+holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
+find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
+Every screen shows a "Demo data" banner. No number from the demo is a real measurement.
+
+## How it is built
+
+- `crates/app`: one Rust binary (axum, maud). It draws pages and charts as HTML and SVG on the
+  server. A few lines of script swap in new results when a control moves, and edit cells in place.
+  Six scripts run in the browser, all drawing from JSON the server computes. `stage.js` is a
+  small shared WebGL renderer written for this app (no third-party libraries): sun and sky
+  lighting (a humid tropical day, or golden hour for the SX plant), soft shadows, haze and
+  valley mist, tone mapping, rainforest (real 3-D trees drawn as instances near the site, with a
+  mid storey and a wall of saplings where the forest meets a clearing, fading into a canopy of
+  shaded crowns further out; trees between a low camera and the plant are cut away), corrugated
+  cladding, rock texture, an x-ray pass for
+  what lies underground, glow for flows, and the HUD every live view shares (caption, KPI tiles,
+  legend, timeline with play, a slide-in Adjust drawer). It also draws the country around every
+  site: forested ridges and valleys, a muddy river and a mountain range in the haze, rising from
+  the edge of the surveyed ground. Five scenes are built on it: the exploration scene
+  (`scene3d.js`: the pit as a smooth benched surface with a sump pond, the orebody as one smooth
+  shell at the cut-off), Discovery and Data (`discover3d.js`, `data3d.js`), and the live gold and
+  SX plants (`goldsim.js`: crusher and ROM bin, covered conveyor, ball mill with girth gear and
+  drive, cyclones, CIL tanks with agitators and walkways, elution column and kiln, gold room,
+  workshop, offices, gensets and a tailings dam with its beach, pond and decant tower;
+  `sxsim.js`). The country beyond the data, the bench geometry inside
+  the engine's pit outline and the plant layouts are illustrative, not survey or engineering
+  drawings; the processes and every number on them come from the engines. The SX liquids are tinted with the
+  colours rare-earth solutions really have (praseodymium green, neodymium lilac, erbium pink),
+  deepened for legibility.
+- All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
+- Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
+  (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).
+- Data lives in memory for the session. Saving projects to disk (and later the server's store) is
+  the next step.
+
+## Next
+
+1. Save and open projects (a project file now; the Postgres store later).
+2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
+3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
+4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE
+   twin on a public Malaysian clay profile.
+5. Real public data in place of the demo tenement.

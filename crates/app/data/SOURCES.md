@@ -1,0 +1,35 @@
+# Malaysia data: sources
+
+`malaysia.csv` (one row per 0.025° land cell of Peninsular Malaysia, Sabah and
+Sarawak) and `malaysia_sites.csv` (known gold sites) are built by
+`tools/peninsula/build.py` from the downloads of `tools/peninsula/fetch.sh`.
+Nothing in them is invented.
+
+| Layer | Source | Licence |
+| --- | --- | --- |
+| Gold sites | USGS, *Compilation of Geospatial Data (GIS) for the Mineral Industries of Select Countries in the Indo-Pacific* (2024), doi:10.5066/P13YRCDU; USGS Mineral Resources Data System (MRDS) | Public domain |
+| Elevation, slope, relief | Copernicus DEM GLO-90, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA | Copernicus DEM licence (free, with attribution) |
+| Magnetic anomaly | EMAG2v3 sea-level grid, NOAA NCEI | Public domain |
+| Geology, distance to granite | Chorlton, L.B. (2007), *Generalized Geology of the World*, GSC Open File 5529, through the Macrostrat API | CC-BY 4.0 |
+| Malaysian ground | Natural Earth 1:10m admin-0 countries | Public domain |
+
+Choices made in the build:
+
+- Sites are gold records on Malaysian ground (the Natural Earth outline).
+  Refineries are left out,
+  and MRDS's Penjom, placed 140 km from the mine, is replaced by the 2024
+  record.
+- Labels are cleaned as `DROP`, `RENAME` and `ADD` in `build.py` list, with
+  the evidence in `reports/Gold and REE prospectivity models.md`: five Mersing
+  land parcels of one licence deal, the Jelebu tin field, the Mengapur copper
+  skarn and a Lubuk Mandi point 93 km from the mine are dropped; Selinsing is
+  added at its stated location, and Mamut (Sabah) at its MRDS plant record
+  (MRDS lists it copper first, and its other record sits 150 km away). Records within 6 km count as one centre, and
+  a precisely located record (USGS flag E) wins over a rough one (flag A).
+- Cells are Malaysian land where more than half the 90 m pixels are above
+  sea level.
+- The model trains on the peninsula only. Sabah and Sarawak are scored, and
+  their sites are a test: their gold is of other kinds (see
+  `reports/Southeast Asia open prospectivity data.md`).
+- The magnetic grid has no value over much of the Central Belt, so the model
+  leaves magnetics out (the column is kept, empty where EMAG2 is empty).

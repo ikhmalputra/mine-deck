@@ -1,0 +1,166 @@
+//! The engine register and the reference checks.
+
+use maud::{html, Markup};
+use mine_deck_engines::reference;
+
+use crate::layout::badge;
+
+/// Where each engine lives, and how far along it is.
+pub const ENGINES: [(&str, &str, &str, &str); 34] = [
+    ("E1", "Custody ledger and lineage", "Data", "ref"),
+    ("E2", "Drillhole desurvey and compositing", "Data", "ref"),
+    ("E3", "QA/QC", "Data", "rule"),
+    ("E4", "Malaysian datums", "Data", "ref"),
+    (
+        "E5",
+        "Prospectivity with uncertainty",
+        "Discovery",
+        "screen",
+    ),
+    ("E6", "HVSR regolith thickness", "Discovery", "rule"),
+    ("E7", "Value of information, where next", "Discovery", "ref"),
+    ("E8", "Fleet planner", "Discovery", "planned"),
+    ("E9", "Volumetric Monte Carlo", "Exploration", "screen"),
+    (
+        "E10",
+        "Variogram and ordinary kriging",
+        "Exploration",
+        "ref",
+    ),
+    ("E11", "Block store", "Data", "planned"),
+    ("E12", "Resource classification", "Exploration", "planned"),
+    (
+        "E13",
+        "Mining and processing method ranking",
+        "Exploration",
+        "planned",
+    ),
+    (
+        "E14",
+        "Pit shells (floating cone, nested by price)",
+        "Exploration",
+        "screen",
+    ),
+    (
+        "E15",
+        "Schedule (shell by shell, bench by bench)",
+        "Exploration",
+        "screen",
+    ),
+    ("E16", "Comminution", "Processing", "ref"),
+    (
+        "E17",
+        "Gold route selection, plant balance and CIL kinetics (run live)",
+        "Processing",
+        "rule",
+    ),
+    (
+        "E18",
+        "REE leach, purification and MREC",
+        "Processing",
+        "rule",
+    ),
+    (
+        "E19",
+        "SX design (McCabe–Thiele, 15-element cascade with loading)",
+        "Processing",
+        "screen",
+    ),
+    ("E20", "Oxide to metal to magnet", "Processing", "ref"),
+    (
+        "E21",
+        "Monazite and xenotime front end",
+        "Processing",
+        "planned",
+    ),
+    (
+        "E22",
+        "Iron ore, bauxite, tin, sand and silica",
+        "Processing",
+        "planned",
+    ),
+    ("E23", "Prices and payability", "Processing", "assume"),
+    ("E24", "DCF, royalty and tax", "Processing", "ref"),
+    ("E25", "Closure liability", "Operations (later)", "planned"),
+    (
+        "E26",
+        "Monthly return and F-factors",
+        "Operations (later)",
+        "planned",
+    ),
+    (
+        "E27",
+        "Independent volume checks",
+        "Operations (later)",
+        "planned",
+    ),
+    (
+        "E28",
+        "Royalty assessment and risk score",
+        "Operations (later)",
+        "planned",
+    ),
+    (
+        "E29",
+        "Lot genealogy and mass balance",
+        "Operations (later)",
+        "planned",
+    ),
+    ("E30", "Closure monitoring", "Operations (later)", "planned"),
+    (
+        "E31",
+        "Watch: illegal mining triage",
+        "Operations (later)",
+        "planned",
+    ),
+    ("E32", "Auger rig simulator", "Discovery", "planned"),
+    ("E33", "Anchor capacity", "Discovery", "planned"),
+    ("E34", "MWD lithology and refusal", "Discovery", "planned"),
+];
+
+pub fn engines() -> Markup {
+    let checks = reference::checks();
+    let passing = checks.iter().filter(|c| c.passes()).count();
+    let centres = [
+        "Discovery",
+        "Data",
+        "Exploration",
+        "Processing",
+        "Operations (later)",
+    ];
+    html! {
+        h1 { "Engines" }
+        p.lede { "The 34 engines in the plan, grouped by the centre that uses them. Badged engines are live in this build; the rest are planned." }
+        div.grid.g3 {
+            @for c in centres {
+                div.card {
+                    h2 { (c) }
+                    table.t { tbody {
+                        @for (id, name, _, st) in ENGINES.iter().filter(|e| e.2 == c) {
+                            tr { td { b { (id) } } td style="white-space:normal" { (name) } td { @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } } }
+                        }
+                    } }
+                    @if c == "Operations (later)" {
+                        p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." }
+                        p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
+                    }
+                }
+            }
+        }
+        div.grid.g2e style="margin-top:18px" {
+            div.card {
+                h2 { "Engine reference checks" }
+                p.small.muted { (passing) " of " (checks.len()) " checks pass. These run in CI and from " code { "mine-deck check" } "." }
+                table.t { tbody { @for c in &checks { tr { td { (c.engine) } td style="white-space:normal" { (c.reference) } td { @if c.passes() { span.pill.pass { "pass" } } @else { span.pill.fail { "fail" } } } } } } }
+            }
+            div.card {
+                h2 { "How far each result can be trusted" }
+                p { (badge("ref")) " reproduces a published reference to a stated tolerance." }
+                p { (badge("rule")) " applies a standard rule exactly; its published worked example is still to be added." }
+                p { (badge("screen")) " a screening method that a fuller engine will replace (for example IDW before kriging)." }
+                p { (badge("assume")) " a number you set; the deck carries it but does not know it." }
+                p.small.muted { a href="/engines" { "See every engine and its centre →" } }
+            }
+        }
+    }
+}
