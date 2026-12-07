@@ -145,7 +145,10 @@ pub fn engines() -> Markup {
                             tr { td { b { (id) } } td style="white-space:normal" { (name) } td { @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } } }
                         }
                     } }
-                    @if c == "Operations (later)" { p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." } }
+                    @if c == "Operations (later)" {
+                        p.small.muted { "Stages 8 to 10 (operate, collect and trace, close and watch) come after the four centres." }
+                        p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
+                    }
                 }
             }
         }

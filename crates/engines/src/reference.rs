@@ -330,6 +330,16 @@ pub fn checks() -> Vec<Check> {
             got: 234_007.0 * 1.48 * 0.8877 / crate::gold_plant::GRAMS_PER_TROY_OZ,
             tolerance: Tolerance::Abs(49.5),
         },
+        Check {
+            engine: crate::claims::ENGINE,
+            reference: "Proof F (pre-registered): Selinsing passes, Bukit Ibam inconsistent, Pahang output needs year and scope, Perak passes",
+            expected: 1.0,
+            got: f64::from(u8::from(crate::claims::meets_pass_mark(
+                crate::claims::PREREGISTRATION,
+                &crate::claims::check(crate::claims::PREREGISTRATION),
+            ))),
+            tolerance: Tolerance::Exact,
+        },
     ]
 }
 

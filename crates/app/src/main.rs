@@ -7,6 +7,7 @@
 #![allow(missing_docs)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+mod claims_page;
 mod data;
 mod demo;
 mod discovery;
@@ -78,6 +79,13 @@ async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
         "Exploration centre",
         exploration::page(&p, &q),
     )
+}
+
+async fn claims(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    // Real public data: the demo banner does not apply.
+    let body = claims_page::page();
+    Html(layout::page(Nav::Engines, "Claim checks", &p.name, false, body).into_string())
 }
 
 async fn replay(State(s): State<Shared>) -> Html<String> {
@@ -340,6 +348,7 @@ async fn main() {
     let app = Router::new()
         .route("/", get(home))
         .route("/engines", get(engines))
+        .route("/engines/claims", get(claims))
         .route("/discovery", get(discovery))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
@@ -459,6 +468,8 @@ mod tests {
             rp.contains("Batch by batch") && rp.contains("Pass mark") && !rp.contains("US$-"),
             "{rp}"
         );
+        let cl = claims_page::page().into_string();
+        assert!(cl.contains("Pass mark") && cl.contains("Met"), "{cl}");
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
         let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();
