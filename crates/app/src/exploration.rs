@@ -269,6 +269,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     html! {
         h1 { "Exploration centre" }
         p.lede { "The deposit in 3-D. Play the drilling campaign to watch each hole find the ore, then switch to mining to dig the pit year by year. Click any block to see what is known about it." }
+        p.small { a href="/exploration/replay" { "Proof A · Selinsing replay →" } " How early would the deck have called Selinsing, from its public drill releases alone?" }
         (crate::scene::explore_hero(q))
         @if !d.issues.is_empty() {
             details.card.tight style="margin-bottom:12px" { summary { (d.issues.len()) " data issues found while reading the holes (they were left out)" } @for i in d.issues.iter().take(30) { div.small.muted { (i) } } }

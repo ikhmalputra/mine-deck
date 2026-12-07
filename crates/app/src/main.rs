@@ -18,6 +18,7 @@ mod peninsula;
 mod processing;
 mod project;
 mod ree_page;
+mod replay_page;
 mod route_page;
 mod scene;
 mod store;
@@ -76,6 +77,13 @@ async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
         "Exploration centre",
         exploration::page(&p, &q),
     )
+}
+
+async fn replay(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    // Real public data: the demo banner does not apply.
+    let body = replay_page::page();
+    Html(layout::page(Nav::Exploration, "Selinsing replay", &p.name, false, body).into_string())
 }
 
 async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -308,6 +316,7 @@ async fn main() {
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
+        .route("/exploration/replay", get(replay))
         .route("/exploration/scene.json", get(scene_json))
         .route("/assets/scene3d.js", get(scene_js))
         .route("/processing/sx.json", get(sx_json))
@@ -378,6 +387,11 @@ mod tests {
         }
         let ex = exploration::page(&p, &empty).into_string();
         assert!(ex.contains("Significant intercepts"), "{ex}");
+        let rp = replay_page::page().into_string();
+        assert!(
+            rp.contains("Batch by batch") && rp.contains("Pass mark"),
+            "{rp}"
+        );
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
         let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();
