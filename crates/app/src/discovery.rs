@@ -190,30 +190,44 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
             }
         }
     }
+    // The shears, rock units, fallback magnetics and no-go zone belong to the
+    // demo tenement: they apply only while the soil is the demo's too.
+    let demo_ground = !p.is_yours("soil");
+    let flat = || vec![0.5; GRID.len()];
     let au_grid = interpolate(&au);
     let coverage = au_grid.iter().filter(|v| v.is_some()).count() as f64 / GRID.len() as f64;
     let mut values: Vec<Vec<f64>> = vec![
         anomaly(&au_grid),
         anomaly(&interpolate(&ars)),
-        (0..GRID.len())
-            .map(|c| {
-                let (x, y) = GRID.centre(c);
-                let d = demo::shears()
-                    .iter()
-                    .map(|s| s.trace_distance(x, y))
-                    .fold(f64::INFINITY, f64::min);
-                (-d / 300.0).exp()
-            })
-            .collect(),
-        (0..GRID.len())
-            .map(|c| {
-                let (x, y) = GRID.centre(c);
-                demo::rock_favourability(demo::lithology(x, y))
-            })
-            .collect(),
+        if demo_ground {
+            (0..GRID.len())
+                .map(|c| {
+                    let (x, y) = GRID.centre(c);
+                    let d = demo::shears()
+                        .iter()
+                        .map(|s| s.trace_distance(x, y))
+                        .fold(f64::INFINITY, f64::min);
+                    (-d / 300.0).exp()
+                })
+                .collect()
+        } else {
+            flat()
+        },
+        if demo_ground {
+            (0..GRID.len())
+                .map(|c| {
+                    let (x, y) = GRID.centre(c);
+                    demo::rock_favourability(demo::lithology(x, y))
+                })
+                .collect()
+        } else {
+            flat()
+        },
         {
             let mag = survey(p, "mag");
-            let m: Vec<Option<f64>> = if mag.is_empty() {
+            let m: Vec<Option<f64>> = if mag.is_empty() && !demo_ground {
+                vec![None; GRID.len()]
+            } else if mag.is_empty() {
                 (0..GRID.len())
                     .map(|c| {
                         let (x, y) = GRID.centre(c);
@@ -227,7 +241,7 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
         },
         ranked(&idw(&survey(p, "ip"))),
     ];
-    if s.nogo {
+    if s.nogo && demo_ground {
         for c in 0..GRID.len() {
             let (x, y) = GRID.centre(c);
             if demo::in_polygon(&demo::NO_GO, x, y) {
@@ -674,6 +688,36 @@ mod tests {
             .find(|l| l.name == name)
             .expect(name)
             .values
+    }
+
+    /// The shears, rock units, fallback magnetics and no-go zone are the demo
+    /// tenement's. Once the soil is the user's, they must not steer the map.
+    #[test]
+    fn demo_geology_stays_out_of_the_users_ground() {
+        let mut p = Project::demo();
+        let flat = |v: &[f64]| v.iter().all(|x| (x - v[0]).abs() < 1e-12);
+        let e = evidence(&p, &Settings::from(&HashMap::new()));
+        assert!(
+            !flat(&e.layers[2].values) && !flat(&e.layers[3].values) && !flat(&e.layers[4].values)
+        );
+        let csv = p.table("soil").unwrap().to_csv();
+        crate::data::import(&mut p, "soil", "replace", &csv).unwrap();
+        let e = evidence(&p, &Settings::from(&HashMap::new()));
+        for k in [2, 3, 4] {
+            assert!(
+                flat(&e.layers[k].values),
+                "{} still varies",
+                e.layers[k].name
+            );
+        }
+        // The demo no-go zone no longer zeroes any layer.
+        let off = evidence(
+            &p,
+            &Settings::from(&HashMap::from([("nogo".to_string(), "off".to_string())])),
+        );
+        for (a, b) in e.layers.iter().zip(&off.layers) {
+            assert_eq!(a.values, b.values, "{}", a.name);
+        }
     }
 
     #[test]

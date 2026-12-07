@@ -398,33 +398,51 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 .filter(|b| b.4 == mine_deck_engines::qaqc::Verdict::Fail)
                 .count()
     });
-    let data_step = Step {
-        title: "Your data",
-        answer: format!(
-            "{rows} rows in {} tables, with {fails} failed lab checks.",
-            p.tables.len()
-        ),
-        confidence: Confidence {
-            level: match fails {
-                0 => "good",
-                1..=3 => "fair",
-                _ => "low",
+    let checks = qc
+        .as_ref()
+        .map_or(0, |q| q.crm.values().flatten().count() + q.blanks.len());
+    let data_step = if checks == 0 {
+        Step {
+            title: "Your data",
+            answer: format!("{rows} rows in {} tables, with no lab checks loaded.", p.tables.len()),
+            confidence: Confidence {
+                level: "low",
+                reason: "No certified standards or blanks are loaded, so the lab's accuracy is not checked.".into(),
             },
-            reason: if fails == 0 {
-                "Every certified standard and blank passed, so the assays can be used as they are."
+            next: "Send certified standards and blanks with every assay batch, and load them as qaqc.".into(),
+            source: "E3 QA/QC rules: nothing to check yet".into(),
+            working: "/data?tab=quality",
+            inputs: &["qaqc"],
+        }
+    } else {
+        Step {
+            title: "Your data",
+            answer: format!(
+                "{rows} rows in {} tables, with {fails} failed lab checks.",
+                p.tables.len()
+            ),
+            confidence: Confidence {
+                level: match fails {
+                    0 => "good",
+                    1..=3 => "fair",
+                    _ => "low",
+                },
+                reason: if fails == 0 {
+                    "Every certified standard and blank passed, so the assays can be used as they are."
                     .into()
-            } else {
-                format!("{fails} standard or blank results failed. Assays in those batches may be off until they are re-run.")
+                } else {
+                    format!("{fails} standard or blank results failed. Assays in those batches may be off until they are re-run.")
+                },
             },
-        },
-        next: if fails == 0 {
-            "Load the next batch of assays.".into()
-        } else {
-            "Ask the lab to re-assay the failed batches, then reload them.".into()
-        },
-        source: "E3 QA/QC rules on the tenement's standards, blanks and duplicates".into(),
-        working: "/data?tab=quality",
-        inputs: &["qaqc"],
+            next: if fails == 0 {
+                "Load the next batch of assays.".into()
+            } else {
+                "Ask the lab to re-assay the failed batches, then reload them.".into()
+            },
+            source: "E3 QA/QC rules on the tenement's standards, blanks and duplicates".into(),
+            working: "/data?tab=quality",
+            inputs: &["qaqc"],
+        }
     };
     // Step 3: how much gold, with its range.
     let model = p.model();
@@ -636,6 +654,40 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 "settings:gold",
             ],
         },
+    };
+    // Nothing drilled yet: the soil says where the first hole goes.
+    let there = if holes > 0 {
+        there
+    } else {
+        // The first hole goes on the strongest evidence (highest mean score),
+        // not on how often a cell makes the top share, which ties in
+        // unsampled ground can win.
+        let best = disc
+            .as_ref()
+            .and_then(|r| r.targets.iter().max_by(|a, b| a.score.total_cmp(&b.score)));
+        Step {
+            title: "What is there",
+            answer: format!(
+                "Not drilled yet, so nothing is known below the surface.{}",
+                best.map_or(String::new(), |t| format!(
+                    " The soil and the other layers rank {} targets; the strongest is at {:.0} E, {:.0} N.",
+                    disc.as_ref().map_or(0, |r| r.targets.len()),
+                    t.x,
+                    t.y
+                ))
+            ),
+            confidence: Confidence {
+                level: "low",
+                reason: "No hole has reached the rock yet.".into(),
+            },
+            next: match best {
+                Some(t) => format!("Drill the strongest target first: collar a hole at {:.0} E, {:.0} N, then load its collar, survey and assays in step 2.", t.x, t.y),
+                None => "Sample the soil over the cell with step 1's field plan, then drill the best anomaly.".into(),
+            },
+            source: "E5 targets from the Discovery centre's evidence layers".into(),
+            working: "/discovery",
+            inputs: &["soil", "geophysics"],
+        }
     };
     let mut steps = vec![where_to_test(), data_step, there, process, worth];
     cap_the_call(&mut steps);
@@ -1099,6 +1151,58 @@ mod tests {
         assert!(ree.contains("breaks even") && !gold.contains("breaks even"));
         // The checklist names the REE inputs too.
         assert!(gold.contains(ree_page::TABLE) && gold.contains(ree_page::D_TABLE));
+    }
+
+    /// A new area: step 1's soil plan comes back from the lab with one
+    /// hotspot, and nothing else is loaded. The journey must point at the
+    /// hotspot to drill, and claim no lab checks it does not have.
+    #[test]
+    fn a_new_area_goes_from_soil_to_the_first_hole() {
+        let mut p = Project::demo();
+        p.tables
+            .retain(|t| !["collars", "surveys", "assays", "qaqc"].contains(&t.name.as_str()));
+        let plan = crate::field::gold();
+        let csv = plan.csv();
+        let mut rows = csv.lines();
+        let mut text = vec![rows.next().unwrap().to_string()];
+        for (l, st) in rows.zip(&plan.stations) {
+            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            text.push(format!(
+                "{},{},{}",
+                l.trim_end_matches(','),
+                if hot { 400 } else { 3 },
+                if hot { 90 } else { 8 }
+            ));
+        }
+        data::import(&mut p, "soil", "replace", &text.join("\n")).unwrap();
+        assert!(p.is_yours("soil"));
+        let s = steps(&p);
+        assert_eq!(s[1].confidence.level, "low", "{}", s[1].confidence.reason);
+        assert!(s[1].answer.contains("no lab checks"), "{}", s[1].answer);
+        assert!(
+            s[2].answer.starts_with("Not drilled yet"),
+            "{}",
+            s[2].answer
+        );
+        assert_eq!(s[2].confidence.level, "low");
+        let r = discovery::run(&p, &discovery::Settings::from(&HashMap::new())).unwrap();
+        let best = r
+            .targets
+            .iter()
+            .max_by(|a, b| a.score.total_cmp(&b.score))
+            .unwrap();
+        assert!(
+            (best.x - 1400.0).hypot(best.y - 1300.0) < 300.0,
+            "best target at {} {}",
+            best.x,
+            best.y
+        );
+        assert!(
+            s[2].next
+                .contains(&format!("{:.0} E, {:.0} N", best.x, best.y)),
+            "{}",
+            s[2].next
+        );
     }
 
     #[test]
