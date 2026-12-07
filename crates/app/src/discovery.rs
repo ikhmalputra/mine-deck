@@ -5,6 +5,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
+use mine_deck_engines::hvsr;
 use mine_deck_engines::prospectivity::{self, Grid, Layer, Map, NextSample, Target};
 
 use crate::demo;
@@ -254,6 +255,107 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
     }
 }
 
+/// E6: depth to fresh rock from the `hvsr` table.
+pub struct Regolith {
+    /// The law used: fitted on holes at stations, or the published one.
+    pub law: hvsr::Law,
+    /// Stations: (x, y, f0 in Hz).
+    pub stations: Vec<(f64, f64, f64)>,
+    /// Depth at each grid cell, m, where a station is within 250 m.
+    pub depth: Vec<Option<f64>>,
+}
+
+pub fn regolith(p: &Project) -> Option<Regolith> {
+    let t = p.table("hvsr")?;
+    let (cx, cy, cf) = (t.col("x")?, t.col("y")?, t.col("f0_hz")?);
+    let cd = t.col("depth_m");
+    let (mut stations, mut holes) = (Vec::new(), Vec::new());
+    for r in &t.rows {
+        let g = |c: usize| r.get(c).and_then(|v| num(v));
+        let (Some(x), Some(y), Some(f)) = (g(cx), g(cy), g(cf)) else {
+            continue;
+        };
+        if f > 0.0 {
+            stations.push((x, y, f));
+            if let Some(h) = cd.and_then(g) {
+                holes.push((f, h));
+            }
+        }
+    }
+    if stations.is_empty() {
+        return None;
+    }
+    let law = hvsr::fit(&holes).unwrap_or(hvsr::IBS_VON_SEHT);
+    let depths: Vec<_> = stations
+        .iter()
+        .map(|&(x, y, f)| (x, y, law.depth(f)))
+        .collect();
+    Some(Regolith {
+        law,
+        depth: idw(&depths),
+        stations,
+    })
+}
+
+fn regolith_card(p: &Project) -> Markup {
+    let Some(r) = regolith(p) else {
+        return html! {
+            div.card style="margin-top:18px" {
+                h2 { "Depth to fresh rock (passive seismic, E6) " (badge("rule")) }
+                p { "Load HVSR stations (x, y, f0_hz, and depth_m where a hole proved the depth) to map how deep the weathered rock goes." }
+            }
+        };
+    };
+    let known: Vec<f64> = r.depth.iter().flatten().copied().collect();
+    let (lo, hi) = known
+        .iter()
+        .fold((f64::INFINITY, 0.0f64), |(a, b), &v| (a.min(v), b.max(v)));
+    let f = map_frame(560.0);
+    let mut map = format!(
+        "<svg class=map style=\"max-width:560px\" viewBox=\"0 0 {:.0} {:.0}\" xmlns=\"http://www.w3.org/2000/svg\">",
+        f.w, f.h
+    );
+    map.push_str(&svg::heat_grid(
+        &f,
+        GRID.nx,
+        GRID.ny,
+        GRID.x0,
+        GRID.y0,
+        GRID.cell,
+        |c| r.depth[c].map(|d| svg::ramp((d - lo) / (hi - lo).max(1e-9))),
+    ));
+    map.push_str(&f.axes("east, m", "north, m"));
+    for &(x, y, _) in &r.stations {
+        let _ = write!(
+            map,
+            "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=\"1.6\" fill=\"#0b1017\" opacity=\".7\"/>",
+            f.px(x),
+            f.py(y)
+        );
+    }
+    map.push_str("</svg>");
+    let calibrated = r.law.n > 0;
+    html! {
+        div.card style="margin-top:18px" {
+            div.row style="justify-content:space-between" {
+                h2 style="margin:0" { "Depth to fresh rock (passive seismic, E6)" }
+                (badge("rule"))
+            }
+            p {
+                "Weathered rock runs from " b { (format!("{lo:.0} m")) } " to " b { (format!("{hi:.0} m")) } " deep across " (r.stations.len()) " stations. "
+                "Thick weathered ground holds ion-adsorption clay and the oxide gold that leaches easily; thin ground means fresh rock, and harder digging, sooner."
+            }
+            (PreEscaped(map))
+            (PreEscaped(svg::ramp_legend("shallow", "deep")))
+            @if calibrated {
+                p.small.muted { (format!("Depth = {:.1} × f0^{:.3}, fitted on {} stations where a hole proved the depth (typical error ±{:.0}%). ", r.law.a, r.law.b, r.law.n, (r.law.rmse_ln.exp() - 1.0) * 100.0)) "A soft layer over stiff rock resonates at about f0 = Vs / 4h; the law turns each station's peak frequency into a depth." }
+            } @else {
+                p.small.muted { "Depth = 96 × f0^−1.388, the published law of Ibs-von Seht and Wohlenberg (1999) for Rhine sediments: " b { "not calibrated here, so the depths are rough" } ". Auger or drill three or more stations to refusal and add depth_m to fit a local law." }
+            }
+        }
+    }
+}
+
 pub struct Result {
     pub map: Map,
     pub targets: Vec<Target>,
@@ -454,6 +556,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         h2 style="margin-top:28px" { "The demo tenement" }
         p.lede { "The tenement in 3-D. Watch six kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
         (crate::live::discovery_hero(q))
+        (regolith_card(p))
         details.deep {
         summary { "Behind the map: evidence layers, the flat map, ranked targets and where to sample next" }
         form.live action="/discovery" {
@@ -598,5 +701,38 @@ mod tests {
             mag,
             "the survey replaces the demo field"
         );
+    }
+
+    #[test]
+    fn calibrated_hvsr_recovers_the_demo_depth_better_than_the_published_law() {
+        let mut p = Project::demo();
+        let r = regolith(&p).expect("demo stations");
+        assert!(r.law.n >= 3, "calibrated on the holes at stations");
+        let err = |law: &mine_deck_engines::hvsr::Law| {
+            r.stations
+                .iter()
+                .map(|&(x, y, f)| (law.depth(f) / demo::regolith_depth(x, y) - 1.0).abs())
+                .sum::<f64>()
+                / r.stations.len() as f64
+        };
+        let (local, published) = (err(&r.law), err(&mine_deck_engines::hvsr::IBS_VON_SEHT));
+        assert!(
+            local < 0.08 && local < 0.5 * published,
+            "{local} vs {published}"
+        );
+        let h = page(&p, &HashMap::new()).into_string();
+        assert!(
+            h.contains("Depth to fresh rock") && h.contains("fitted on"),
+            "card"
+        );
+        // Without holes the published law stands in, and the page says so.
+        let csv = "x,y,f0_hz\n100,100,2.5\n900,700,3.1\n2000,1500,1.9\n";
+        crate::data::import(&mut p, "hvsr", "replace", csv).unwrap();
+        // The published law carries NaN for its fit error, so compare its parts.
+        let law = regolith(&p).unwrap().law;
+        assert!(law.n == 0 && law.a == 96.0, "{law:?}");
+        assert!(page(&p, &HashMap::new())
+            .into_string()
+            .contains("not calibrated"));
     }
 }

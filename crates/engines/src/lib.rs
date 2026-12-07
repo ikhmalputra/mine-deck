@@ -15,6 +15,7 @@ pub mod drillhole;
 pub mod economics;
 pub mod estimate;
 pub mod gold_plant;
+pub mod hvsr;
 pub mod kriging;
 pub mod learn;
 pub mod ledger;

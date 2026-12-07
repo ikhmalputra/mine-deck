@@ -17,7 +17,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Discovery",
         "screen",
     ),
-    ("E6", "HVSR regolith thickness", "Discovery", "planned"),
+    ("E6", "HVSR regolith thickness", "Discovery", "rule"),
     (
         "E7",
         "Value of information, where next",
