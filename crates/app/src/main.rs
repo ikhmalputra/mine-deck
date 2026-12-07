@@ -268,16 +268,16 @@ async fn data_reset(State(s): State<Shared>) -> Redirect {
     Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
 }
 
-async fn field_csv(Query(q): Q) -> Response {
-    field_file(&q, "csv")
+async fn field_csv(State(s): State<Shared>, Query(q): Q) -> Response {
+    field_file(&s.read().expect("lock"), &q, "csv")
 }
 
-async fn field_gpx(Query(q): Q) -> Response {
-    field_file(&q, "gpx")
+async fn field_gpx(State(s): State<Shared>, Query(q): Q) -> Response {
+    field_file(&s.read().expect("lock"), &q, "gpx")
 }
 
-fn field_file(q: &HashMap<String, String>, kind: &str) -> Response {
-    match field::file(q.get("c").map_or("gold", String::as_str), kind) {
+fn field_file(p: &Project, q: &HashMap<String, String>, kind: &str) -> Response {
+    match field::file(p, q.get("c").map_or("gold", String::as_str), kind) {
         Some((name, ct, body)) => (
             [
                 (header::CONTENT_TYPE, ct.to_string()),

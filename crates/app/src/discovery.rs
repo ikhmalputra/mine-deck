@@ -370,6 +370,12 @@ fn regolith_card(p: &Project) -> Markup {
     }
 }
 
+/// Where to drill first: the target with the strongest evidence (highest
+/// mean score), not the one most often in the top share.
+pub fn strongest(targets: &[Target]) -> Option<&Target> {
+    targets.iter().max_by(|a, b| a.score.total_cmp(&b.score))
+}
+
 pub struct Result {
     pub map: Map,
     pub targets: Vec<Target>,

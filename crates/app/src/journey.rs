@@ -659,12 +659,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
     let there = if holes > 0 {
         there
     } else {
-        // The first hole goes on the strongest evidence (highest mean score),
-        // not on how often a cell makes the top share, which ties in
-        // unsampled ground can win.
-        let best = disc
-            .as_ref()
-            .and_then(|r| r.targets.iter().max_by(|a, b| a.score.total_cmp(&b.score)));
+        let best = disc.as_ref().and_then(|r| discovery::strongest(&r.targets));
         Step {
             title: "What is there",
             answer: format!(
@@ -915,6 +910,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @if i == 0 {
                         @let c = if ree { "ree" } else { "gold" };
                         p.small { "Field plan for this cell: " a href={ "/field-plan.csv?c=" (c) } { "CSV for the lab and the deck" } " · " a href={ "/field-plan.gpx?c=" (c) } { "GPX for a handheld GPS" } }
+                    }
+                    @if !ree && s.answer.starts_with("Not drilled yet") && crate::field::origin(p).is_some() {
+                        p.small { "Next field work: " a href="/field-plan.csv?c=next" { "infill soil samples as CSV" } " · " a href="/field-plan.gpx?c=next" { "GPX with the infill and the first hole" } }
                     }
                     p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
                     @if s.title == "Your data" { (checklist(p)) }
@@ -1186,11 +1184,7 @@ mod tests {
         );
         assert_eq!(s[2].confidence.level, "low");
         let r = discovery::run(&p, &discovery::Settings::from(&HashMap::new())).unwrap();
-        let best = r
-            .targets
-            .iter()
-            .max_by(|a, b| a.score.total_cmp(&b.score))
-            .unwrap();
+        let best = discovery::strongest(&r.targets).unwrap();
         // Discovery's own first target is the hotspot, not unsampled ground.
         let first = &r.targets[0];
         assert!(
