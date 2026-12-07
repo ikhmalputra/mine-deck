@@ -317,15 +317,5 @@ const JS: &str = r#"
   function live(e){show(e);var f=e.target.closest('form.live');if(!f)return;clearTimeout(f._t);f._t=setTimeout(function(){go(f)},160);}
   document.addEventListener('input',live);
   document.addEventListener('change',function(e){var f=e.target.closest('form.live');if(f&&e.target.type!=='range'){clearTimeout(f._t);go(f);}});
-  document.addEventListener('click',function(e){
-    var svg=e.target.closest('svg[data-world]');if(!svg)return;
-    var f=document.getElementById(svg.dataset.form);if(!f)return;
-    var w=svg.dataset.world.split(',').map(Number);var r=svg.getBoundingClientRect();
-    var vw=w[4],vh=w[5],pad=w[6];
-    var sx=(e.clientX-r.left)*vw/r.width,sy=(e.clientY-r.top)*vh/r.height;
-    var x=w[0]+(sx-pad)/(vw-2*pad)*(w[1]-w[0]);var y=w[2]+(vh-pad-sy)/(vh-2*pad)*(w[3]-w[2]);
-    f.querySelector('[name=x]').value=Math.round(x);f.querySelector('[name=y]').value=Math.round(y);
-    if(f.classList.contains('live')){go(f);}
-  });
 })();
 "#;

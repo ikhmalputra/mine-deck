@@ -292,16 +292,6 @@ pub fn histogram(values: &[f64], bins: usize, xlabel: &str, markers: &[(&str, f6
     s
 }
 
-/// A line chart of several series sharing an x axis.
-pub fn lines(
-    series: &[(&str, &str, Vec<(f64, f64)>)],
-    xlabel: &str,
-    ylabel: &str,
-    zero_line: bool,
-) -> String {
-    lines_w(series, xlabel, ylabel, zero_line, 520.0, 230.0)
-}
-
 /// [`lines`] at a chosen size.
 pub fn lines_w(
     series: &[(&str, &str, Vec<(f64, f64)>)],

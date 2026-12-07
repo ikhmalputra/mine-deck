@@ -77,12 +77,9 @@ async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
 
 async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
-        &p,
-        Nav::Exploration,
-        "Exploration centre",
-        exploration::page(&p, &q),
-    )
+    // The screen's own source chip says whose data it is: no banner.
+    let body = exploration::page(&p, &q);
+    Html(layout::page(Nav::Exploration, "Exploration centre", &p.name, false, body).into_string())
 }
 
 async fn claims(State(s): State<Shared>) -> Html<String> {
@@ -133,14 +130,6 @@ async fn sx_js() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("sxsim.js"),
-    )
-        .into_response()
-}
-
-async fn scene_js() -> Response {
-    (
-        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("scene3d.js"),
     )
         .into_response()
 }
@@ -482,7 +471,6 @@ async fn main() {
         .route("/exploration/plan", post(plan_hole))
         .route("/exploration/replay", get(replay))
         .route("/exploration/scene.json", get(scene_json))
-        .route("/assets/scene3d.js", get(scene_js))
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
@@ -818,8 +806,7 @@ mod tests {
         }
 
         let ex = exploration::page(&p, &empty).into_string();
-        assert!(ex.contains("data-view=\"explore\"") && ex.contains("/assets/scene3d.js"));
-        assert!(ex.contains("/assets/stage.js"));
+        assert!(ex.contains("data-view=\"deposit\"") && ex.contains("/assets/space.js"));
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
         assert!(re.contains("data-view=\"sx\"") && re.contains("/assets/sxsim.js"));
     }

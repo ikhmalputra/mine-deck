@@ -1,6 +1,6 @@
-//! The Exploration centre: drill holes on plan and section, significant
-//! intercepts, the interim block model, an in-place estimate with its range,
-//! and a planner that predicts what a new hole will cut.
+//! The Exploration centre: the deposit in 3-D with its in-place estimate and
+//! range, a planner that predicts what a new hole will cut, and below it the
+//! proof: section, intercepts, variograms and cross-validation.
 
 use std::collections::HashMap;
 use std::fmt::Write;
@@ -11,8 +11,9 @@ use mine_deck_engines::estimate::{self, Intercept, Realised, Uncertainty};
 use mine_deck_engines::gold_plant::GRAMS_PER_TROY_OZ;
 use mine_deck_engines::voi;
 
-use crate::layout::{badge, slider, stat};
+use crate::layout::{badge, slider};
 use crate::project::{collar_surface, HoleData, Method, Model, Planned, Project};
+use crate::space::{key, space, tool, trust, Space};
 use crate::store::num;
 use crate::svg::{self, Frame};
 
@@ -147,11 +148,11 @@ pub fn where_next(m: &Model, cutoff: f64, density: f64, n: usize) -> Vec<Spot> {
 }
 
 /// Section frame: origin at the collar centroid, `dir` along the drilling.
-struct Section {
-    cx: f64,
-    cy: f64,
+pub(crate) struct Section {
+    pub cx: f64,
+    pub cy: f64,
     dir: (f64, f64),
-    strike: (f64, f64),
+    pub strike: (f64, f64),
 }
 
 impl Section {
@@ -178,7 +179,7 @@ fn median(mut v: Vec<f64>) -> f64 {
     v[v.len() / 2]
 }
 
-fn section_of(p: &Project, holes: &[HoleData]) -> Section {
+pub(crate) fn section_of(p: &Project, holes: &[HoleData]) -> Section {
     let n = holes.len().max(1) as f64;
     let cx = holes.iter().map(|h| h.collar.x).sum::<f64>() / n;
     let cy = holes.iter().map(|h| h.collar.y).sum::<f64>() / n;
@@ -200,7 +201,7 @@ fn section_of(p: &Project, holes: &[HoleData]) -> Section {
 }
 
 /// Points along a planned hole, straight from the collar.
-fn planned_path(pl: &Planned, z0: f64, step: f64) -> Vec<(f64, f64, f64, f64)> {
+pub(crate) fn planned_path(pl: &Planned, z0: f64, step: f64) -> Vec<(f64, f64, f64, f64)> {
     let (a, d) = (pl.azimuth.to_radians(), pl.dip.to_radians());
     let t = (d.cos() * a.sin(), d.cos() * a.cos(), d.sin());
     let mut out = Vec::new();
@@ -262,6 +263,51 @@ pub fn predict(
     }
 }
 
+/// The hole being planned. With no position given: a step-out behind the
+/// deepest collar on the current section, to test down-dip of the drilling.
+pub(crate) fn planned(s: &Settings, holes: &[HoleData], sec: &Section) -> Planned {
+    let mut pl = s.plan.clone();
+    if !(pl.x.is_finite() && pl.y.is_finite()) {
+        let back = holes
+            .iter()
+            .map(|h| sec.uv(h.collar.x, h.collar.y))
+            .filter(|(_, v)| (v - s.offset).abs() <= s.width / 2.0)
+            .map(|(u, _)| u)
+            .fold(f64::INFINITY, f64::min);
+        let u = if back.is_finite() {
+            back - 70.0
+        } else {
+            -150.0
+        };
+        let (x, y) = sec.xy(u, s.offset);
+        pl.x = x.round();
+        pl.y = y.round();
+    }
+    if !pl.azimuth.is_finite() {
+        pl.azimuth = (sec.dir.0.atan2(sec.dir.1).to_degrees() + 360.0)
+            .rem_euclid(360.0)
+            .round();
+    }
+    pl
+}
+
+/// A quantity as said aloud: two figures, thousands grouped.
+pub(crate) fn about(v: f64) -> String {
+    if v < 0.5 {
+        return "0".into();
+    }
+    let step = 10f64.powi((v.log10().floor() as i32 - 1).max(0));
+    let s = (((v / step).round() * step) as u64).to_string();
+    let mut out = String::new();
+    for (i, c) in s.chars().enumerate() {
+        if i > 0 && (s.len() - i) % 3 == 0 {
+            out.push(',');
+        }
+        out.push(c);
+    }
+    out
+}
+
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let s = Settings::from(q);
     let d = p.drilling();
@@ -301,102 +347,145 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         }
     };
 
-    // Planned hole: default to the best untested spot on the current section.
-    let mut pl = s.plan.clone();
-    if !(pl.x.is_finite() && pl.y.is_finite()) {
-        // A step-out behind the deepest collar on this section, so the hole
-        // tests the zone down-dip of the drilling.
-        let back = d
-            .holes
-            .iter()
-            .map(|h| sec.uv(h.collar.x, h.collar.y))
-            .filter(|(_, v)| (v - s.offset).abs() <= s.width / 2.0)
-            .map(|(u, _)| u)
-            .fold(f64::INFINITY, f64::min);
-        let u = if back.is_finite() {
-            back - 70.0
-        } else {
-            -150.0
-        };
-        let (x, y) = sec.xy(u, s.offset);
-        pl.x = x.round();
-        pl.y = y.round();
-    }
-    if !pl.azimuth.is_finite() {
-        pl.azimuth = (sec.dir.0.atan2(sec.dir.1).to_degrees() + 360.0)
-            .rem_euclid(360.0)
-            .round();
-    }
+    let pl = planned(&s, &d.holes, &sec);
     let pred = predict(&m, &collars, &pl, s.icut);
     // Kriging variance drives the spots, whichever method draws the blocks.
     let spots = where_next(&p.model(), s.cutoff, s.density, 5);
 
+    let source = if p.is_yours("collars") || p.is_yours("assays") {
+        ("yours", "Your data")
+    } else {
+        ("demo", "Demo data: invented deposit, not a real place")
+    };
+    let p50 = pc(&oz, 0.5);
+    let near = gt
+        .iter()
+        .map(|r| (r.cutoff - s.cutoff).abs())
+        .fold(f64::INFINITY, f64::min);
+    let most = gt.first().map_or(0.0, |r| r.metal).max(1e-9);
+    let pit = crate::scene::pit_inputs(q);
+    let body = format!("{:.1} g/t and up", s.cutoff);
     html! {
-        h1 { "Exploration centre" }
-        p.lede { "The deposit in 3-D. Play the drilling campaign to watch each hole find the ore, then switch to mining to dig the pit year by year. Click any block to see what is known about it." }
-        p.small { a href="/exploration/replay" { "Proof A · Selinsing replay →" } " How early would the deck have called Selinsing, from its public drill releases alone?" }
-        (crate::scene::explore_hero(q))
-        @if !d.issues.is_empty() {
-            details.card.tight style="margin-bottom:12px" { summary { (d.issues.len()) " data issues found while reading the holes (they were left out)" } @for i in d.issues.iter().take(30) { div.small.muted { (i) } } }
-        }
-        @if d.below_detection > 0 || d.holes.iter().any(|h| !h.surveyed) {
-            p.small.muted { (d.below_detection) " assays below detection are used at half the detection limit. " (d.holes.iter().filter(|h| !h.surveyed).count()) " holes have no downhole survey and are drawn straight from the collar." }
-        }
         form.live action="/exploration" #exf {
-            div.out #ex-stats {
-                div.stats {
-                    (stat("Holes drilled", &d.holes.len().to_string(), &format!("{metres:.0} m in total")))
-                    (stat("Best intercept", &ints.first().map_or("–".into(), |(_, i)| format!("{:.0} m @ {:.2} g/t", i.length(), i.grade)), &ints.first().map_or(String::new(), |(h, i)| format!("{h} from {:.0} m", i.from))))
-                    (stat("Composites", &m.composites.len().to_string(), &format!("{:.0} m, length-weighted", crate::project::COMPOSITE_M)))
-                    (stat("Contained gold P50", &format!("{} oz", svg::short(pc(&oz, 0.5))), &format!("P90 {} · P10 {}", svg::short(pc(&oz, 0.1)), svg::short(pc(&oz, 0.9)))))
-                    (stat("Tonnes P50", &svg::short(pc(&tn, 0.5)), &format!("at {:.2} g/t, cut-off {:.2}", pc(&gr, 0.5), s.cutoff)))
-                    @if let Some(b) = spots.first() {
-                        (stat("Drill next", &format!("{:.0} E, {:.0} N", b.x, b.y), &format!("{:.0}% chance the ore there beats the cut-off; spot 1 on the plan", b.p * 100.0)))
+            (space(Space {
+                view: "deposit",
+                source,
+                panel: html! {
+                    nav.places { a href="/exploration/replay" { "Proof: the Selinsing replay →" } }
+                    div.out #ex-head {
+                        @if d.holes.len() < 3 {
+                            h1 { "Too few holes to size a deposit" }
+                            p.ans { (d.holes.len()) " holes read. Drill or load at least three before trusting any total." }
+                        } @else if p50 <= 0.0 {
+                            h1 { (format!("No rock reaches {:.1} g/t", s.cutoff)) }
+                            p.ans { "Lower the cut-off to see what the holes found." }
+                        } @else {
+                            h1 { "About " (about(p50)) " ounces of gold" }
+                            p.ans { (format!("It could be less or more: 9 chances in 10 of at least {}, 1 in 10 of more than {}. That is {} tonnes at {:.2} g/t.", about(pc(&oz, 0.1)), about(pc(&oz, 0.9)), svg::short(pc(&tn, 0.5)), pc(&gr, 0.5))) }
+                        }
+                        (trust("screening", &format!("From {} holes, {metres:.0} m of drilling. Not a reportable resource.", d.holes.len())))
                     }
+                    (tool(1, "Choose the lowest grade worth mining", "Rock poorer than this is left out. The gold shape and the ounces change to match.", html! {
+                        (slider("cutoff", "Lowest grade", s.cutoff, 0.2, 3.0, 0.1, "g/t"))
+                        div.chips {
+                            label title="Ordinary block kriging, which follows the dipping zone" { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriging" } }
+                            label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
+                        }
+                    }))
+                    (tool(2, "Watch it drilled, then mined", "Play the holes in the order they were drilled, or dig the pit year by year.", html! {
+                        div.chips {
+                            label { input type="radio" name="mode" value="drill" checked; span { "Drilling" } }
+                            label { input type="radio" name="mode" value="mine"; span { "Mining" } }
+                            button type="button" #play { "Play" }
+                        }
+                        input #when type="range" min="0" max=(d.holes.len()) value=(d.holes.len()) aria-label="Step in time";
+                        output #whenout {}
+                        details {
+                            summary { "Gold price and pit costs" }
+                            (slider("price", "Gold price", pit.price, 1500.0, 5000.0, 50.0, "US$/oz"))
+                            (slider("pcost", "Processing cost", pit.process_cost, 5.0, 60.0, 0.5, "US$/t ore"))
+                            (slider("mcost", "Mining cost", pit.mine_cost, 1.0, 10.0, 0.1, "US$/t"))
+                            (slider("prec", "Recovery", pit.recovery * 100.0, 50.0, 98.0, 1.0, "%"))
+                            (slider("slope", "Pit slope", pit.slope, 30.0, 60.0, 1.0, "°"))
+                            (slider("rate", "Material moved", pit.mining_rate / 1e6, 1.0, 20.0, 0.5, "Mt/y"))
+                            p.small.muted { "A screening pit (floating cones at 50 to 100% of the price, mined shell by shell). It can miss ore that only pays when two cones are taken together." }
+                        }
+                    }))
+                    (tool(3, "Choose what you see", "Turn parts off to look at one thing at a time.", html! {
+                        div.chips {
+                            @for (v, label, on) in [("body", "Gold shape", true), ("holes", "Drill holes", true), ("ground", "Ground", true), ("next", "Drill next", true), ("ellipsoid", "Search reach", false)] {
+                                label { input type="checkbox" data-show=(v) checked[on]; span { (label) } }
+                            }
+                        }
+                    }))
+                    (tool(4, "Cut a slice", "Look inside: keep one slab across the deposit. The section further down shows the same slab.", html! {
+                        div.chips { label { input type="checkbox" data-show="slice"; span { "Show only the slice" } } }
+                        (slider("offset", "Position along the deposit", s.offset, -600.0, 600.0, 20.0, "m"))
+                        (slider("width", "Thickness", s.width, 20.0, 200.0, 10.0, "m"))
+                    }))
+                    (tool(5, "Plan the next hole", "Click the ground in the picture to try a spot. The blue marker is where one hole teaches the most.", html! {
+                        div.out #ex-next {
+                            @if let Some(b) = spots.first() {
+                                p.small { b { (format!("Blue marker: {:.0} E, {:.0} N. ", b.x, b.y)) } (format!("The ground there has a {:.0}% chance of beating the cut-off, the closest call with the most gold at stake.", b.p * 100.0)) }
+                            }
+                        }
+                        div.fields {
+                            label { "ID" input name="pid" value=(pl.id); }
+                            label { "East" input name="x" value=(format!("{:.0}", pl.x)); }
+                            label { "North" input name="y" value=(format!("{:.0}", pl.y)); }
+                            label { "Azimuth" input name="az" value=(format!("{:.0}", pl.azimuth)); }
+                            label { "Dip" input name="dip" value=(format!("{:.0}", pl.dip)); }
+                            label { "Length m" input name="len" value=(format!("{:.0}", pl.length)); }
+                        }
+                        div.out #ex-pred {
+                            h3 { "What it should cut" }
+                            @if pred.intercepts.is_empty() { p.small.muted { "No interval above " (s.icut) " g/t in the model along this path." } }
+                            @for i in &pred.intercepts { p.small { b { (format!("{:.0} m @ {:.2} g/t", i.length(), i.grade)) } " from " (format!("{:.0}", i.from)) " m" } }
+                            p.small.muted { "Nearest sample: " (format!("{:.0} m", pred.nearest)) ". " @if pred.nearest > 40.0 { "The model has no data this far out, so this is a guess: the hole would test new ground." } @else { "Close to existing data: a fair prediction, but it teaches less." } }
+                        }
+                        button type="submit" formaction="/exploration/plan" formmethod="post" { "Add to the drill programme" }
+                        div.out #ex-prog {
+                            @if !p.planned.is_empty() {
+                                table.t { tbody { @for h in &p.planned { tr { td { (h.id) } td.n { (format!("{:.0} E {:.0} N", h.x, h.y)) } td.n { (format!("{:.0}/{:.0}", h.azimuth, h.dip)) } td.n { (format!("{:.0} m", h.length)) } } } } }
+                                p.small.muted { "Export it from the Data centre (table planned_holes)." }
+                            }
+                        }
+                    }))
+                },
+                key: html! {
+                    div.out #ex-key {
+                        (key("Gold in the rock", &[("#ffc21a", body.as_str()), ("#ff6a00", "1.5 g/t and up"), ("#ff2d78", "2 g/t and up, richest")]))
+                        div style="margin-top:6px" { (key("Marks", &[("#a9bbee", "Drill hole"), ("#35e0ff", "Drill here next"), ("#ffffff", "Your planned hole"), ("#5f86e8", "Ground"), ("#ff9a4d", "The pit, darker with depth")])) }
+                    }
+                },
+                chart: html! {
+                    b { "Be pickier, keep fewer ounces" }
+                    span.small.muted { "Ounces left at each lowest grade (g/t), counted block by block, so a little off the headline's middle of 500 trials. Click one." }
+                    div.out #ex-gt {
+                        @for r in &gt {
+                            button.bar type="button" data-cut=(r.cutoff) {
+                                span { (format!("{:.1}", r.cutoff)) }
+                                i { em style=(format!("width:{:.0}%", r.metal / most * 100.0)) class=[((r.cutoff - s.cutoff).abs() <= near).then_some("on")] {} }
+                                span { (svg::short(r.metal / GRAMS_PER_TROY_OZ)) }
+                            }
+                        }
+                    }
+                },
+            }))
+            div.proofs {
+                h2 { "How we know" }
+                p.small.muted { "The gold shape above is smoothed for the eye. Tonnes, grades and ounces come from the block model below it." }
+                @if !d.issues.is_empty() {
+                    details.card.tight style="margin-bottom:12px" { summary { (d.issues.len()) " data issues found while reading the holes (they were left out)" } @for i in d.issues.iter().take(30) { div.small.muted { (i) } } }
                 }
-            }
-            details.deep {
-                summary { "Behind the scene: plan and section, plan a hole, intercepts, variograms, the kriging proof and the resource range" }
-            div.grid.g2e {
-                div.card {
-                    div.row style="justify-content:space-between" { h2 style="margin:0" { "Plan" } span.small.muted { "teal diamonds: where to drill next · click to place the planned hole" } }
-                    div.out #ex-plan { (PreEscaped(plan_svg(&d.holes, &m, &sec, &s, &pl, &p.planned, &spots))) (PreEscaped(svg::grade_legend())) }
-                    div.row style="gap:16px" {
-                        div style="flex:1;min-width:200px" { (slider("offset", "Section position along strike", s.offset, -600.0, 600.0, 20.0, "m")) }
-                        div style="flex:1;min-width:200px" { (slider("width", "Section width", s.width, 20.0, 200.0, 10.0, "m")) }
-                    }
+                @if d.below_detection > 0 || d.holes.iter().any(|h| !h.surveyed) {
+                    p.small.muted { (d.below_detection) " assays below detection are used at half the detection limit. " (d.holes.iter().filter(|h| !h.surveyed).count()) " holes have no downhole survey and are drawn straight from the collar." }
                 }
                 div.card {
                     div.row style="justify-content:space-between" { h2 style="margin:0" { "Cross-section" } span.small.muted { "looking along strike; blocks by " (m.method.label()) (badge("screen")) } }
                     div.out #ex-sec { (PreEscaped(section_svg(&d.holes, &m, &sec, &s, &pl, &pred, &collars))) (PreEscaped(svg::grade_legend())) }
                 }
-            }
-            div.grid.g3 style="margin-top:14px" {
-                div.card {
-                    h2 { "Plan a hole" }
-                    div.row {
-                        label { "ID" input name="pid" value=(pl.id) size="8"; }
-                        label { "East" input name="x" value=(format!("{:.0}", pl.x)) size="6"; }
-                        label { "North" input name="y" value=(format!("{:.0}", pl.y)) size="6"; }
-                    }
-                    div.row style="margin-top:6px" {
-                        label { "Azimuth" input name="az" value=(format!("{:.0}", pl.azimuth)) size="4"; }
-                        label { "Dip" input name="dip" value=(format!("{:.0}", pl.dip)) size="4"; }
-                        label { "Length m" input name="len" value=(format!("{:.0}", pl.length)) size="5"; }
-                    }
-                    div.out #ex-pred {
-                        h3 { "What it should cut" }
-                        @if pred.intercepts.is_empty() { p.muted { "No interval above " (s.icut) " g/t in the model along this path." } }
-                        @for i in &pred.intercepts { p style="margin:2px 0" { b { (format!("{:.0} m @ {:.2} g/t", i.length(), i.grade)) } " from " (format!("{:.0}", i.from)) " m" } }
-                        p.small.muted { "Nearest drilled composite: " (format!("{:.0} m", pred.nearest)) ". " @if pred.nearest > 40.0 { "The model has no data this far out, so the prediction is a guess: this hole would test new ground." } @else { "Close to existing data, so the prediction is reasonable but it adds less new knowledge." } }
-                    }
-                    button type="submit" formaction="/exploration/plan" formmethod="post" { "Add to the drill programme" }
-                    @if !p.planned.is_empty() {
-                        h3 { "Drill programme" }
-                        table.t { tbody { @for h in &p.planned { tr { td { (h.id) } td.n { (format!("{:.0} E", h.x)) } td.n { (format!("{:.0} N", h.y)) } td.n { (format!("{:.0}/{:.0}", h.azimuth, h.dip)) } td.n { (format!("{:.0} m", h.length)) } } } } }
-                        p.small.muted { "Export the programme from the Data centre (table planned_holes)." }
-                    }
-                }
+                div.grid.g2e style="margin-top:14px" {
                 div.card {
                     h2 { "Significant intercepts" }
                     (slider("icut", "Intercept cut-off", s.icut, 0.1, 3.0, 0.1, "g/t"))
@@ -411,18 +500,13 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                 }
                 div.card {
-                    h2 { "Estimate settings" }
-                    div.row style="margin-bottom:8px" {
-                        label.pick { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Ordinary kriging" } }
-                        label.pick { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
-                    }
-                    (slider("cutoff", "Cut-off grade", s.cutoff, 0.0, 3.0, 0.1, "g/t"))
+                    h2 { "How wide the range is" }
                     (slider("density", "Dry bulk density", s.density, 1.6, 3.2, 0.05, "t/m³"))
                     (slider("density_sd", "± density", s.density_sd, 0.0, 0.4, 0.01, "t/m³"))
                     (slider("volume_sd", "± volume (share)", s.volume_sd, 0.0, 0.5, 0.01, ""))
                     p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated from up to 12 composites. E10 kriging" (badge("ref")) " (it reproduces the Isaaks & Srivastava worked example) uses 2 × 2 × 2 block discretisation on the variogram fitted below, in two search passes; inverse distance searches 55 m and is kept for comparison. This is a screening estimate, not a reportable resource." }
                 }
-            }
+                }
             div.grid.g2e.out #ex-vario style="margin-top:14px" {
                 div.card {
                     h2 { "Directional variograms" }
@@ -485,10 +569,6 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 }
                 div.card {
                     h2 { "Grade–tonnage" }
-                    (PreEscaped(svg::lines(&[
-                        ("tonnes (millions)", "#4fb3a9", gt.iter().map(|r| (r.cutoff, r.tonnes / 1e6)).collect()),
-                        ("grade g/t", "#e2b44a", gt.iter().map(|r| (r.cutoff, r.grade)).collect()),
-                    ], "cut-off g/t", "", false)))
                     table.t {
                         thead { tr { th.n { "Cut-off" } th.n { "Tonnes" } th.n { "g/t" } th.n { "oz" } } }
                         tbody { @for r in &gt { tr { td.n { (format!("{:.1}", r.cutoff)) } td.n { (svg::short(r.tonnes)) } td.n { (format!("{:.2}", r.grade)) } td.n { (svg::short(r.metal / GRAMS_PER_TROY_OZ)) } } } }
@@ -650,113 +730,6 @@ fn variogram_svg(m: &Model) -> String {
     s
 }
 
-fn hole_bounds(holes: &[HoleData]) -> (f64, f64, f64, f64) {
-    let (mut x0, mut x1, mut y0, mut y1) = (
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-        f64::INFINITY,
-        f64::NEG_INFINITY,
-    );
-    for h in holes {
-        for md in [0.0, h.depth] {
-            let p = h.hole.at(md);
-            x0 = x0.min(p.x);
-            x1 = x1.max(p.x);
-            y0 = y0.min(p.y);
-            y1 = y1.max(p.y);
-        }
-    }
-    (x0 - 200.0, x1 + 200.0, y0 - 200.0, y1 + 200.0)
-}
-
-fn plan_svg(
-    holes: &[HoleData],
-    m: &Model,
-    sec: &Section,
-    s: &Settings,
-    pl: &Planned,
-    programme: &[Planned],
-    spots: &[Spot],
-) -> String {
-    let (x0, x1, y0, y1) = hole_bounds(holes);
-    let f = Frame::fit(x0, x1, y0, y1, 640.0, 36.0);
-    let mut o = format!(
-        "<svg class=map viewBox=\"0 0 {:.0} {:.0}\" data-world=\"{x0},{x1},{y0},{y1},{:.0},{:.0},{}\" data-form=exf xmlns=\"http://www.w3.org/2000/svg\">",
-        f.w, f.h, f.w, f.h, f.pad
-    );
-    // Block model in plan: highest block grade in each column.
-    let b = &m.blocks;
-    let mut colmax = vec![f64::NEG_INFINITY; b.nx * b.ny];
-    for (n, g) in m.grades.iter().enumerate() {
-        if let Some(g) = g {
-            let c = n % (b.nx * b.ny);
-            colmax[c] = colmax[c].max(*g);
-        }
-    }
-    let mut cells = String::new();
-    for (c, g) in colmax.iter().enumerate() {
-        if *g >= s.cutoff.max(0.1) {
-            let (i, j) = (c % b.nx, c / b.nx);
-            let (bx, by) = (b.x0 + i as f64 * b.dx, b.y0 + j as f64 * b.dy);
-            let _ = write!(cells, "<rect x=\"{:.1}\" y=\"{:.1}\" width=\"{:.1}\" height=\"{:.1}\" fill=\"{}\" fill-opacity=.45 />", f.px(bx), f.py(by + b.dy), f.px(bx + b.dx) - f.px(bx) + 0.3, f.py(by) - f.py(by + b.dy) + 0.3, svg::grade_colour(*g));
-        }
-    }
-    o.push_str(&cells);
-    o.push_str(&f.axes("east, m", "north, m"));
-    // Section line and its width.
-    let (a, bb) = (sec.xy(-600.0, s.offset), sec.xy(600.0, s.offset));
-    let (a1, b1) = (
-        sec.xy(-600.0, s.offset - s.width / 2.0),
-        sec.xy(600.0, s.offset - s.width / 2.0),
-    );
-    let (a2, b2) = (
-        sec.xy(600.0, s.offset + s.width / 2.0),
-        sec.xy(-600.0, s.offset + s.width / 2.0),
-    );
-    let _ = write!(o, "<polygon points=\"{:.1},{:.1} {:.1},{:.1} {:.1},{:.1} {:.1},{:.1}\" fill=\"#e2b44a\" fill-opacity=.08 />", f.px(a1.0), f.py(a1.1), f.px(b1.0), f.py(b1.1), f.px(a2.0), f.py(a2.1), f.px(b2.0), f.py(b2.1));
-    let _ = write!(o, "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"#e2b44a\" stroke-dasharray=\"8 5\" />", f.px(a.0), f.py(a.1), f.px(bb.0), f.py(bb.1));
-    for h in holes {
-        trace_plan(&mut o, &f, h);
-    }
-    for (k, h) in programme.iter().chain(std::iter::once(pl)).enumerate() {
-        let path = planned_path(h, 0.0, h.length);
-        let (sx, sy) = (path[0].1, path[0].2);
-        let (ex, ey) = (path[path.len() - 1].1, path[path.len() - 1].2);
-        let col = if k == programme.len() {
-            "#ffffff"
-        } else {
-            "#b9c6da"
-        };
-        let _ = write!(o, "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"{col}\" stroke-width=2 stroke-dasharray=\"4 3\" /><circle cx=\"{:.1}\" cy=\"{:.1}\" r=4 fill=none stroke=\"{col}\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:{col}\">{}</text>", f.px(sx), f.py(sy), f.px(ex), f.py(ey), f.px(sx), f.py(sy), f.px(sx) + 6.0, f.py(sy) - 6.0, h.id);
-    }
-    // E7: where the next holes resolve the most gold at stake.
-    for (k, sp) in spots.iter().enumerate() {
-        let (cx, cy) = (f.px(sp.x), f.py(sp.y));
-        // Size by gold at stake, relative to spot 1.
-        let r = 4.0 + 6.0 * (sp.score / spots[0].score).sqrt();
-        let _ = write!(o, "<path d=\"M{cx:.1} {:.1}l{r:.1} {r:.1}l-{r:.1} {r:.1}l-{r:.1} -{r:.1}z\" fill=none stroke=\"#5ad1c8\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#5ad1c8\">{}</text>", cy - r, cx + r + 2.0, cy - r + 1.0, k + 1);
-    }
-    o.push_str("</svg>");
-    o
-}
-
-fn trace_plan(o: &mut String, f: &Frame, h: &HoleData) {
-    let c = h.collar;
-    let end = h.hole.at(h.depth);
-    let _ = write!(o, "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"#6f7f98\" stroke-width=1 />", f.px(c.x), f.py(c.y), f.px(end.x), f.py(end.y));
-    for iv in h.intervals.iter().filter(|iv| iv.grade >= 0.3) {
-        let (a, b) = (h.hole.at(iv.from), h.hole.at(iv.to));
-        let _ = write!(o, "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"{}\" stroke-width=3.5 />", f.px(a.x), f.py(a.y), f.px(b.x), f.py(b.y), svg::grade_colour(iv.grade));
-    }
-    let _ = write!(
-        o,
-        "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=2.6 fill=\"#e6ebf3\"><title>{}</title></circle>",
-        f.px(c.x),
-        f.py(c.y),
-        h.id
-    );
-}
-
 fn section_svg(
     holes: &[HoleData],
     m: &Model,
@@ -845,7 +818,7 @@ fn section_svg(
         let (uc, _) = sec.uv(h.collar.x, h.collar.y);
         let _ = write!(
             o,
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#dfe6f0\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#10203a\">{}</text>",
             f.px(uc),
             f.py(h.collar.z) - 6.0,
             h.id
@@ -866,7 +839,7 @@ fn section_svg(
                 f.py(*z)
             );
         }
-        let _ = write!(o, "<path d=\"{dd}\" fill=none stroke=\"#ffffff\" stroke-width=2 stroke-dasharray=\"6 4\" />");
+        let _ = write!(o, "<path d=\"{dd}\" fill=none stroke=\"#10203a\" stroke-width=2 stroke-dasharray=\"6 4\" />");
         for i in &pred.intercepts {
             let mid = (i.from + i.to) / 2.0;
             if let Some((_, x, y, z)) = path
@@ -874,13 +847,13 @@ fn section_svg(
                 .min_by(|a, b| (a.0 - mid).abs().total_cmp(&(b.0 - mid).abs()))
             {
                 let (u, _) = sec.uv(*x, *y);
-                let _ = write!(o, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=7 fill=none stroke=\"#fff\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#fff;font-weight:600\">{:.0} m @ {:.1}</text>", f.px(u), f.py(*z), f.px(u) + 10.0, f.py(*z) + 4.0, i.length(), i.grade);
+                let _ = write!(o, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=7 fill=none stroke=\"#10203a\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#10203a;font-weight:600\">{:.0} m @ {:.1}</text>", f.px(u), f.py(*z), f.px(u) + 10.0, f.py(*z) + 4.0, i.length(), i.grade);
             }
         }
         let (uc, _) = sec.uv(pl.x, pl.y);
         let _ = write!(
             o,
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#fff\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#10203a\">{}</text>",
             f.px(uc),
             f.py(pred.z0) - 6.0,
             pl.id
@@ -933,5 +906,82 @@ mod tests {
                 assert!((a.x - c.x).hypot(a.y - c.y) >= gap, "too close");
             }
         }
+    }
+
+    fn q(pairs: &[(&str, &str)]) -> HashMap<String, String> {
+        pairs
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn ounces_are_said_to_two_figures() {
+        assert_eq!(about(541_234.0), "540,000");
+        assert_eq!(about(1_254_000.0), "1,300,000");
+        assert_eq!(about(87.0), "87");
+        assert_eq!(about(0.0), "0");
+    }
+
+    #[test]
+    fn the_underground_screen_leads_with_the_middle_estimate() {
+        let p = Project::demo();
+        let s = Settings::from(&q(&[]));
+        let m = p.model_with(s.method);
+        let mut oz: Vec<f64> = realisations(&m, s.cutoff, s.density, s.density_sd, s.volume_sd)
+            .iter()
+            .map(|r| r.metal / GRAMS_PER_TROY_OZ)
+            .collect();
+        oz.sort_by(f64::total_cmp);
+        let h = page(&p, &q(&[])).into_string();
+        assert!(h.contains("data-view=\"deposit\"") && h.contains("/assets/space.js"));
+        assert!(h.contains("Demo data"));
+        let want = format!(
+            "About {} ounces of gold",
+            about(economics::percentile(&oz, 0.5))
+        );
+        assert!(h.contains(&want), "{want}");
+        // One control per setting, or the browser sends the value twice.
+        assert_eq!(h.matches("name=\"cutoff\"").count(), 1);
+        assert_eq!(h.matches("name=\"offset\"").count(), 1);
+    }
+
+    #[test]
+    fn the_scene_steps_add_up_to_the_engines_numbers() {
+        let p = Project::demo();
+        let v = crate::scene::exploration(&p, &q(&[("cutoff", "1.0")]));
+        let m = p.model_with(Method::from_query(None));
+        let t = m.blocks.volume() * 2.6;
+        let want = estimate::grade_tonnage(&m.grades, t, &[1.0])[0].metal / GRAMS_PER_TROY_OZ;
+        let steps = v["drilled"].as_array().unwrap();
+        assert_eq!(steps.len(), v["holes"].as_array().unwrap().len() + 1);
+        let oz: Vec<f64> = steps.iter().map(|s| s["oz"].as_f64().unwrap()).collect();
+        assert_eq!(oz[0], 0.0);
+        assert!(oz.windows(2).all(|w| w[1] >= w[0]), "{oz:?}");
+        assert!((oz[oz.len() - 1] - want).abs() < 1.0, "{oz:?} {want}");
+        // Said as a share: a second ounce figure would rival the headline's.
+        let said = steps[steps.len() - 1]["say"].as_str().unwrap();
+        assert!(said.contains("100% of the gold"), "{said}");
+        // The pit's running totals are summed here, not in the browser.
+        let years = v["pit"]["years"].as_array().unwrap();
+        let poured: f64 = years.iter().map(|y| y["oz"].as_f64().unwrap()).sum();
+        let last = years.last().unwrap();
+        assert!((last["total_oz"].as_f64().unwrap() - poured).abs() < 1.0);
+        assert!(last["say"].as_str().unwrap().contains("End of year"));
+        // The spots to drill next are the engine's.
+        let spot = &where_next(&p.model(), 1.0, 2.6, 5)[0];
+        assert_eq!(v["next"][0]["x"].as_f64().unwrap(), spot.x);
+        assert!(v["plan"]["path"].as_array().unwrap().len() > 1);
+        assert!(v["section"]["sx"].is_number());
+    }
+
+    #[test]
+    fn two_holes_are_not_enough_to_size_a_deposit() {
+        let mut p = Project::demo();
+        let t = p.tables.iter_mut().find(|t| t.name == "collars").unwrap();
+        t.rows.truncate(2);
+        let h = page(&p, &q(&[])).into_string();
+        assert!(h.contains("Too few holes to size a deposit"));
+        assert!(!h.contains("ounces of gold"));
     }
 }

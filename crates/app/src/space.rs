@@ -101,7 +101,7 @@ main{padding:0;max-width:none}
 .wkey{left:16px;pointer-events:none}.wchart{right:16px;width:340px}
 .wkey:empty,.wchart:empty{display:none}
 .wkey b,.wchart b{display:block;margin-bottom:4px;font-size:13px}
-.wkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-2px}
+.wkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-2px;box-shadow:inset 0 0 0 1px #0000002e}
 .wchart svg{width:100%;display:block}
 .tool .ctl{margin-bottom:6px}
 .tool .row{font-size:13px;color:var(--ink)}
@@ -110,10 +110,17 @@ button.bar{display:grid;grid-template-columns:30px 1fr 40px;gap:8px;align-items:
 button.bar i{display:block;height:9px;border-radius:5px;background:var(--panel2)}
 button.bar em{display:block;height:9px;border-radius:5px;background:#e8283f}button.bar em.done{background:#10203a}
 [data-view=tenement] .wchart{width:270px}
+[data-view=deposit] .wchart{width:270px}
+[data-view=deposit] button.bar em{background:#c3d2f5}[data-view=deposit] button.bar em.on{background:var(--acc)}
+.tool .fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-bottom:8px;font-size:12px;color:var(--muted)}
+.tool .fields input{width:100%}
+.tool details{margin-top:8px;font-size:13px}.tool summary{cursor:pointer;color:var(--acc);font-weight:600}
+.tool h3{font-size:13.5px;margin:6px 0 2px}.tool .do p.small{margin:2px 0}
 .nogl{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .proofs{max-width:1500px;margin:0 auto;padding:22px 20px 48px}
 .proofs>h2:first-child{font-size:20px;margin:0 0 4px}
 .proofs svg.map text{fill:#44506a}
+.proofs svg.map{display:block;max-width:900px;margin:0 auto}
 svg.map{background:#f4f7fd}
 .proofs table.t td{border-bottom-color:var(--line)}
 .proofs table.t tr:hover td{background:var(--panel2)}
