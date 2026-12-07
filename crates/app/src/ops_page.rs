@@ -20,6 +20,8 @@ const RETURNS: &str = "monthly_returns";
 const SURVEY: &str = "pit_survey";
 const GROUND: &str = "disturbance";
 const PLAN: &str = "closure_plan";
+/// Every table the checks read: loading any of them shows your own checks.
+pub const INPUTS: [&str; 4] = [RETURNS, SURVEY, GROUND, PLAN];
 
 /// The fixed seed of the error draws: the same returns give the same ranges.
 const SEED: u64 = 20_261_207;

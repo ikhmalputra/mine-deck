@@ -237,6 +237,13 @@ Limits of E12 and E13:
 
 ### Processing centre (`/processing`)
 
+Until you load drill holes or assays, the centre opens on the real Selinsing plant (`mine.rs`).
+It names the route the Selinsing replay settles on (E17), the plant's last reported quarter and
+its E28 metal-balance check, and the 2019 feasibility study's NPV and IRR as E24 recomputes them
+from Table 22.3. It shows no plant balance, because Selinsing's grind and hardness are not
+public. It ends with the data to ask PMC for. A tab, a setting or `?practice=1` opens the four
+tabs below on the demo.
+
 Four tabs. The gold tab opens on the plant running (`goldsim.js`, data from
 `/processing/gold.json`): ore through crusher and mill (Bond power, and the grind coarsening if
 the tonnage outruns it), gravity, six carbon-in-leach tanks and elution to a gold room where
@@ -342,6 +349,10 @@ Limits of E21 and E22:
 
 ### Operations (`/operations`)
 
+Until you load any of the four tables below, the page opens on Selinsing (`mine.rs`). It checks
+the last reported quarter with E28 and says, for each step below, that public data cannot check
+it and which tables it needs. A setting or `?practice=1` opens the steps on the demo.
+
 One question, "is the mine delivering?", in three steps (`ops_page.rs`). Each gives an answer, how
 far to trust it, and the one thing to do next. The data are four tables, loaded as CSV in the Data
 centre; the sliders under "What the error bars assume" set every error.
@@ -429,7 +440,8 @@ drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and dup
 holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
 find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
 Screens that use the demo show a "Demo data" banner; Discovery and the 3-D Exploration view carry
-the label on the scene instead. The Deck's one spot and the Selinsing screen use public data only. No number from the demo is a real measurement.
+the label on the scene instead. The Deck's one spot and the Selinsing screens in Exploration, Processing and Operations use
+public data only. No number from the demo is a real measurement.
 
 ## How it is built
 

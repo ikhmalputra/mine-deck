@@ -21,6 +21,7 @@ mod home;
 mod journey;
 mod layout;
 mod live;
+mod mine;
 mod minerals_page;
 mod ops_page;
 mod peninsula;
@@ -57,6 +58,12 @@ type Q = Query<HashMap<String, String>>;
 
 fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String> {
     Html(layout::page(nav, title, &p.name, p.demo, body).into_string())
+}
+
+/// A screen that shows one real place holds public data only: no demo name or banner.
+fn on_place(p: &Project, nav: Nav, title: &str, real: bool, body: maud::Markup) -> Html<String> {
+    let name = if real { "Public data" } else { &p.name };
+    Html(layout::page(nav, title, name, p.demo && !real, body).into_string())
 }
 
 async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -139,7 +146,14 @@ async fn replay(State(s): State<Shared>) -> Html<String> {
 
 async fn operations(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Operations, "Operations", ops_page::page(&p, &q))
+    let body = place::operations(&p, &q);
+    on_place(
+        &p,
+        Nav::Operations,
+        "Operations",
+        place::real_ops(&p, &q),
+        body,
+    )
 }
 
 async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -217,11 +231,14 @@ async fn gold_json(State(s): State<Shared>, Query(q): Q) -> Response {
 
 async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
+    let q = with_saved(&p, &q);
+    let body = place::processing(&p, &q);
+    on_place(
         &p,
         Nav::Processing,
         "Processing centre",
-        processing::page(&p, &with_saved(&p, &q)),
+        place::real_mine(&p, &q),
+        body,
     )
 }
 
@@ -650,6 +667,30 @@ mod tests {
             .await
             .0
             .contains("<b>Demo data.</b>"));
+    }
+
+    #[tokio::test]
+    async fn processing_and_operations_show_the_demo_banner_only_in_practice() {
+        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let pages = [
+            processing(State(s.clone()), Query(q(&[]))).await.0,
+            operations(State(s.clone()), Query(q(&[]))).await.0,
+        ];
+        for h in &pages {
+            assert!(!h.contains("<b>Demo data.</b>") && !h.contains(">Demo tenement"));
+            assert!(h.contains("Public data"));
+        }
+        let practice = [
+            processing(State(s.clone()), Query(q(&[("practice", "1")])))
+                .await
+                .0,
+            operations(State(s.clone()), Query(q(&[("practice", "1")])))
+                .await
+                .0,
+        ];
+        for h in &practice {
+            assert!(h.contains("<b>Demo data.</b>"));
+        }
     }
 
     #[tokio::test]

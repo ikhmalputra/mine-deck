@@ -1,5 +1,5 @@
-//! The two screens that are pinned to one real place: the Deck's spot to test
-//! and the Exploration replay of the Selinsing mine, with their map.
+//! The screens that are pinned to one real place: the Deck's spot to test, and
+//! the Selinsing mine in Exploration, Processing and Operations.
 
 use std::collections::HashMap;
 
@@ -231,6 +231,29 @@ pub fn exploration(p: &Project, q: &HashMap<String, String>) -> Markup {
     crate::holes::page()
 }
 
+/// Processing: the real Selinsing plant until you have holes of your own or
+/// ask for the practice run, a tab or a setting.
+pub fn processing(p: &Project, q: &HashMap<String, String>) -> Markup {
+    if !real_mine(p, q) {
+        return crate::processing::page(p, q);
+    }
+    crate::mine::processing()
+}
+
+/// Operations shows Selinsing's reported quarter until you load any table its
+/// checks read, or ask for the practice run or a setting.
+pub fn real_ops(p: &Project, q: &HashMap<String, String>) -> bool {
+    q.is_empty() && !crate::ops_page::INPUTS.iter().any(|t| p.is_yours(t))
+}
+
+/// Operations: the Selinsing quarter, or the checks of your own tables.
+pub fn operations(p: &Project, q: &HashMap<String, String>) -> Markup {
+    if !real_ops(p, q) {
+        return crate::ops_page::page(p, q);
+    }
+    crate::mine::operations()
+}
+
 /// The one-place screens: two columns in the light look.
 pub const CSS: &str = r#"
 .place{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;max-width:1180px;margin:0 auto}
@@ -349,6 +372,70 @@ mod tests {
         ] {
             let h = exploration(&p, &query).into_string();
             assert!(h.contains("data-view=\"deposit\""), "{query:?}");
+        }
+    }
+
+    /// With nothing of your own loaded, Processing is the real Selinsing plant,
+    /// and its value is E24's own result on the 2019 study.
+    #[test]
+    fn processing_opens_on_selinsing_with_the_engines_numbers() {
+        let h = processing(&Project::demo(), &q(&[])).into_string();
+        let npv = format!(
+            "US${:.1} M",
+            mine_deck_engines::study::reproduce().npv / 1e3
+        );
+        for want in [
+            "Selinsing",
+            "234,007 t",
+            "88.77%",
+            "9,902 oz",
+            "Flotation to a saleable concentrate, for Selinsing",
+            npv.as_str(),
+            "href=\"/processing?practice=1\"",
+        ] {
+            assert!(h.contains(want), "{want}");
+        }
+        assert!(!h.contains("The gold plant, running"));
+    }
+
+    #[test]
+    fn practice_and_your_holes_keep_the_gold_plant() {
+        for (p, query) in [
+            (Project::demo(), q(&[("practice", "1")])),
+            (with_own(&["collars"]), q(&[])),
+        ] {
+            let h = processing(&p, &query).into_string();
+            assert!(h.contains("The gold plant, running"), "{query:?}");
+        }
+    }
+
+    /// With no returns of your own, Operations checks Selinsing's reported
+    /// quarter and names the tables the other checks need.
+    #[test]
+    fn operations_opens_on_selinsing_and_names_what_it_needs() {
+        let h = operations(&Project::demo(), &q(&[])).into_string();
+        for want in [
+            "Selinsing",
+            "9,902 oz",
+            "= 9884 oz against 9902 oz reported",
+            "Not checkable from public data",
+            "name=pit_survey",
+            "href=\"/operations?practice=1\"",
+        ] {
+            assert!(h.contains(want), "{want}");
+        }
+        assert!(!h.contains("What the error bars assume"));
+    }
+
+    #[test]
+    fn practice_and_your_returns_keep_the_checks() {
+        for (p, query) in [
+            (Project::demo(), q(&[("practice", "1")])),
+            (with_own(&["monthly_returns"]), q(&[])),
+            (with_own(&["disturbance"]), q(&[])),
+        ] {
+            let h = operations(&p, &query).into_string();
+            assert!(h.contains("What the error bars assume"), "{query:?}");
         }
     }
 }
