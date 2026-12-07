@@ -9,6 +9,7 @@
 
 pub mod cascade;
 pub mod cil;
+pub mod claims;
 pub mod comminution;
 pub mod datums;
 pub mod drillhole;
