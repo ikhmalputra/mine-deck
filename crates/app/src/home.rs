@@ -28,12 +28,12 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "ref",
     ),
     ("E11", "Block store", "Data", "rule"),
-    ("E12", "Resource classification", "Exploration", "planned"),
+    ("E12", "Resource classification", "Exploration", "screen"),
     (
         "E13",
         "Mining and processing method ranking",
         "Exploration",
-        "planned",
+        "screen",
     ),
     (
         "E14",

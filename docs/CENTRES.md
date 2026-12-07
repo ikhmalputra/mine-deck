@@ -176,6 +176,35 @@ Below the scene, folded away:
   model predicts it will cut and how far it is from existing data. Planned holes go into a
   `planned_holes` table for export.
 
+Above the fold, two cards:
+
+- **Resource classes** (E12, `/exploration/classes`): each kriged block above the cut-off is
+  Measured, Indicated or Inferred (UNFC 221, 222, 223) by its slope of regression and how many
+  holes lie within a distance of it (to start: 3 within 35 m, 2 within 60 m, 1 within 100 m). A block reached only by the second search pass is at best Inferred. The
+  starting thresholds are assumptions; PMC's geologists save their own, and the journey's step 3
+  uses them. No Ore Reserve is shown: that needs at least a pre-feasibility study.
+- **Method** (E13, `/exploration/method`): hard screens first (no rare-earth mining in a
+  permanent forest reserve; no in-situ leaching without a proven confining floor and stable
+  slopes), then AHP weights (refused at a consistency ratio of 0.10 or more) and TOPSIS in 1,000
+  Monte Carlo runs: how often each method ranks first, and how that moves when one criterion
+  counts double. Gold ranks the routes E17 leaves in and never overrides its pick; if PMC's own
+  weights point elsewhere, step 4 says so and loses a level of confidence.
+
+Limits of E12 and E13:
+
+- The deck proposes classes. Only a Competent Person classifies for public reporting.
+- E12 does not test the prospects for eventual economic extraction, use simulation spread (there
+  is no simulation yet) or smooth blocks into domains. Rare earths are not classified: their
+  estimate is a bootstrap of auger holes, with no block model.
+- UNFC codes are from the CRIRSCO to UNFC bridging document of 1 May 2015, matching GSEU's 2024
+  training notes. The 2025 update has not been read (unece.org refuses automated fetches).
+- AHP reproduces Saaty's (2008) drinks example. The TOPSIS case is Hwang and Yoon's fighter
+  example quoted from memory, checked against an independent calculation, not against the book.
+- The rare-earth methods' costs, recoveries and harm scores, and every weight until PMC's
+  workshop, are assumptions. The screens rest on a ministerial statement and on reviews, not on
+  the text of a regulation, and set no slope angle or permeability limit.
+- Open pit against underground is not compared: there are no underground costs.
+
 ### Processing centre (`/processing`)
 
 Four tabs. The gold tab opens on the plant running (`goldsim.js`, data from
@@ -344,15 +373,16 @@ Every result carries a badge:
 
 - **reference-checked**: the engine reproduces a published reference to a stated tolerance
   (E1, E2, E4, E10 against the Isaaks & Srivastava (1989) ordinary-kriging example (592.7 ppm,
-  variance 8.96), E16, E19 cascade against Kremser, E20, E24, E25, E26, E27, E33; `mine-deck check`
-  runs every engine's check).
-  E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
-  is still to be added.
+  variance 8.96), E13 AHP against Saaty, E16, E19 cascade against Kremser, E20, E24, E25, E26, E27,
+  E33; `mine-deck check` runs every engine's check).
+  E10's 3-D rotation and block kriging also match GSLIB `kt3d` to 1e-5; its variogram fitting is
+  tested on its properties.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
   full published regression is still to be added (E3 QA/QC, E11 project file, E17 plant balance,
   E18 front-end balance; E8, exact only when there is no walking; E28 royalty audit, E29 lot
   balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
+  E12 classes, E13 method ranking,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
   battery, E21 and E22 on the testwork named above, E30 closure imagery, E31 watch, E34 on
   synthetic holes).
@@ -405,7 +435,8 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 
 1. E11: the Postgres store, signed files, and block columns for domain, geomet and class.
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
-3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
+3. E12: read the 2025 bridging update; simulation spread once E10 simulates. E13: PMC's weights,
+   testwork figures for the rare-earth methods, and open pit against underground.
 4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE
    twin on a public Malaysian clay profile.
 5. Real public data in place of the demo tenement.

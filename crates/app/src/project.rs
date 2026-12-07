@@ -4,6 +4,7 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use mine_deck_engines::classification::Support;
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
 use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
 use mine_deck_engines::kriging::{self, Anisotropic, CrossValidation, Variogram};
@@ -98,6 +99,8 @@ pub struct Model {
     /// 2 = the wider second pass, 0 = kriging found too few data and the
     /// block keeps its inverse-distance grade (or is not estimated).
     pub pass: Vec<u8>,
+    /// What supports each kriged block (E12); empty values elsewhere.
+    pub support: Vec<Option<Support>>,
 }
 
 impl Model {
@@ -473,8 +476,13 @@ fn build_model(d: &Drilling, method: Method) -> Model {
     let variogram = aniso.model;
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
-    let (grades, variance, pass) = match method {
-        Method::Idw => (idw, vec![None; blocks.len()], vec![0; blocks.len()]),
+    let (grades, variance, pass, support) = match method {
+        Method::Idw => (
+            idw,
+            vec![None; blocks.len()],
+            vec![0; blocks.len()],
+            vec![None; blocks.len()],
+        ),
         Method::Kriging => krige(&blocks, &composites, &hole_of, &variogram, &idw, search),
     };
     Model {
@@ -489,6 +497,7 @@ fn build_model(d: &Drilling, method: Method) -> Model {
         xval_ok,
         xval_idw,
         pass,
+        support,
     }
 }
 
@@ -669,7 +678,12 @@ fn krige(
     m: &Variogram,
     footprint: &[Option<f64>],
     radius: f64,
-) -> (Vec<Option<f64>>, Vec<Option<f64>>, Vec<u8>) {
+) -> (
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<u8>,
+    Vec<Option<Support>>,
+) {
     let wide = second_pass(m, radius);
     let b = Buckets::new(pts, wide.max(IDW.radius));
     let search = kriging::Search {
@@ -685,11 +699,13 @@ fn krige(
     let mut grades = Vec::with_capacity(blocks.len());
     let mut variance = Vec::with_capacity(blocks.len());
     let mut pass = Vec::with_capacity(blocks.len());
+    let mut support = Vec::with_capacity(blocks.len());
     for (n, f) in footprint.iter().enumerate() {
         if f.is_none() {
             grades.push(None);
             variance.push(None);
             pass.push(0);
+            support.push(None);
             continue;
         }
         let (x, y, z) = blocks.centre(n);
@@ -698,6 +714,11 @@ fn krige(
         let holes: Vec<usize> = idx.iter().map(|&k| hole_of[k]).collect();
         match krige_two_pass(&near, &holes, (x, y, z), m, [&search, &search2]) {
             Some((k, p)) => {
+                support.push(Some(Support {
+                    slope: k.slope,
+                    reach: reach(pts, hole_of, (x, y, z)),
+                    wide: p == 2,
+                }));
                 grades.push(Some(k.est.max(0.0)));
                 variance.push(Some(k.variance));
                 pass.push(p);
@@ -706,10 +727,32 @@ fn krige(
                 grades.push(*f);
                 variance.push(None);
                 pass.push(0);
+                support.push(None);
             }
         }
     }
-    (grades, variance, pass)
+    (grades, variance, pass, support)
+}
+
+/// Distance to the nearest sample of each of the three nearest holes, m.
+/// `hole` runs in order: a hole's samples are next to each other.
+fn reach(pts: &[Point], hole: &[usize], (x, y, z): (f64, f64, f64)) -> [f64; 3] {
+    let mut out = [f64::INFINITY; 3];
+    let mut best = f64::INFINITY;
+    for (i, p) in pts.iter().enumerate() {
+        best = best.min((p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2));
+        if hole.get(i + 1) != Some(&hole[i]) {
+            // The hole is done: slot its nearest sample in.
+            let mut d = best.sqrt();
+            for slot in &mut out {
+                if d < *slot {
+                    std::mem::swap(slot, &mut d);
+                }
+            }
+            best = f64::INFINITY;
+        }
+    }
+    out
 }
 
 /// Ground elevation from collar elevations: IDW of the six nearest collars.
@@ -730,4 +773,35 @@ pub fn collar_surface(collars: &[Xyz], x: f64, y: f64) -> f64 {
         (w + 1.0 / (dist * dist), z + e / (dist * dist))
     });
     z / w
+}
+
+#[cfg(test)]
+mod support_tests {
+    use super::*;
+
+    #[test]
+    fn reach_takes_each_holes_nearest_sample() {
+        let at = |x: f64| Point {
+            x,
+            y: 0.0,
+            z: 0.0,
+            grade: 1.0,
+        };
+        let pts = [at(90.0), at(30.0), at(40.0), at(20.0), at(10.0)];
+        let from = (0.0, 0.0, 0.0);
+        assert_eq!(reach(&pts, &[0, 0, 1, 2, 3], from), [10.0, 20.0, 30.0]);
+        assert_eq!(
+            reach(&pts[..2], &[0, 0], from),
+            [30.0, f64::INFINITY, f64::INFINITY]
+        );
+    }
+
+    #[test]
+    fn only_second_pass_blocks_are_marked_wide() {
+        let m = Project::demo().model();
+        assert!(m.support.iter().flatten().any(|s| s.wide));
+        for (s, pass) in m.support.iter().zip(&m.pass) {
+            assert_eq!(s.map(|s| s.wide), (*pass > 0).then_some(*pass == 2));
+        }
+    }
 }
