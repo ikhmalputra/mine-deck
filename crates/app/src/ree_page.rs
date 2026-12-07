@@ -418,9 +418,13 @@ fn stages(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) 
     )
 }
 
-fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) -> Markup {
+/// The base-case resource and its bootstrap realisations (none when entered by hand).
+fn resource(
+    s: &Settings,
+    data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>,
+) -> (Clay, Vec<Clay>) {
     let area = s.spacing * s.spacing;
-    let (base, reals): (Clay, Vec<Clay>) = match data.filter(|_| s.from_data) {
+    match data.filter(|_| s.from_data) {
         Some(h) => {
             let refs: Vec<&[ClayInterval]> = h.iter().map(|x| x.3.as_slice()).collect();
             (
@@ -429,7 +433,84 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
             )
         }
         None => (hand_clay(s), Vec::new()),
-    };
+    }
+}
+
+/// One NPV per realisation: the resource drawn with its own basket price.
+fn npvs(s: &Settings, base: &Clay, reals: &[Clay]) -> Vec<f64> {
+    (0..REALISATIONS)
+        .map(|i| {
+            let c = reals.get(i as usize).copied().unwrap_or(*base);
+            let mut rng = Realisation {
+                index: i,
+                seed: SEED,
+            }
+            .stream("E23 basket price");
+            let price =
+                s.basket * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
+            npv_of(s, &c, price).0
+        })
+        .collect()
+}
+
+/// What the journey reads: the auger resource, the front end, the SX design
+/// and the money, on the REE page's own settings.
+pub struct Outlook {
+    pub holes: usize,
+    pub cutoff: f64,
+    pub base: Clay,
+    pub reals: Vec<Clay>,
+    pub fe: ree::FrontEndResult,
+    /// Share of the thorium that may follow the REE before the MREC reaches 1 Bq/g.
+    pub th_limit: Option<f64>,
+    pub th_to_mrec: f64,
+    pub pair: &'static str,
+    pub stages: (usize, usize),
+    pub npvs: Vec<f64>,
+    pub summary: Option<economics::NpvSummary>,
+    pub basket: f64,
+    pub break_even: Option<f64>,
+}
+
+/// None without auger samples, or with no clay above the cut-off.
+pub fn outlook(p: &Project, q: &HashMap<String, String>) -> Option<Outlook> {
+    let data = holes(p)?;
+    let s = Settings::from(q, true).with_measured(measured(p));
+    if !s.from_data {
+        return None;
+    }
+    let (base, reals) = resource(&s, Some(&data));
+    if base.tonnes <= 0.0 {
+        return None;
+    }
+    let (_, _, fe) = npv_of(&s, &base, s.basket);
+    let th_limit = ree::th_share_at_limit(&FrontEnd {
+        treo_ppm: base.treo_ppm,
+        leachable: base.leachable,
+        dist: base.dist,
+        th_ppm: base.th_ppm,
+        ..s.fe
+    });
+    let npvs = npvs(&s, &base, &reals);
+    Some(Outlook {
+        holes: data.len(),
+        cutoff: s.cutoff,
+        th_limit,
+        th_to_mrec: s.fe.th_to_mrec,
+        pair: SPLITS[s.split].pair,
+        stages: stages(&s, Some(&data)),
+        summary: economics::summarise(&npvs),
+        break_even: break_even_basket(&s, &base),
+        basket: s.basket,
+        base,
+        reals,
+        fe,
+        npvs,
+    })
+}
+
+fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) -> Markup {
+    let (base, reals) = resource(s, data);
     if base.tonnes <= 0.0 {
         return html! { div.flash.err { "No clay is above this TREO cut-off. Lower the cut-off." } };
     }
@@ -442,20 +523,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         ..s.fe
     };
     let th_limit = ree::th_share_at_limit(&fe_used);
-    // One path per realisation: the resource drawn with its own basket price.
-    let npvs: Vec<f64> = (0..REALISATIONS)
-        .map(|i| {
-            let c = reals.get(i as usize).copied().unwrap_or(base);
-            let mut rng = Realisation {
-                index: i,
-                seed: SEED,
-            }
-            .stream("E23 basket price");
-            let price =
-                s.basket * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
-            npv_of(s, &c, price).0
-        })
-        .collect();
+    let npvs = npvs(s, &base, &reals);
     let sm = economics::summarise(&npvs);
     let verdict = match sm {
         Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),

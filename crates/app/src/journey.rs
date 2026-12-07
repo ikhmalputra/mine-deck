@@ -8,7 +8,8 @@ use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, ro
 use mine_deck_platform::Realisation;
 
 use crate::project::{self, Project};
-use crate::{data, discovery, exploration, peninsula, processing, route_page};
+use crate::store::num;
+use crate::{data, discovery, exploration, peninsula, processing, ree_page, route_page};
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
 const LON: (f64, f64) = (101.45, 102.05);
@@ -91,6 +92,245 @@ fn target_beyond(min_km: f64) -> Target {
         })
         .min_by(|a, b| a.rank.total_cmp(&b.rank))
         .expect("the corridor has land away from known sites")
+}
+
+/// The rare-earth rule, fixed before any check because there is no REE
+/// deposit list to learn from: Mesozoic granite, the source of the rare
+/// earths, on slopes of 5 to 25 degrees. Steeper ground sheds its clay;
+/// flatter ground is mostly alluvium. Assumed from South China practice.
+pub const REE_SLOPE: (f64, f64) = (5.0, 25.0);
+
+pub struct ReeTarget {
+    pub cell: usize,
+    pub lon: f64,
+    pub lat: f64,
+    /// Corridor cells that meet the rule, and all corridor cells.
+    pub fits: usize,
+    pub of: usize,
+}
+
+/// Among the corridor cells that meet the rule, the one with the least
+/// relief: weathering is deepest under subdued ground.
+pub fn ree_target() -> Option<ReeTarget> {
+    let m = peninsula::model();
+    let corridor: Vec<usize> = (0..m.cells.len())
+        .filter(|&k| {
+            let c = &m.cells[k];
+            (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat)
+        })
+        .collect();
+    let fits: Vec<usize> = corridor
+        .iter()
+        .copied()
+        .filter(|&k| {
+            m.cells[k].x[5] == 1.0 && (REE_SLOPE.0..=REE_SLOPE.1).contains(&m.cells[k].x[1])
+        })
+        .collect();
+    let best = *fits
+        .iter()
+        .min_by(|&&a, &&b| m.cells[a].x[2].total_cmp(&m.cells[b].x[2]))?;
+    Some(ReeTarget {
+        cell: best,
+        lon: m.cells[best].lon,
+        lat: m.cells[best].lat,
+        fits: fits.len(),
+        of: corridor.len(),
+    })
+}
+
+/// The rare-earths journey: the same five steps, on ion-adsorption clay.
+pub fn ree_steps(p: &Project) -> Vec<Step> {
+    let inputs: &'static [&'static str] = &["ree_auger", "settings:ree"];
+    let first = match ree_target() {
+        Some(t) => Step {
+            title: "Where to test",
+            answer: format!(
+                "Test the ground at {:.3}°N {:.3}°E. It is granite with a mean slope of {:.0}° and the most subdued relief in the corridor, where rare-earth clay forms and stays. {} of the corridor's {} cells meet the rule.",
+                t.lat, t.lon, peninsula::model().cells[t.cell].x[1], t.fits, t.of
+            ),
+            confidence: Confidence {
+                level: "low",
+                reason: "No list of rare-earth deposits exists to check the rule against, so it is a lead, not a find. JMG's rare-earth potential areas would check it.".into(),
+            },
+            next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in step 2.".into(),
+            source: format!(
+                "Expert rule fixed before any check: Mesozoic granite (world geology map) on {:.0} to {:.0} degree slopes (Copernicus GLO-90), least relief first",
+                REE_SLOPE.0, REE_SLOPE.1
+            ),
+            working: "/discovery",
+            inputs: &[],
+        },
+        None => Step {
+            title: "Where to test",
+            answer: "No granite on gentle slopes lies in the corridor, so the rule points nowhere here.".into(),
+            confidence: Confidence { level: "low", reason: "The rule found no ground.".into() },
+            next: "Widen the search beyond the corridor.".into(),
+            source: "Expert rule: Mesozoic granite on gentle slopes".into(),
+            working: "/discovery",
+            inputs: &[],
+        },
+    };
+    let loaded = p.table(ree_page::TABLE).filter(|t| !t.rows.is_empty());
+    let o = ree_page::outlook(p, &p.saved("ree"));
+    let not_yet =
+        |title: &'static str, working: &'static str, inputs: &'static [&'static str]| Step {
+            title,
+            answer: if loaded.is_none() {
+                "Not yet known: no clay auger samples are loaded."
+            } else {
+                "Not yet known: no clay is above the TREO cut-off."
+            }
+            .into(),
+            confidence: Confidence {
+                level: "low",
+                reason: "There is nothing to work on yet.".into(),
+            },
+            next: "Load clay auger samples as ree_auger in step 2.".into(),
+            source: "E18 clay resource".into(),
+            working,
+            inputs,
+        };
+    // Step 2: the samples, and the gaps that would bias the answer.
+    let data_step = match loaded {
+        Some(t) => {
+            let gaps = |c: &str| {
+                t.col(c).map_or(t.rows.len(), |i| {
+                    t.rows.iter().filter(|r| num(&r[i]).is_none()).count()
+                })
+            };
+            let (leach, th) = (gaps("leach_pct"), gaps("th_ppm"));
+            let holes = ree_page::holes(p).map_or(0, |h| h.len());
+            Step {
+                title: "Your data",
+                answer: format!(
+                    "{} auger intervals from {holes} holes. {}",
+                    t.rows.len(),
+                    if leach + th == 0 { "Every interval has its leachable share and thorium.".to_string() } else { format!("{leach} intervals have no leachable share and {th} no thorium; they count as zero.") }
+                ),
+                confidence: Confidence {
+                    level: if leach + th == 0 && holes >= 10 { "fair" } else { "low" },
+                    reason: "No rare-earth standards or blanks are loaded, so the lab's accuracy is not checked.".into(),
+                },
+                next: if leach + th > 0 {
+                    "Ask the lab for the missing leachable shares and thorium, then reload the table.".into()
+                } else {
+                    "Send certified rare-earth standards and blanks with the next auger batch.".into()
+                },
+                source: "The ree_auger table, interval by interval".into(),
+                working: "/data",
+                inputs: &["ree_auger"],
+            }
+        }
+        None => not_yet("Your data", "/data", &["ree_auger"]),
+    };
+    let Some(o) = o else {
+        let mut steps = vec![
+            first,
+            data_step,
+            not_yet("What is there", "/processing?tab=ree", inputs),
+            not_yet("How to process it", "/processing?tab=ree", inputs),
+            not_yet("Is it worth it", "/processing?tab=ree", inputs),
+        ];
+        cap_the_call(&mut steps);
+        return steps;
+    };
+    // Step 3: contained rare-earth oxide, from the bootstrap of the holes.
+    let mut treo: Vec<f64> = o
+        .reals
+        .iter()
+        .map(|c| c.tonnes * c.treo_ppm / 1e6)
+        .collect();
+    treo.sort_by(f64::total_cmp);
+    let pc = |q: f64| {
+        if treo.is_empty() {
+            o.base.tonnes * o.base.treo_ppm / 1e6
+        } else {
+            percentile(&treo, q)
+        }
+    };
+    let (low, mid, high) = (pc(0.1), pc(0.5), pc(0.9));
+    let spread = high / low.max(1.0);
+    let there = Step {
+        title: "What is there",
+        answer: format!(
+            "About {} t of rare-earth oxide in {} t of clay at {:.0} ppm. There is a 9 in 10 chance of at least {} t and a 1 in 10 chance of more than {} t.",
+            crate::svg::short(mid), crate::svg::short(o.base.tonnes), o.base.treo_ppm, crate::svg::short(low), crate::svg::short(high)
+        ),
+        confidence: Confidence {
+            level: match spread {
+                s if s < 1.5 => "good",
+                s if s < 3.0 => "fair",
+                _ => "low",
+            },
+            reason: format!("From {} auger holes, the high case is {spread:.1} times the low case.", o.holes),
+        },
+        next: "Auger between the holes to narrow the range, and twin a few with core to check the auger grades.".into(),
+        source: format!("E18 clay resource: {} resamples of the auger holes at a {:.0} ppm TREO cut-off", o.reals.len(), o.cutoff),
+        working: "/processing?tab=ree",
+        inputs,
+    };
+    // Step 4: the front end, its thorium, and the SX battery.
+    let th_ok = o.fe.th_bq_g < 1.0;
+    let process = Step {
+        title: "How to process it",
+        answer: format!(
+            "Desorb the clay with ammonium sulfate, remove the aluminium and precipitate a mixed carbonate: about {:.0}% of the rare earths reach it, {:.0} t of oxide a year. Separating {} then takes about {} SX stages ({} extraction, {} scrub).",
+            o.fe.overall * 100.0, o.fe.mrec_treo, o.pair, o.stages.0 + o.stages.1, o.stages.0, o.stages.1
+        ),
+        confidence: Confidence {
+            level: if th_ok { "fair" } else { "low" },
+            reason: format!(
+                "The carbonate carries {:.2} Bq/g of thorium, {} the 1 Bq/g limit, if {:.1}% of the clay's thorium follows the rare earths{}. That share is assumed until the leach solution is assayed.",
+                o.fe.th_bq_g,
+                if th_ok { "under" } else { "over" },
+                o.th_to_mrec * 100.0,
+                o.th_limit.map_or(String::new(), |l| format!("; it stays under up to {:.2}%", (l * 100.0).min(100.0)))
+            ),
+        },
+        next: "Run a column desorption leach on a bulk auger sample and assay the solution for rare earths, aluminium and thorium.".into(),
+        source: format!("E18 front end and E19 SX design (McCabe–Thiele) for the {} split", o.pair),
+        working: "/processing?tab=ree",
+        inputs: &["ree_auger", "sx_distribution", "settings:ree"],
+    };
+    // Step 5: the money, and the call.
+    let worth = match o.summary {
+        Some(s) => {
+            let (call, next) = match s.p_positive {
+                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up the basket price with an offtake and capital with quotes."),
+                x if x >= 0.5 => ("Test more before you commit", "Do the auger infill in step 3 and the column leach in step 4 first; they narrow the range most."),
+                _ => ("Walk away", "Stop spending here and test the next target from step 1."),
+            };
+            Step {
+                title: "Is it worth it",
+                answer: format!(
+                    "{call}. The middle case is worth {} today, and {:.0}% of {} simulated futures make money. {}",
+                    processing::money(s.p50),
+                    s.p_positive * 100.0,
+                    o.npvs.len(),
+                    match o.break_even {
+                        Some(b) => format!("It breaks even at a basket price of US${b:.0}/kg, against US${:.0}/kg assumed.", o.basket),
+                        None => "It never breaks even, at any basket price up to US$2,000/kg.".into(),
+                    }
+                ),
+                confidence: Confidence {
+                    level: match s.p_positive {
+                        x if x >= 0.9 => "good",
+                        x if x >= 0.6 => "fair",
+                        _ => "low",
+                    },
+                    reason: format!("The worst tenth of futures average {}.", processing::money(s.cvar10)),
+                },
+                next: next.into(),
+                source: "E24 cash flow with Malaysian capital allowances and the ECER investment tax allowance, run on every resample of the resource with an uncertain basket price (E23)".into(),
+                working: "/processing?tab=ree",
+                inputs,
+            }
+        }
+        None => not_yet("Is it worth it", "/processing?tab=ree", inputs),
+    };
+    let mut steps = vec![first, data_step, there, process, worth];
+    cap_the_call(&mut steps);
+    steps
 }
 
 /// P(X >= k) for X ~ Binomial(n, p): how often guessing does at least this well.
@@ -597,11 +837,16 @@ fn checklist(p: &Project) -> Markup {
     }
 }
 
-pub fn page(p: &Project) -> Markup {
-    let steps = steps(p);
+pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
+    let ree = q.get("c").is_some_and(|c| c == "ree");
+    let steps = if ree { ree_steps(p) } else { steps(p) };
     html! {
         h1 { "Lipis corridor, Pahang" }
         p.lede { "From open data to a decision in five steps. Each step gives an answer, how far to trust it, and the one thing to do next." }
+        nav.tabs {
+            a href="/?c=gold" class=[(!ree).then_some("on")] { "Gold" }
+            a href="/?c=ree" class=[ree.then_some("on")] { "Rare earths" }
+        }
         div.journey {
             @for (i, s) in steps.iter().enumerate() {
                 section.card.step {
@@ -679,7 +924,7 @@ mod tests {
         assert_eq!(basis(&p, s[2].inputs), "your data");
         assert_eq!(basis(&p, s[1].inputs), "demo data");
         assert_eq!(basis(&p, &["assays", "qaqc"]), "partly yours");
-        let h = page(&p).into_string();
+        let h = page(&p, &HashMap::new()).into_string();
         assert!(h.contains("yours") && h.contains("not loaded"), "{h}");
     }
 
@@ -779,6 +1024,80 @@ mod tests {
     }
 
     #[test]
+    fn ree_journey_walks_the_same_five_steps() {
+        let p = Project::demo();
+        let s = ree_steps(&p);
+        let titles: Vec<_> = s.iter().map(|s| s.title).collect();
+        let gold: Vec<_> = steps(&p).iter().map(|s| s.title).collect();
+        assert_eq!(titles, gold);
+        for st in &s {
+            assert!(!st.answer.is_empty() && !st.next.is_empty() && !st.source.is_empty());
+            assert!(["low", "fair", "good"].contains(&st.confidence.level));
+        }
+        // No REE deposit list exists to check the rule, so step 1 never claims more than low.
+        assert_eq!(s[0].confidence.level, "low");
+        let t = ree_target().expect("granite on gentle slopes in the corridor");
+        let c = &peninsula::model().cells[t.cell];
+        assert_eq!(c.x[5], 1.0, "not on Mesozoic granite");
+        assert!(
+            (REE_SLOPE.0..=REE_SLOPE.1).contains(&c.x[1]),
+            "slope {}",
+            c.x[1]
+        );
+        assert!(
+            s[0].answer
+                .contains(&format!("{:.3}°N {:.3}°E", t.lat, t.lon)),
+            "{}",
+            s[0].answer
+        );
+        assert!(
+            s[2].answer.contains("t of rare-earth oxide"),
+            "{}",
+            s[2].answer
+        );
+        assert!(s[3].answer.contains("SX stages"), "{}", s[3].answer);
+        assert!(
+            !s[3].confidence.reason.contains("up to 0%"),
+            "{}",
+            s[3].confidence.reason
+        );
+        assert!(s[4].answer.contains("breaks even"), "{}", s[4].answer);
+    }
+
+    #[test]
+    fn ree_steps_follow_the_auger_data_and_saved_settings() {
+        let mut p = Project::demo();
+        let before = ree_steps(&p);
+        // A saved basket price reaches step 5, which then counts as partly yours.
+        p.save_settings(
+            "ree",
+            &HashMap::from([("basket".to_string(), "15".to_string())]),
+        );
+        let after = ree_steps(&p);
+        assert_ne!(before[4].answer, after[4].answer);
+        assert_eq!(basis(&p, after[4].inputs), "partly yours");
+        // Without auger samples, steps 2 to 5 have nothing to say yet.
+        p.tables.retain(|t| t.name != ree_page::TABLE);
+        p.touch();
+        let none = ree_steps(&p);
+        for st in &none[1..] {
+            assert!(st.answer.starts_with("Not yet known"), "{}", st.answer);
+            assert_eq!(st.confidence.level, "low");
+        }
+    }
+
+    #[test]
+    fn the_page_switches_between_gold_and_rare_earths() {
+        let p = Project::demo();
+        let gold = page(&p, &HashMap::new()).into_string();
+        let ree = page(&p, &HashMap::from([("c".to_string(), "ree".to_string())])).into_string();
+        assert!(gold.contains("href=\"/?c=ree\"") && ree.contains("href=\"/?c=gold\""));
+        assert!(ree.contains("breaks even") && !gold.contains("breaks even"));
+        // The checklist names the REE inputs too.
+        assert!(gold.contains(ree_page::TABLE) && gold.contains(ree_page::D_TABLE));
+    }
+
+    #[test]
     fn step_three_names_the_best_spot_to_drill() {
         let p = Project::demo();
         let best = &exploration::where_next(&p.model(), 0.5, 2.6, 1)[0];
@@ -869,7 +1188,7 @@ mod tests {
 
     #[test]
     fn the_page_shows_every_step_and_labels_the_demo() {
-        let h = page(&Project::demo()).into_string();
+        let h = page(&Project::demo(), &HashMap::new()).into_string();
         for t in ["Where to test", "Is it worth it", "Next", "See the working"] {
             assert!(h.contains(t), "missing {t}");
         }

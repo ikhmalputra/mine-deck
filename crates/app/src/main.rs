@@ -46,9 +46,9 @@ fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String
     Html(layout::page(nav, title, &p.name, p.demo, body).into_string())
 }
 
-async fn home(State(s): State<Shared>) -> Html<String> {
+async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Deck, "Lipis corridor", journey::page(&p))
+    render(&p, Nav::Deck, "Lipis corridor", journey::page(&p, &q))
 }
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
@@ -449,7 +449,9 @@ mod tests {
     fn every_centre_renders_on_the_demo_tenement() {
         let p = Project::demo();
         let empty = HashMap::new();
-        assert!(journey::page(&p).into_string().contains("Where to test"));
+        assert!(journey::page(&p, &HashMap::new())
+            .into_string()
+            .contains("Where to test"));
         assert!(home::engines()
             .into_string()
             .contains("Engine reference checks"));
