@@ -860,6 +860,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         " " (s.confidence.reason)
                     }
                     p { b { "Next: " } (s.next) }
+                    @if i == 0 {
+                        @let c = if ree { "ree" } else { "gold" };
+                        p.small { "Field plan for this cell: " a href={ "/field-plan.csv?c=" (c) } { "CSV for the lab and the deck" } " · " a href={ "/field-plan.gpx?c=" (c) } { "GPX for a handheld GPS" } }
+                    }
                     p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
                     @if s.title == "Your data" { (checklist(p)) }
                 }

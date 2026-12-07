@@ -12,6 +12,7 @@ mod data;
 mod demo;
 mod discovery;
 mod exploration;
+mod field;
 mod home;
 mod journey;
 mod layout;
@@ -267,6 +268,31 @@ async fn data_reset(State(s): State<Shared>) -> Redirect {
     Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
 }
 
+async fn field_csv(Query(q): Q) -> Response {
+    field_file(&q, "csv")
+}
+
+async fn field_gpx(Query(q): Q) -> Response {
+    field_file(&q, "gpx")
+}
+
+fn field_file(q: &HashMap<String, String>, kind: &str) -> Response {
+    match field::file(q.get("c").map_or("gold", String::as_str), kind) {
+        Some((name, ct, body)) => (
+            [
+                (header::CONTENT_TYPE, ct.to_string()),
+                (
+                    header::CONTENT_DISPOSITION,
+                    format!("attachment; filename=\"{name}\""),
+                ),
+            ],
+            body,
+        )
+            .into_response(),
+        None => (StatusCode::NOT_FOUND, "no target for a field plan").into_response(),
+    }
+}
+
 async fn export(State(s): State<Shared>, Path(name): Path<String>) -> Response {
     let p = s.read().expect("lock");
     let name = name.trim_end_matches(".csv");
@@ -348,6 +374,8 @@ async fn main() {
     let app = Router::new()
         .route("/", get(home))
         .route("/engines", get(engines))
+        .route("/field-plan.csv", get(field_csv))
+        .route("/field-plan.gpx", get(field_gpx))
         .route("/engines/claims", get(claims))
         .route("/discovery", get(discovery))
         .route("/data", get(data_page))
