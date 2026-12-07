@@ -149,7 +149,7 @@ pub fn malaysia(lon: f64, lat: f64) -> Option<Markup> {
     };
 
     Some(html! {
-        h3 { @if m.inside[k] { (peninsula::pct(rank)) " of " (region) } @else { "No rank here" } }
+        h3 { @if m.inside[k] { (peninsula::pct(rank).replacen('t', "T", 1)) " of " (region) } @else { "No rank here" } }
         p.where {
             (format!("{:.3}°N {:.3}°E", c.lat, c.lon))
             @if let Some(s) = states::at(c.lon, c.lat) { " · " (s) }
@@ -288,7 +288,7 @@ mod tests {
     fn the_best_spot_says_why_and_sends_you_to_sample_it() {
         let t = crate::journey::target();
         let h = malaysia(t.lon, t.lat).expect("a card").into_string();
-        assert!(h.contains("top 1% of Peninsular Malaysia"), "{h}");
+        assert!(h.contains("<h3>Top 1% of Peninsular Malaysia"), "{h}");
         for why in [
             "Elevation",
             "Slope",
