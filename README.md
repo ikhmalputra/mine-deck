@@ -24,7 +24,7 @@ The app has four centres, each opening on a live view: **Discovery** (the teneme
 evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
 where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
 controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
-**Exploration** (real drill holes at Selinsing on a satellite picture; for your holes, the deposit in 3-D, plan and
+**Exploration** (for your holes, the deposit in 3-D, plan and
 section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
 plant and the rare-earth SX plant running live; route selection, mass balance, power and
 reagents, cash flow and NPV range).
@@ -32,8 +32,9 @@ Every live view is drawn by one small WebGL renderer written for the app (`stage
 sky lighting, shadows, haze, forested hills and valleys around every site, a benched pit, an x-ray
 pass for the orebody), with the
 same HUD: caption, KPI tiles, legend, timeline and a slide-in Adjust drawer.
-See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
-such on every screen, until you import real data.
+See [`docs/CENTRES.md`](docs/CENTRES.md). It starts as a new company with no data. An invented
+sample tenement, labelled as such, is one click away. Real mines (Selinsing and others) are proof
+under "How we know". The path it follows is [`docs/JOURNEY.md`](docs/JOURNEY.md).
 
 ## Status
 

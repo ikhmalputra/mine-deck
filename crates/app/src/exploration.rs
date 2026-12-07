@@ -352,12 +352,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     // Kriging variance drives the spots, whichever method draws the blocks.
     let spots = where_next(&p.model(), s.cutoff, s.density, 5);
 
-    let source = match (p.is_yours("collars"), p.is_yours("assays")) {
-        (true, true) => ("yours", "Your data"),
-        (false, false) => ("demo", "Demo data: invented deposit, not a real place"),
-        // A project with the demo tables still behind the other half.
-        _ if p.demo => ("demo", "Part yours, part demo data"),
-        _ => ("yours", "Your data"),
+    let source = if p.demo {
+        ("demo", "Demo data: invented deposit, not a real place")
+    } else {
+        ("yours", "Your data")
     };
     let p50 = pc(&oz, 0.5);
     let near = gt

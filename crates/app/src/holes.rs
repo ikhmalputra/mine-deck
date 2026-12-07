@@ -483,7 +483,7 @@ pub fn page() -> Markup {
         panel: html! {
             nav.places {
                 a href="/exploration/replay" { "Has our engine been tested? →" }
-                a href="/exploration?practice=1" { "Practice with an invented deposit →" }
+                (crate::place::sample_button("/exploration"))
             }
             p.small.muted { "Buffalo Reef, Selinsing gold mine, " (states::at(lon, lat).unwrap_or("Pahang")) " · about " (format!("{lat:.2}°N {lon:.2}°E, {near:.1} to {far:.1} km north of the listed Selinsing mine point")) }
             h1 { (all.len()) " holes drilled here in 2025 and 2026" }
@@ -754,7 +754,7 @@ mod tests {
             "hole MBRRC578 differ by 134 m",
             "16 more holes",
             "href=\"/exploration/replay\"",
-            "href=\"/exploration?practice=1\"",
+            "action=\"/sample\"",
             "name=\"min\"",
             "data-show=\"planned\"",
             "<svg",

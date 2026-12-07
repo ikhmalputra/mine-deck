@@ -173,6 +173,12 @@ impl Project {
         Project::from_parts(name, true, tables, log, Vec::new())
     }
 
+    /// A new company's project: nothing loaded, nothing invented.
+    pub fn company() -> Self {
+        let name = "Your company".into();
+        Project::from_parts(name, false, Vec::new(), ChangeLog::default(), Vec::new())
+    }
+
     pub fn table(&self, name: &str) -> Option<&Table> {
         self.tables.iter().find(|t| t.name == name)
     }
@@ -775,6 +781,54 @@ pub fn collar_surface(collars: &[Xyz], x: f64, y: f64) -> f64 {
     z / w
 }
 
+/// What the server holds: the company's own project and the sample tenement.
+/// Pages read whichever is open; imports always go to the company.
+pub struct Desk {
+    pub company: Project,
+    pub sample: Project,
+    pub on_sample: bool,
+}
+
+/// A new company, with the sample tenement one click away.
+impl Default for Desk {
+    fn default() -> Self {
+        Desk {
+            company: Project::company(),
+            sample: Project::demo(),
+            on_sample: false,
+        }
+    }
+}
+
+impl Desk {
+    /// The company's project, opened, for a change that must be the company's.
+    pub fn company_mut(&mut self) -> &mut Project {
+        self.on_sample = false;
+        &mut self.company
+    }
+}
+
+impl std::ops::Deref for Desk {
+    type Target = Project;
+    fn deref(&self) -> &Project {
+        if self.on_sample {
+            &self.sample
+        } else {
+            &self.company
+        }
+    }
+}
+
+impl std::ops::DerefMut for Desk {
+    fn deref_mut(&mut self) -> &mut Project {
+        if self.on_sample {
+            &mut self.sample
+        } else {
+            &mut self.company
+        }
+    }
+}
+
 #[cfg(test)]
 mod support_tests {
     use super::*;
@@ -803,5 +857,32 @@ mod support_tests {
         for (s, pass) in m.support.iter().zip(&m.pass) {
             assert_eq!(s.map(|s| s.wide), (*pass > 0).then_some(*pass == 2));
         }
+    }
+}
+
+#[cfg(test)]
+mod desk_tests {
+    use super::*;
+
+    #[test]
+    fn a_new_company_starts_with_nothing_invented() {
+        let p = Project::company();
+        assert!(!p.demo);
+        assert!(p.tables.is_empty() && p.log.entries().is_empty());
+    }
+
+    #[test]
+    fn imports_go_to_the_company_even_from_the_sample() {
+        let mut d = Desk {
+            on_sample: true,
+            ..Desk::default()
+        };
+        assert!(d.demo, "the sample is the active project");
+        let csv = "sample_id,x,y,au_ppb\nS1,0,0,5\n";
+        crate::data::import(d.company_mut(), "soil", "replace", csv).expect("imports");
+        assert!(!d.on_sample && !d.demo, "the company is active again");
+        assert_eq!(d.tables.len(), 1, "no sample table came with it");
+        assert!(d.sample.table("soil").is_some_and(|t| t.rows.len() > 1));
+        assert!(!d.sample.is_yours("soil"), "the sample is untouched");
     }
 }

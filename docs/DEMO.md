@@ -1,46 +1,65 @@
-# The PMC demo script
+# The demo script: a new company from "where is it?" to the end of discovery
 
-This is the click-script for the Phase 0 demonstration. It follows the demo storyline in
-[PLAN.md](PLAN.md#demo-storyline-about-45-minutes), one row for each thing PMC sees.
+This is the click-script for the demonstration. It follows the stages J0–J9 in
+[JOURNEY.md](JOURNEY.md), one row for each thing the company sees. The H rows are "How we know":
+the engines on real mines and published references.
 
 Use it as the target for screen work:
 
 - Build only what a row needs.
 - Change a screen only to close a gap or to fix a row.
-- Close the gaps before you add a new engine. A test stops a new engine module while any gap stays.
+- Add a new engine only in the commit that closes the row that needs it. That commit also adds the
+  engine's name to `ENGINES_AT_FREEZE`.
 
 `cargo test` runs the script (`crates/app/src/demo_script.rs`). Each row with a URL must load, show
 the words in "Must show", and carry the data the row says:
 
-- **real:** public data only. The page has no demo label.
-- **demo:** the page shows invented data. This is a gap.
+- **real:** a new company's project, or public data. The page has no demo label.
+- **demo:** the sample tenement's invented data. The page shows the demo label. This is a gap.
 - **missing:** no page does this yet. The URL is —. This is a gap.
 
-When you close a gap, change its row. The test then checks the new page.
+The test serves a new company's empty project for real rows, and the sample tenement for demo
+rows. When you close a gap, change its row. The test then checks the new page.
 
 | Step | Beat | URL | Must show | Data |
 | --- | --- | --- | --- | --- |
-| 1.1 | The gold model over all of Malaysia | `/discovery` | `All Malaysia` | real |
-| 1.2 | Masks take out forest reserves, catchments and Krau | — | `forest reserves` | missing |
-| 1.3 | The tenement layer shows what is open | — | `tenement layer` | missing |
-| 2.1 | The Selinsing replay settles batch by batch | `/exploration/replay` | `Selinsing` | real |
-| 2.2 | The real holes at Selinsing | `/exploration` | `Buffalo Reef` | real |
-| 2.3 | The route selector: flotation, then Penjom's RIL and Raub's CIL | `/processing?tab=route` | `Penjom` | real |
-| 2.4 | Selinsing's route, last quarter and reproduced study | `/processing` | `Table 22.3` | real |
-| 2.5 | The DCF moves with each royalty scenario | `/processing?practice=1` | `Royalty` | demo |
-| 2.6 | The quarterly ounce check | `/operations` | `9,902 oz` | real |
-| 2.7 | A doré pour walked back to the ground | `/operations/lots` | `Pick a lot` | demo |
-| 3.1 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | demo |
-| 3.2 | The SX designer as β and O/A are dragged | `/processing?tab=ree` | `McCabe` | demo |
-| 3.3 | The thorium flag on the sludge | `/processing?tab=ree` | `Thorium` | demo |
-| 3.4 | The tornado puts the leachable fraction first | `/processing?tab=ree` | `What moves the NPV` | demo |
-| 3.5 | The SX designer against published batteries | `/engines/sx` | `CETEM` | real |
-| 4.1 | The VOI map: where to sample next | `/discovery?place=tenement` | `Demo tenement` | demo |
-| 4.2 | The synthetic-twin result: samples saved | — | `twins` | missing |
-| 5.1 | F-factors on the operator's returns | `/operations?practice=1` | `F3` | demo |
-| 5.2 | Claim checks on public figures | `/engines/claims` | `Bukit Ibam` | real |
-| 5.3 | The watch ranks real Kechau detections | `/operations/watch` | `Sungai Kechau` | real |
-| 5.4 | The NDVI series over Kuantan's bauxite land | `/operations/closure` | `Bukit Goh` | demo |
-| 6.1 | The scout transect and HVSR thickness | `/discovery?place=tenement` | `passive seismic` | demo |
-| 6.2 | A simulated rig hole streams MWD | — | `MWD` | missing |
-| 7.1 | The data list and the blind test for PMC | — | `blind test` | missing |
+| J0.1 | The gold model over all of Malaysia | `/discovery` | `All Malaysia` | real |
+| J0.2 | The one spot to test first for gold | `/` | `Test this spot first` | real |
+| J0.3 | The one spot to test first for rare earths | `/?c=ree` | `granite on the right slope` | real |
+| J0.4 | Masks split open ground, permit ground and no-go ground | — | `open ground` | missing |
+| J0.5 | A rare-earth score over all of Malaysia | — | `rare-earth score` | missing |
+| J1.1 | The permit path for the chosen state and commodity | — | `permit path` | missing |
+| J2.1 | The sample list for the first spot | `/field-plan.csv?c=gold` | `au_ppb` | real |
+| J2.2 | The desk study inside the licence | — | `desk study` | missing |
+| J3.1 | The first batch checked: QA/QC and what is loaded | `/` | `Your data` | demo |
+| J3.2 | Soil anomalies levelled and thresholded | — | `threshold` | missing |
+| J3.3 | Stream samples traced to their catchments | — | `catchment` | missing |
+| J3.4 | HVSR gives the depth to fresh rock | `/discovery?place=tenement` | `passive seismic` | demo |
+| J4.1 | Targets ranked, and where to sample next | `/discovery?place=tenement` | `Ranked targets` | demo |
+| J4.2 | The stage gate: the next stage's cost and its chance to pay | — | `stage gate` | missing |
+| J5.1 | A new company's Exploration says what to load first | `/exploration` | `No drill holes yet` | real |
+| J5.2 | The first holes and their intercepts | `/exploration` | `Significant intercepts` | demo |
+| J5.3 | The drill planner for the first target | — | `drill plan` | missing |
+| J5.4 | The discovery test on the first intercepts | — | `discovery test` | missing |
+| J5.5 | A rig hole streams MWD | — | `MWD` | missing |
+| J6.1 | The deposit with its range | `/exploration` | `How wide the range is` | demo |
+| J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | demo |
+| J6.3 | The next five holes, and when to stop | — | `next five holes` | missing |
+| J6.4 | Domains, top-cut and density | — | `top-cut` | missing |
+| J7.1 | A new company's Processing says what to test first | `/processing` | `No test work yet` | real |
+| J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | demo |
+| J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | demo |
+| J7.4 | The test-work planner | — | `test-work plan` | missing |
+| J7.5 | The rare-earth leach method | — | `in-situ` | missing |
+| J8.1 | What moves the rare-earth NPV | `/processing?tab=ree` | `What moves the NPV` | demo |
+| J8.2 | The pit shell and the schedule | — | `pit shell` | missing |
+| J8.3 | Price decks with ranges | — | `price deck` | missing |
+| J9.1 | The decision pack | — | `decision pack` | missing |
+| H1 | The Selinsing replay settles batch by batch | `/exploration/replay` | `Selinsing` | real |
+| H2 | The real holes at Selinsing | `/exploration?proof=selinsing` | `Buffalo Reef` | real |
+| H3 | The route selector on four Pahang mines | `/processing?tab=route` | `Penjom` | real |
+| H4 | Selinsing's route, last quarter and reproduced study | `/processing?proof=selinsing` | `Table 22.3` | real |
+| H5 | The quarterly ounce check | `/operations?proof=selinsing` | `9,902 oz` | real |
+| H6 | The SX designer against published batteries | `/engines/sx` | `CETEM` | real |
+| H7 | Claim checks on public figures | `/engines/claims` | `Bukit Ibam` | real |
+| H8 | The sample district scores the whole journey | — | `sample district` | missing |

@@ -1,19 +1,19 @@
 //! The demo script (`docs/DEMO.md`) is the target for every screen. These
 //! tests run it: each step's page must load and show what the script says,
-//! on the data the script says. While the script has gaps, no new engine
-//! module may land (review of 8 December 2026, findings 4 and 5).
+//! on the data the script says. A new engine module lands only in the commit
+//! that closes the script row that needs it (docs/JOURNEY.md).
 
 use std::io::{Read, Write};
 use std::net::{SocketAddr, TcpStream};
 use std::sync::{Arc, RwLock};
 
-use crate::project::Project;
+use crate::project::Desk;
 
 const SCRIPT: &str = include_str!("../../../docs/DEMO.md");
 const ENGINES: &str = include_str!("../../engines/src/lib.rs");
 
-/// The engine modules when the script was written. A new name here must
-/// wait until the script has no gaps.
+/// The engine modules the script allows. Add a name only in the commit that
+/// turns the script row needing it from missing or demo to real.
 const ENGINES_AT_FREEZE: &[&str] = &[
     "assure_checks",
     "beneficiation",
@@ -90,7 +90,9 @@ fn steps() -> Vec<Step> {
                 .map(str::trim)
                 .collect();
             let first = c.first()?;
-            if c.len() != 5 || !first.starts_with(|ch: char| ch.is_ascii_digit()) {
+            // An id is a letter and a digit: J0.1, H2.
+            let id = first.chars().nth(1).is_some_and(|ch| ch.is_ascii_digit());
+            if c.len() != 5 || !id {
                 return None;
             }
             Some(Step {
@@ -103,7 +105,7 @@ fn steps() -> Vec<Step> {
         .collect()
 }
 
-/// Steps the PMC demo cannot run on real or allowed data yet.
+/// Steps the script cannot run on real data yet.
 fn gaps() -> Vec<String> {
     steps()
         .into_iter()
@@ -112,8 +114,9 @@ fn gaps() -> Vec<String> {
         .collect()
 }
 
-/// Serve the app on a free port, in its own thread.
-fn serve() -> SocketAddr {
+/// Serve the app on a free port, in its own thread: a new company's desk, or
+/// the same desk with the sample tenement open.
+fn serve(sample: bool) -> SocketAddr {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
     let addr = listener.local_addr().expect("its address");
     listener.set_nonblocking(true).expect("non-blocking");
@@ -121,7 +124,11 @@ fn serve() -> SocketAddr {
         let rt = tokio::runtime::Runtime::new().expect("a runtime");
         rt.block_on(async {
             let l = tokio::net::TcpListener::from_std(listener).expect("tokio listener");
-            let app = crate::app(Arc::new(RwLock::new(Project::demo())));
+            let d = Desk {
+                on_sample: sample,
+                ..Desk::default()
+            };
+            let app = crate::app(Arc::new(RwLock::new(d)));
             axum::serve(l, app).await.expect("serve");
         });
     });
@@ -142,7 +149,7 @@ fn get(addr: SocketAddr, url: &str) -> (String, String) {
 fn every_step_shows_what_the_script_says_on_the_data_it_says() {
     let all = steps();
     assert!(all.len() >= 20, "the script has {} steps", all.len());
-    let addr = serve();
+    let (company, sample) = (serve(false), serve(true));
     let mut wrong = Vec::new();
     for s in &all {
         if s.data == "missing" {
@@ -154,6 +161,7 @@ fn every_step_shows_what_the_script_says_on_the_data_it_says() {
             }
             continue;
         }
+        let addr = if s.data == "demo" { sample } else { company };
         let (status, body) = get(addr, &s.url);
         let demo = DEMO_MARKS.iter().any(|m| body.contains(m));
         if !status.contains(" 200 ") {
@@ -195,7 +203,7 @@ fn no_new_engine_while_the_script_has_gaps() {
         .collect();
     assert!(
         new.is_empty(),
-        "New engine module(s) {new:?} while the demo script has gaps {gaps:?}. Close a gap in docs/DEMO.md first."
+        "New engine module(s) {new:?} while the demo script has gaps {gaps:?}. Add one only with the docs/DEMO.md row it closes, and list it in ENGINES_AT_FREEZE."
     );
 }
 
@@ -207,4 +215,61 @@ fn the_parser_reads_rows_and_skips_the_rest() {
         !rows.iter().any(|s| s.id == "Step"),
         "the header is not a step"
     );
+}
+
+/// Every page a link can reach loads for a new company with no data, and on
+/// the sample tenement.
+#[test]
+fn every_page_loads_for_a_new_company_and_on_the_sample() {
+    const PAGES: &[&str] = &[
+        "/",
+        "/?c=ree",
+        "/engines",
+        "/engines/claims",
+        "/engines/sx",
+        "/field-plan.csv?c=gold",
+        "/field-plan.gpx?c=ree",
+        "/discovery",
+        "/discovery?place=tenement",
+        "/discovery/fleet",
+        "/discovery/scene.json",
+        "/discovery/peninsula.json",
+        "/data",
+        "/data?tab=import",
+        "/data/scene.json",
+        "/project/save",
+        "/exploration",
+        "/exploration?proof=selinsing",
+        "/exploration?est=idw",
+        "/exploration/replay",
+        "/exploration/classes",
+        "/exploration/method",
+        "/exploration/scene.json",
+        "/exploration/holes.json",
+        "/processing",
+        "/processing?proof=selinsing",
+        "/processing?tab=gold",
+        "/processing?tab=route",
+        "/processing?tab=ree",
+        "/processing?tab=minerals",
+        "/processing/gold.json",
+        "/processing/sx.json",
+        "/operations",
+        "/operations?proof=selinsing",
+        "/operations?tab=returns",
+        "/operations/royalty",
+        "/operations/lots",
+        "/operations/closure",
+        "/operations/watch",
+    ];
+    let mut wrong = Vec::new();
+    for (who, addr) in [("company", serve(false)), ("sample", serve(true))] {
+        for url in PAGES {
+            let (status, _) = get(addr, url);
+            if !status.contains(" 200 ") {
+                wrong.push(format!("{who} {url}: {status}"));
+            }
+        }
+    }
+    assert!(wrong.is_empty(), "{}", wrong.join("\n"));
 }

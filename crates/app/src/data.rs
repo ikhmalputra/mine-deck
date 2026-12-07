@@ -437,9 +437,6 @@ fn fill(
         );
     }
     msg.push('.');
-    if p.demo {
-        p.name = "Project with imported data".into();
-    }
     p.log.record(name, "import (fill)", msg.clone(), hits.len());
     p.touch();
     Ok(msg)
@@ -494,9 +491,6 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
             t.rows = rows;
             p.tables.push(t);
         }
-    }
-    if p.demo {
-        p.name = "Project with imported data".into();
     }
     p.log.record(
         &name,
@@ -1243,7 +1237,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     }
                 }
                 h3 { "Start again" }
-                form method="post" action="/data/reset" { button.sec { "Reload the demo tenement" } }
+                form method="post" action="/data/reset" onsubmit="return confirm('Clear every table of this company? Save the project first to keep it.')" { button.sec { "Start a new company" } }
                 p.small.muted { "Coordinates are local metres. The Malaysian datums engine (E4) that converts RSO and Cassini grids is next on the list." }
             }
         }

@@ -52,10 +52,10 @@ use axum::routing::{get, post};
 use axum::{Form, Router};
 
 use layout::Nav;
-use project::{Planned, Project};
+use project::{Desk, Planned, Project};
 use store::{fmt_cell, num, Table};
 
-type Shared = Arc<RwLock<Project>>;
+type Shared = Arc<RwLock<Desk>>;
 type Q = Query<HashMap<String, String>>;
 
 fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String> {
@@ -71,7 +71,7 @@ fn on_place(p: &Project, nav: Nav, title: &str, real: bool, body: maud::Markup) 
 async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     // The one-spot front page holds public data only: no demo name or banner there.
-    let front = place::front(&p, &q);
+    let front = place::front(&p);
     let name = if front { "Public data" } else { &p.name };
     let demo = p.demo && !front;
     Html(layout::page(Nav::Deck, "Deck", name, demo, journey::page(&p, &q)).into_string())
@@ -104,7 +104,7 @@ async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     // The screen's own source chip says whose data it is: no banner.
     let body = place::exploration(&p, &q);
-    let name = if place::real_mine(&p, &q) {
+    let name = if place::proof(&q) {
         "Public data"
     } else {
         &p.name
@@ -156,13 +156,7 @@ async fn replay(State(s): State<Shared>) -> Html<String> {
 async fn operations(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     let body = place::operations(&p, &q);
-    on_place(
-        &p,
-        Nav::Operations,
-        "Operations",
-        place::real_ops(&p, &q),
-        body,
-    )
+    on_place(&p, Nav::Operations, "Operations", place::proof(&q), body)
 }
 
 async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -243,7 +237,7 @@ async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let q = with_saved(&p, &q);
     let body = place::processing(&p, &q);
     // The route tab reads the four mines' public descriptions, not the project.
-    let real = place::real_mine(&p, &q) || q.get("tab").is_some_and(|t| t == "route");
+    let real = place::proof(&q) || q.get("tab").is_some_and(|t| t == "route");
     on_place(&p, Nav::Processing, "Processing centre", real, body)
 }
 
@@ -326,8 +320,8 @@ async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
         .get("mode")
         .cloned()
         .unwrap_or_else(|| "replace".into());
-    let mut p = s.write().expect("lock");
-    match data::import(&mut p, &name, &mode, &text) {
+    let mut d = s.write().expect("lock");
+    match data::import(d.company_mut(), &name, &mode, &text) {
         Ok(m) => Redirect::to(&format!(
             "/data?table={}&msg={}",
             data::enc(&name.trim().to_lowercase()),
@@ -338,9 +332,27 @@ async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
 }
 
 async fn data_reset(State(s): State<Shared>) -> Redirect {
-    let mut p = s.write().expect("lock");
-    *p = Project::demo();
-    Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
+    *s.write().expect("lock").company_mut() = Project::company();
+    Redirect::to("/data?msg=New%20company%20started.")
+}
+
+/// A path on this site, so a form cannot send the browser elsewhere.
+fn on_site(to: Option<&String>) -> String {
+    to.filter(|t| t.starts_with('/') && !t.starts_with("//") && !t.starts_with("/\\"))
+        .cloned()
+        .unwrap_or_else(|| "/".into())
+}
+
+/// Open the sample tenement, then go back to the page that asked.
+async fn to_sample(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    s.write().expect("lock").on_sample = true;
+    Redirect::to(&on_site(f.get("to")))
+}
+
+/// Close the sample and open the company's project again.
+async fn to_company(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    s.write().expect("lock").on_sample = false;
+    Redirect::to(&on_site(f.get("to")))
 }
 
 async fn project_save(State(s): State<Shared>) -> Response {
@@ -375,7 +387,7 @@ async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
             if !same_model {
                 msg.push_str(" Its block model was saved by a different version of the engines and has been estimated again: check the numbers before relying on them.");
             }
-            *s.write().expect("lock") = p;
+            *s.write().expect("lock").company_mut() = p;
             Redirect::to(&format!("/data?msg={}", data::enc(&msg)))
         }
         Err(e) => Redirect::to(&format!("/data?tab=import&err={}", data::enc(&e))),
@@ -535,6 +547,8 @@ fn app(state: Shared) -> Router {
             post(data_import).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
         )
         .route("/data/reset", post(data_reset))
+        .route("/sample", post(to_sample))
+        .route("/company", post(to_company))
         .route("/project/save", get(project_save))
         .route(
             "/project/open",
@@ -590,7 +604,7 @@ fn app(state: Shared) -> Router {
 
 #[tokio::main]
 async fn main() {
-    let app = app(Arc::new(RwLock::new(Project::demo())));
+    let app = app(Arc::new(RwLock::new(Desk::default())));
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
     let addr = format!("{host}:{port}");
@@ -651,61 +665,116 @@ mod tests {
             .contains("Save as my settings"));
     }
 
-    #[tokio::test]
-    async fn the_deck_shows_the_demo_banner_only_on_the_invented_run() {
-        let s: Shared = std::sync::Arc::new(std::sync::RwLock::new(Project::demo()));
-        let open = |m: HashMap<String, String>| home(State(s.clone()), Query(m));
-        let front = open(q(&[])).await.0;
-        assert!(!front.contains("<b>Demo data.</b>") && !front.contains(">Demo tenement"));
-        let mine = exploration(State(s.clone()), Query(q(&[]))).await.0;
-        assert!(!mine.contains(">Demo tenement"));
-        let map = discovery(State(s.clone()), Query(q(&[]))).await.0;
-        assert!(
-            !map.contains(">Demo tenement, "),
-            "demo name over the real map"
-        );
-        let ground = discovery(State(s.clone()), Query(q(&[("place", "tenement")])))
-            .await
-            .0;
-        assert!(ground.contains(">Demo tenement, "));
-        let practice = exploration(State(s.clone()), Query(q(&[("practice", "1")])))
-            .await
-            .0;
-        assert!(practice.contains(">Demo tenement"));
-        assert!(open(q(&[("practice", "1")]))
-            .await
-            .0
-            .contains("<b>Demo data.</b>"));
+    fn desk(sample: bool) -> Shared {
+        Arc::new(RwLock::new(Desk {
+            on_sample: sample,
+            ..Desk::default()
+        }))
     }
 
     #[tokio::test]
-    async fn processing_and_operations_show_the_demo_banner_only_in_practice() {
-        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+    async fn a_new_company_sees_no_demo_and_no_selinsing_by_default() {
+        let s = desk(false);
+        let centres = [
+            (
+                "exploration",
+                exploration(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+            (
+                "processing",
+                processing(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+            (
+                "operations",
+                operations(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+        ];
+        for (name, h) in &centres {
+            assert!(!h.contains("<b>Demo data.</b>"), "{name}: banner");
+            assert!(
+                !h.contains("Selinsing gold mine"),
+                "{name}: Selinsing by default"
+            );
+            assert!(h.contains("Not yet"), "{name}: says what is missing");
+            assert!(
+                h.contains(&format!("/{name}?proof=selinsing")),
+                "{name}: How we know"
+            );
+            assert!(
+                h.contains("action=\"/sample\""),
+                "{name}: the sample is one click away"
+            );
+        }
+        let others = [
+            ("deck", home(State(s.clone()), Query(q(&[]))).await.0),
+            (
+                "tenement",
+                discovery(State(s.clone()), Query(q(&[("place", "tenement")])))
+                    .await
+                    .0,
+            ),
+        ];
+        for (name, h) in &others {
+            assert!(!h.contains("<b>Demo data.</b>"), "{name}: banner");
+            assert!(!h.contains("Demo tenement"), "{name}: demo name");
+        }
+    }
+
+    #[tokio::test]
+    async fn selinsing_opens_only_as_proof() {
+        let s = desk(true);
+        let proof = q(&[("proof", "selinsing")]);
         let pages = [
-            processing(State(s.clone()), Query(q(&[]))).await.0,
-            operations(State(s.clone()), Query(q(&[]))).await.0,
+            (
+                "Buffalo Reef",
+                exploration(State(s.clone()), Query(proof.clone())).await.0,
+            ),
+            (
+                "Table 22.3",
+                processing(State(s.clone()), Query(proof.clone())).await.0,
+            ),
+            (
+                "9,902 oz",
+                operations(State(s.clone()), Query(proof.clone())).await.0,
+            ),
         ];
-        for h in &pages {
-            assert!(!h.contains("<b>Demo data.</b>") && !h.contains(">Demo tenement"));
-            assert!(h.contains("Public data"));
+        for (words, h) in &pages {
+            assert!(h.contains(words), "{words}");
+            assert!(
+                h.contains("Public data") && !h.contains("<b>Demo data.</b>"),
+                "{words}"
+            );
         }
-        let practice = [
-            processing(State(s.clone()), Query(q(&[("practice", "1")])))
-                .await
-                .0,
-            operations(State(s.clone()), Query(q(&[("practice", "1")])))
-                .await
-                .0,
-        ];
-        for h in &practice {
-            assert!(h.contains("<b>Demo data.</b>"));
-        }
+    }
+
+    #[tokio::test]
+    async fn the_sample_is_one_click_away_and_back() {
+        let s = desk(false);
+        let to = |r: Redirect| r.into_response().headers()[header::LOCATION].clone();
+        let r = to_sample(State(s.clone()), Form(q(&[("to", "/processing")]))).await;
+        assert_eq!(to(r), "/processing");
+        assert!(s.read().unwrap().on_sample);
+        let h = processing(State(s.clone()), Query(q(&[]))).await.0;
+        assert!(h.contains("<b>Demo data.</b>") && h.contains("action=\"/company\""));
+        let r = to_company(State(s.clone()), Form(q(&[("to", "//elsewhere.example")]))).await;
+        assert_eq!(to(r), "/", "no redirect off the site");
+        assert!(!s.read().unwrap().on_sample);
+    }
+
+    #[tokio::test]
+    async fn a_new_company_clears_only_the_company() {
+        let s = desk(false);
+        s.write().unwrap().company.name = "Old".into();
+        let _ = data_reset(State(s.clone())).await;
+        let d = s.read().unwrap();
+        assert!(d.company.tables.is_empty() && d.company.name != "Old");
+        assert!(d.sample.demo && !d.sample.tables.is_empty());
     }
 
     /// Pages that hold public data only must not call it the demo tenement.
     #[tokio::test]
     async fn pages_on_public_data_carry_no_demo_label() {
-        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let s = desk(true);
         let pages = [
             ("replay", replay(State(s.clone())).await.0),
             ("claims", claims(State(s.clone())).await.0),
@@ -730,7 +799,7 @@ mod tests {
 
     #[tokio::test]
     async fn planned_hole_rows_follow_the_tables_columns() {
-        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let s = desk(false);
         s.write()
             .unwrap()
             .tables

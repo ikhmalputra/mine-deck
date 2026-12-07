@@ -192,8 +192,8 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
         }
     }
     // The shears, rock units, fallback magnetics and no-go zone belong to the
-    // demo tenement: they apply only while the soil is the demo's too.
-    let demo_ground = !p.is_yours("soil");
+    // sample tenement: a company's ground never gets them.
+    let demo_ground = p.demo;
     let flat = || vec![0.5; GRID.len()];
     let au_grid = interpolate(&au);
     let covered: Vec<bool> = au_grid.iter().map(Option::is_some).collect();
@@ -444,10 +444,10 @@ pub fn map_frame(w: f64) -> Frame {
 
 /// The two places Discovery looks at: real Malaysia, and one tenement.
 fn places(p: &Project, tenement: bool) -> Markup {
-    let name = if p.is_yours("soil") {
-        "Your tenement"
+    let name = if p.demo {
+        "Sample tenement"
     } else {
-        "Demo tenement"
+        "Your tenement"
     };
     html! {
         nav.places {
@@ -485,10 +485,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         .collect();
     let next = untested.iter().max_by(|a, b| a.score.total_cmp(&b.score));
     let sure = r.targets.iter().filter(|t| t.p_top >= 0.95).count();
-    let source = if p.is_yours("soil") {
-        ("yours", "Your data")
-    } else {
+    let source = if p.demo {
         ("demo", "Demo data: invented tenement, not a real place")
+    } else {
+        ("yours", "Your data")
     };
     html! {
         form.live #discf action="/discovery" {
@@ -628,17 +628,26 @@ mod tests {
             .values
     }
 
-    /// The shears, rock units, fallback magnetics and no-go zone are the demo
-    /// tenement's. Once the soil is the user's, they must not steer the map.
+    /// The shears, rock units, fallback magnetics and no-go zone are the sample
+    /// tenement's. A company's ground, even with the same soil, never gets them.
     #[test]
     fn demo_geology_stays_out_of_the_users_ground() {
-        let mut p = Project::demo();
+        let sample = Project::demo();
         let flat = |v: &[f64]| v.iter().all(|x| (x - v[0]).abs() < 1e-12);
-        let e = evidence(&p, &Settings::from(&HashMap::new()));
+        let e = evidence(&sample, &Settings::from(&HashMap::new()));
         assert!(
             !flat(&e.layers[2].values) && !flat(&e.layers[3].values) && !flat(&e.layers[4].values)
         );
-        let csv = p.table("soil").unwrap().to_csv();
+        let none = evidence(&Project::company(), &Settings::from(&HashMap::new()));
+        for k in [2, 3, 4] {
+            assert!(
+                flat(&none.layers[k].values),
+                "{} on empty ground",
+                none.layers[k].name
+            );
+        }
+        let csv = sample.table("soil").unwrap().to_csv();
+        let mut p = Project::company();
         crate::data::import(&mut p, "soil", "replace", &csv).unwrap();
         let e = evidence(&p, &Settings::from(&HashMap::new()));
         for k in [2, 3, 4] {

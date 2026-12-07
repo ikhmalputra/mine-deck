@@ -1,5 +1,5 @@
 //! The screens that are pinned to one real place: the Deck's spot to test, and
-//! the Selinsing mine in Exploration, Processing and Operations.
+//! the Selinsing mine in Exploration, Processing and Operations as proof.
 
 use std::collections::HashMap;
 
@@ -131,9 +131,9 @@ fn from_site(lon: f64, lat: f64) -> Option<(f64, f64, String, String)> {
     Some((s.lon, s.lat, words, s.name.clone()))
 }
 
-/// The Deck is one real spot until you load data or ask for the practice run.
-pub fn front(p: &Project, q: &HashMap<String, String>) -> bool {
-    !q.contains_key("practice") && !data::INPUTS.iter().any(|(t, ..)| p.is_yours(t))
+/// The Deck is one real spot until the company loads data or opens the sample.
+pub fn front(p: &Project) -> bool {
+    !p.demo && !data::INPUTS.iter().any(|(t, ..)| p.is_yours(t))
 }
 
 /// The Deck's front page: the one spot to test next, and what to do there.
@@ -210,48 +210,129 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                     }
                 }
                 h2 { "See what comes after sampling" }
-                p { "A practice run shows the next four steps, to a value and a mine route, on an invented deposit." }
-                div.actions { a href=(if ree { "/?c=ree&practice=1" } else { "/?practice=1" }) { "Practice with an invented deposit →" } }
+                p { "The sample tenement shows the next four steps, to a value and a mine route, on an invented deposit." }
+                div.actions { (sample_button(if ree { "/?c=ree" } else { "/" })) }
             }
         }
     }
 }
 
-/// Exploration shows the real mine until you have holes of your own. Any query
-/// (practice, a spot to dive to, a slider) asks for the 3-D view instead.
-pub fn real_mine(p: &Project, q: &HashMap<String, String>) -> bool {
-    q.is_empty() && !p.is_yours("collars") && !p.is_yours("assays")
+/// The Selinsing pages are proof under "How we know", shown only when asked for.
+pub fn proof(q: &HashMap<String, String>) -> bool {
+    q.get("proof").is_some_and(|v| v == "selinsing")
 }
 
-/// Exploration: the real holes at Selinsing, or the 3-D view of yours.
+/// A centre's front page for a company that has loaded none of these tables.
+/// The sample and any query (a tab, a setting) open the centre itself.
+fn not_yet(p: &Project, q: &HashMap<String, String>, tables: &[&str]) -> bool {
+    !p.demo && q.is_empty() && !tables.iter().any(|t| p.is_yours(t))
+}
+
+/// A button that opens the sample tenement and comes back to `to`.
+pub fn sample_button(to: &str) -> Markup {
+    html! {
+        form.inline method="post" action="/sample" {
+            input type="hidden" name="to" value=(to);
+            button { "Try the sample tenement" }
+        }
+    }
+}
+
+/// What a centre will answer, what the company does first, and how we know
+/// the engines behind it work.
+struct Waiting<'a> {
+    centre: &'a str,
+    title: &'a str,
+    answers: &'a str,
+    next: &'a str,
+    load: (&'a str, &'a str),
+    proof: &'a str,
+}
+
+fn waiting(w: &Waiting) -> Markup {
+    html! {
+        style { (PreEscaped(space::LIGHT)) (PreEscaped(CSS)) }
+        div.place {
+            div {
+                p.where { "Not yet" }
+                h1 { (w.title) }
+                p { (w.answers) }
+                h2 { "Do next" }
+                p { (w.next) }
+                div.actions {
+                    a.main href="/" { "The spot to test first →" }
+                    a href={ "/data?tab=import&name=" (w.load.0) } { (w.load.1) }
+                    (sample_button(&format!("/{}", w.centre)))
+                }
+            }
+            div {
+                h2 { "How we know" }
+                p { "The engines behind this centre have run on a real mine, from public data:" }
+                div.actions { a href={ "/" (w.centre) "?proof=selinsing" } { (w.proof) } }
+            }
+        }
+    }
+}
+
+/// Exploration: your holes in 3-D, the sample's, or Selinsing's as proof.
 pub fn exploration(p: &Project, q: &HashMap<String, String>) -> Markup {
-    if !real_mine(p, q) {
-        return crate::exploration::page(p, q);
+    if proof(q) {
+        return crate::holes::page();
     }
-    crate::holes::page()
+    if not_yet(p, q, &["collars", "assays"]) {
+        return waiting(&Waiting {
+            centre: "exploration",
+            title: "No drill holes yet",
+            answers: "This centre shows what is in the ground, how much and how sure, once you load your holes.",
+            next: "Sample the spot on the Deck first. When a target is worth drilling, load the collars, surveys and assays here.",
+            load: ("collars", "Load your holes →"),
+            proof: "Selinsing's real holes →",
+        });
+    }
+    crate::exploration::page(p, q)
 }
 
-/// Processing: the real Selinsing plant until you have holes of your own or
-/// ask for the practice run, a tab or a setting.
+/// Processing: your route and plant, the sample's, or Selinsing's as proof.
 pub fn processing(p: &Project, q: &HashMap<String, String>) -> Markup {
-    if !real_mine(p, q) {
-        return crate::processing::page(p, q);
+    if proof(q) {
+        return crate::mine::processing();
     }
-    crate::mine::processing()
+    let tables = [
+        "collars",
+        "assays",
+        "ore_tests",
+        "ree_auger",
+        "sx_distribution",
+    ];
+    if not_yet(p, q, &tables) {
+        return waiting(&Waiting {
+            centre: "processing",
+            title: "No test work yet",
+            answers: "This centre picks a processing route from your holes and lab tests, and says what it is worth.",
+            next: "Find and drill a deposit first. Then send samples for bottle rolls (gold) or desorption tests (rare earths) and load the results here.",
+            load: ("ore_tests", "Load your lab tests →"),
+            proof: "Selinsing's route and its reproduced study →",
+        });
+    }
+    crate::processing::page(p, q)
 }
 
-/// Operations shows Selinsing's reported quarter until you load any table its
-/// checks read, or ask for the practice run or a setting.
-pub fn real_ops(p: &Project, q: &HashMap<String, String>) -> bool {
-    q.is_empty() && !crate::ops_page::INPUTS.iter().any(|t| p.is_yours(t))
-}
-
-/// Operations: the Selinsing quarter, or the checks of your own tables.
+/// Operations: your mine's checks, the sample's, or Selinsing's quarter as proof.
 pub fn operations(p: &Project, q: &HashMap<String, String>) -> Markup {
-    if !real_ops(p, q) {
-        return crate::ops_page::page(p, q);
+    if proof(q) {
+        return crate::mine::operations();
     }
-    crate::mine::operations()
+    if not_yet(p, q, &crate::ops_page::INPUTS) {
+        return waiting(&Waiting {
+            centre: "operations",
+            title: "No mine yet",
+            answers: "This centre checks a running mine: production against plan, royalty and closure. A new company reaches it after discovery.",
+            next: "Follow the steps on the Deck to the end of discovery first.",
+            load: ("monthly_returns", "Load monthly returns →"),
+            proof: "Selinsing's reported quarter →",
+        });
+    }
+    crate::ops_page::page(p, q)
 }
 
 /// The one-place screens: two columns in the light look.
@@ -271,6 +352,8 @@ pub const CSS: &str = r#"
 .place .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .place .actions a{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:600;font-size:13px;text-decoration:none}
 .place .actions a.main{background:var(--acc);border-color:var(--acc);color:#fff}
+form.inline{display:inline;margin:0}
+form.inline button{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font:inherit;font-weight:600;font-size:13px;background:none;color:var(--acc);cursor:pointer}
 @media (max-width:900px){.place{grid-template-columns:minmax(0,1fr)}}
 .demo{background:#fff3d1;color:#6b4a00;border-color:#f0dca0}
 .pass{background:#d9f7e8;color:#066a41}.warn{background:#fff3d1;color:#6b4a00}.fail{background:#ffeae6;color:#8f1d0b}
@@ -288,10 +371,11 @@ mod tests {
             .collect()
     }
 
+    /// A company that loaded these of the sample's tables as its own.
     fn with_own(tables: &[&str]) -> Project {
-        let mut p = Project::demo();
+        let (sample, mut p) = (Project::demo(), Project::company());
         for t in tables {
-            let csv = p.table(t).unwrap().to_csv();
+            let csv = sample.table(t).unwrap().to_csv();
             crate::data::import(&mut p, t, "replace", &csv).unwrap();
         }
         p
@@ -301,14 +385,14 @@ mod tests {
     /// nothing invented.
     #[test]
     fn the_deck_is_one_real_spot_until_you_load_data() {
-        let h = crate::journey::page(&Project::demo(), &q(&[])).into_string();
+        let h = crate::journey::page(&Project::company(), &q(&[])).into_string();
         for want in [
             "Test this spot first",
             "4.213°N 101.688°E, Pahang",
             "no samples and no drill holes",
             "Trust: low",
             "/field-plan.csv?c=gold",
-            "href=\"/?practice=1\"",
+            "action=\"/sample\"",
             "<svg",
             ">Selinsing<",
             ">Test here<",
@@ -324,7 +408,7 @@ mod tests {
     /// A lone dot on an empty map pins nothing: show what the rule picked from.
     #[test]
     fn the_rare_earth_spot_shows_its_landmark_and_its_rule() {
-        let h = crate::journey::page(&Project::demo(), &q(&[("c", "ree")])).into_string();
+        let h = crate::journey::page(&Project::company(), &q(&[("c", "ree")])).into_string();
         for want in [
             "Test this spot first",
             " km south of Penjom Mine",
@@ -336,37 +420,42 @@ mod tests {
         }
     }
 
-    /// The five steps stay for practice and for your own data, and say which is which.
+    /// The five steps stay for the sample and for your own data, and say which is which.
     #[test]
-    fn practice_and_your_data_show_the_five_steps() {
-        let h = crate::journey::page(&Project::demo(), &q(&[("practice", "1")])).into_string();
+    fn the_sample_and_your_data_show_the_five_steps() {
+        let h = crate::journey::page(&Project::demo(), &q(&[])).into_string();
         assert!(h.contains("Is it worth it"), "{h}");
         assert!(h.contains("an invented deposit that is not at that spot"));
-        assert!(h.contains("href=\"/exploration?practice=1\""));
+        assert!(h.contains("action=\"/company\""));
         let h = crate::journey::page(&with_own(&["soil"]), &q(&[])).into_string();
         assert!(h.contains("Is it worth it") && h.contains("Your five steps"));
+        for words in ["demo data", ">demo<", "Demo"] {
+            assert!(!h.contains(words), "{words} in a company's steps");
+        }
     }
 
-    /// Your holes with the demo's assays are not "your data".
+    /// The 3-D view names the sample as invented and the company's as its own.
     #[test]
-    fn the_3d_view_says_when_demo_tables_are_still_in_it() {
+    fn the_3d_view_says_whose_data_it_is() {
         let label = |p: &Project| exploration(p, &q(&[])).into_string();
-        assert!(label(&with_own(&["collars"])).contains("Part yours, part demo data"));
-        let both = label(&with_own(&["collars", "assays"]));
-        assert!(both.contains("Your data") && !both.contains("part demo"));
+        assert!(label(&Project::demo()).contains("Demo data: invented deposit"));
+        let own = label(&with_own(&["collars", "assays"]));
+        assert!(own.contains("Your data") && !own.contains("Demo data"));
     }
 
     #[test]
-    fn exploration_opens_on_the_real_holes() {
-        let h = exploration(&Project::demo(), &q(&[])).into_string();
+    fn exploration_shows_selinsing_only_as_proof() {
+        let h = exploration(&Project::company(), &q(&[("proof", "selinsing")])).into_string();
         assert!(h.contains("data-view=\"holes\"") && h.contains("Buffalo Reef"));
         assert!(!h.contains("data-view=\"deposit\""));
+        let h = exploration(&Project::company(), &q(&[])).into_string();
+        assert!(h.contains("No drill holes yet") && !h.contains("Buffalo Reef"));
     }
 
     #[test]
     fn your_holes_and_deposit_links_keep_the_3d_view() {
         for (p, query) in [
-            (Project::demo(), q(&[("practice", "1")])),
+            (Project::demo(), q(&[])),
             (Project::demo(), q(&[("at", "1625,1275")])),
             (with_own(&["collars"]), q(&[])),
         ] {
@@ -375,11 +464,11 @@ mod tests {
         }
     }
 
-    /// With nothing of your own loaded, Processing is the real Selinsing plant,
-    /// and its value is E24's own result on the 2019 study.
+    /// As proof, Processing is the real Selinsing plant, and its value is E24's
+    /// own result on the 2019 study.
     #[test]
-    fn processing_opens_on_selinsing_with_the_engines_numbers() {
-        let h = processing(&Project::demo(), &q(&[])).into_string();
+    fn processing_proof_is_selinsing_with_the_engines_numbers() {
+        let h = processing(&Project::company(), &q(&[("proof", "selinsing")])).into_string();
         let npv = format!(
             "US${:.1} M",
             mine_deck_engines::study::reproduce().npv / 1e3
@@ -391,7 +480,7 @@ mod tests {
             "9,902 oz",
             "Flotation to a saleable concentrate, for Selinsing",
             npv.as_str(),
-            "href=\"/processing?practice=1\"",
+            "action=\"/sample\"",
         ] {
             assert!(h.contains(want), "{want}");
         }
@@ -399,28 +488,25 @@ mod tests {
     }
 
     #[test]
-    fn practice_and_your_holes_keep_the_gold_plant() {
-        for (p, query) in [
-            (Project::demo(), q(&[("practice", "1")])),
-            (with_own(&["collars"]), q(&[])),
-        ] {
+    fn the_sample_and_your_holes_keep_the_gold_plant() {
+        for (p, query) in [(Project::demo(), q(&[])), (with_own(&["collars"]), q(&[]))] {
             let h = processing(&p, &query).into_string();
             assert!(h.contains("The gold plant, running"), "{query:?}");
         }
     }
 
-    /// With no returns of your own, Operations checks Selinsing's reported
-    /// quarter and names the tables the other checks need.
+    /// As proof, Operations checks Selinsing's reported quarter and names the
+    /// tables the other checks need.
     #[test]
-    fn operations_opens_on_selinsing_and_names_what_it_needs() {
-        let h = operations(&Project::demo(), &q(&[])).into_string();
+    fn operations_proof_is_selinsing_and_names_what_it_needs() {
+        let h = operations(&Project::company(), &q(&[("proof", "selinsing")])).into_string();
         for want in [
             "Selinsing",
             "9,902 oz",
             "= 9884 oz against 9902 oz reported",
             "Not checkable from public data",
             "name=pit_survey",
-            "href=\"/operations?practice=1\"",
+            "action=\"/sample\"",
         ] {
             assert!(h.contains(want), "{want}");
         }
@@ -428,9 +514,9 @@ mod tests {
     }
 
     #[test]
-    fn practice_and_your_returns_keep_the_checks() {
+    fn the_sample_and_your_returns_keep_the_checks() {
         for (p, query) in [
-            (Project::demo(), q(&[("practice", "1")])),
+            (Project::demo(), q(&[])),
             (with_own(&["monthly_returns"]), q(&[])),
             (with_own(&["disturbance"]), q(&[])),
         ] {

@@ -1020,26 +1020,26 @@ fn checklist(p: &Project) -> Markup {
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let ree = q.get("c").is_some_and(|c| c == "ree");
-    if place::front(p, q) {
+    if place::front(p) {
         return place::deck(p, ree);
     }
-    let practice = q.contains_key("practice");
-    let keep = if practice { "&practice=1" } else { "" };
-    let drilled = p.is_yours("collars") || p.is_yours("assays");
     let steps = if ree { ree_steps(p) } else { steps(p) };
     html! {
         style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) }
-        @if practice {
-            h1 { "Practice run" }
+        @if p.demo {
+            h1 { "The sample tenement" }
             p.lede { "Step 1 is a real spot. Steps 2 to 5 run on an invented deposit that is not at that spot or anywhere else." }
-            p { a href={ "/?c=" (if ree { "ree" } else { "gold" }) } { "← The real spot to test" } }
+            form.inline method="post" action="/company" {
+                input type="hidden" name="to" value={ "/?c=" (if ree { "ree" } else { "gold" }) };
+                button { "← Back to your company" }
+            }
         } @else {
             h1 { "Your five steps" }
-            p.lede { "Step 1 is from public data. The other steps use the data you have loaded, and the demo data where you have not." }
+            p.lede { "Step 1 is from public data. The other steps use the data you have loaded." }
         }
         nav.tabs {
-            a href={ "/?c=gold" (keep) } class=[(!ree).then_some("on")] { "Gold" }
-            a href={ "/?c=ree" (keep) } class=[ree.then_some("on")] { "Rare earths" }
+            a href="/?c=gold" class=[(!ree).then_some("on")] { "Gold" }
+            a href="/?c=ree" class=[ree.then_some("on")] { "Rare earths" }
         }
         div.journey {
             @for (i, s) in steps.iter().enumerate() {
@@ -1061,7 +1061,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @if !ree && s.answer.starts_with("Not drilled yet") && crate::field::origin(p).is_some() {
                         p.small { "Next field work: " a href="/field-plan.csv?c=next" { "infill soil samples as CSV" } " · " a href="/field-plan.gpx?c=next" { "GPX with the infill and the first hole" } }
                     }
-                    p.small.muted { "Source: " (s.source) ". " a href=(if s.working == "/exploration" && !drilled { "/exploration?practice=1" } else { s.working }) { "See the working →" } }
+                    p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
                     @if s.title == "Your data" { (checklist(p)) }
                 }
             }
@@ -1290,13 +1290,11 @@ mod tests {
     #[test]
     fn the_page_switches_between_gold_and_rare_earths() {
         let p = Project::demo();
-        let at = |c: &str| {
-            let q = [("c", c), ("practice", "1")].map(|(k, v)| (k.to_string(), v.to_string()));
-            page(&p, &HashMap::from(q)).into_string()
-        };
+        let at =
+            |c: &str| page(&p, &HashMap::from([("c".to_string(), c.to_string())])).into_string();
         let (gold, ree) = (at("gold"), at("ree"));
-        assert!(gold.contains("href=\"/?c=ree&amp;practice=1\""));
-        assert!(ree.contains("href=\"/?c=gold&amp;practice=1\""));
+        assert!(gold.contains("href=\"/?c=ree\""));
+        assert!(ree.contains("href=\"/?c=gold\""));
         assert!(ree.contains("breaks even") && !gold.contains("breaks even"));
         // The checklist names the REE inputs too.
         assert!(gold.contains(ree_page::TABLE) && gold.contains(ree_page::D_TABLE));

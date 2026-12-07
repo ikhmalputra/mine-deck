@@ -23,8 +23,14 @@ and 10 have four question pages, linked from it (see *Operations questions* belo
 Until you load data, the Deck is one real place (`place.rs`): the spot to test next, with its
 latitude and longitude, its distance from a listed gold site, a close-up map with state names and
 a peninsula inset, how far to trust it, and the field plan. It shows no ounces and no value,
-because nothing has been sampled there. The five steps appear for **Practice with an invented
-deposit** (`/?practice=1`, with the demo banner) and as soon as you load any table.
+because nothing has been sampled there. The five steps appear on the sample tenement and as soon
+as you load any table.
+
+The server holds two projects (`Desk` in `project.rs`): the company's own, which starts empty, and
+the sample tenement, which is invented. **Try the sample tenement** opens the sample, with the
+demo banner; **Back to your company** closes it. Every import goes to the company's project, so
+no sample table mixes into a company's answers. **Start a new company** (Data centre) clears the
+company's project only.
 
 ### Discovery centre (`/discovery`)
 
@@ -151,7 +157,8 @@ The other tabs:
 
 ### Exploration centre (`/exploration`)
 
-Until you load drill holes or assays, the centre opens on real ones (`holes.rs`): the holes
+Until the company loads drill holes or assays, the centre says "No drill holes yet" and what to
+load. Under "How we know", `/exploration?proof=selinsing` opens real holes (`holes.rs`): the holes
 Monument Mining drilled at Buffalo Reef, Selinsing, in 2025 and 2026, in 3-D where its releases
 put them, with each gold hit coloured by grade, the company's planned holes drawn faintly, and a
 small map. It shows no total of ounces, because the older holes' positions are not in those
@@ -167,8 +174,7 @@ grade or by the release that announced it, with a replay of the three releases. 
 above, from the side or from the start; switches hide the picture, contour lines and planned holes. The engine test stays at
 `/exploration/replay`.
 
-The 3-D view below is for your own holes, and for practice on the invented deposit
-(`/exploration?practice=1`). Your collars are in local metres with no grid reference, so the 3-D
+The 3-D view below is for your own holes, and for the sample tenement. Your collars are in local metres with no grid reference, so the 3-D
 view is not pinned to a map.
 
 The 3-D screen leads with the contained gold in words: the middle (P50) of the 500 realisations, with
@@ -237,12 +243,12 @@ Limits of E12 and E13:
 
 ### Processing centre (`/processing`)
 
-Until you load drill holes or assays, the centre opens on the real Selinsing plant (`mine.rs`).
+Until the company loads holes or lab tests, the centre says "No test work yet" and what to test
+first. Under "How we know", `/processing?proof=selinsing` opens the real Selinsing plant (`mine.rs`).
 It names the route the Selinsing replay settles on (E17), the plant's last reported quarter and
 its E28 metal-balance check, and the 2019 feasibility study's NPV and IRR as E24 recomputes them
 from Table 22.3. It shows no plant balance, because Selinsing's grind and hardness are not
-public. It ends with the data to ask PMC for. A tab, a setting or `?practice=1` opens the four
-tabs below on the demo.
+public. It ends with the data to ask PMC for. A tab or a setting opens the four tabs below.
 
 Four tabs. The gold tab opens on the plant running (`goldsim.js`, data from
 `/processing/gold.json`): ore through crusher and mill (Bond power, and the grind coarsening if
@@ -349,9 +355,10 @@ Limits of E21 and E22:
 
 ### Operations (`/operations`)
 
-Until you load any of the four tables below, the page opens on Selinsing (`mine.rs`). It checks
-the last reported quarter with E28 and says, for each step below, that public data cannot check
-it and which tables it needs. A setting or `?practice=1` opens the steps on the demo.
+Until the company loads any of the four tables below, the page says "No mine yet": a new company
+reaches it after discovery. Under "How we know", `/operations?proof=selinsing` checks Selinsing's
+last reported quarter with E28 and says, for each step below, that public data cannot check it and
+which tables it needs. A setting or the sample tenement opens the steps.
 
 One question, "is the mine delivering?", in three steps (`ops_page.rs`). Each gives an answer, how
 far to trust it, and the one thing to do next. The data are four tables, loaded as CSV in the Data

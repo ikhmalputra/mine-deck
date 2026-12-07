@@ -130,7 +130,7 @@ pub fn processing() -> Markup {
                     a.main href="/exploration/replay" { "How the route was found →" }
                     a href="/processing?tab=route" { "The route on four Pahang mines →" }
                     a href="/processing?tab=ree" { "Rare earths →" }
-                    a href="/processing?practice=1" { "Practice with an invented deposit →" }
+                    (crate::place::sample_button("/processing"))
                 }
             }
             div {
@@ -199,7 +199,7 @@ pub fn operations() -> Markup {
                 p { "Ask PMC for Selinsing's monthly returns, two pit surveys, the disturbed-ground map and the closure fund it holds, then load them here. Each check then runs month by month." }
                 div.actions {
                     a.main href="/engines/claims" { "All public claim checks →" }
-                    a href="/operations?practice=1" { "Practice with an invented mine →" }
+                    (crate::place::sample_button("/operations"))
                 }
             }
             div {
