@@ -1,0 +1,384 @@
+# A new company's path: from "where is it?" to the end of discovery
+
+Status: proposal, 8 December 2026. It needs Ikhmal's OK before any build starts.
+
+[PLAN.md](PLAN.md) is written for Pahang Mining Corporation (PMC). This file is written for a
+**new company** that wants gold or rare earths (REE) in Malaysia. Where the two files disagree,
+this file wins. PMC stays in the story as a likely partner, because it holds the mineral tenements
+in Pahang.
+
+## Who it is for
+
+A company new to mining. It has money and a wish to find gold or REE. It has no ground, no data
+and no exploration history. The deck must take it from "where should we look?" to a decision it
+can act on, one stage at a time, with the money each stage costs and the chance that it pays.
+
+## Where the journey ends
+
+Discovery ends at a **decision pack**. The pack holds:
+
+- a resource estimate that a Competent Person can review and sign (Inferred, with part Indicated),
+  with the data room behind it;
+- a processing route, chosen from the company's own test work;
+- a value range from a concept study: P10, P50 and P90 NPV, and P(NPV > 0);
+- the permit path to a mining lease, with the steps done and the steps left;
+- a call: build, find a partner, sell, or drop. The pack also says what one more stage would
+  cost and what it would tell the company.
+
+Mine building and mine operation come after the journey. The operations engines (E26–E31) stay in
+the deck for later and as proof under "How we know". They get no new work now.
+
+## Rules for every stage
+
+1. **Answer first.** Each screen opens with the decision, its confidence in plain words and the
+   next action. Tables and engine detail come after the answer.
+2. **The company's data only.** A stage with no company data says "Not yet" and names what to
+   collect. No demo table mixes into a company's answer.
+3. **Evidence labels.** Every number carries one of the five labels in PLAN.md (public record,
+   back-test, synthetic test, scenario input, needs data).
+4. **A gate at the end.** Each stage ends with: go on, change the plan, or stop. The gate shows
+   the cost of the next stage, the chance it pays (value of information, E7) and what it will
+   tell the company.
+5. **Two proofs for each engine.** "How we know" shows the engine on the sample district (a
+   simulated licence with hidden truth, E45) and on a real mine replayed as if it were new
+   (Selinsing, Penjom, Makuutu and others).
+6. **One realisation from rock to cash**, as PLAN.md describes.
+
+## The path at a glance
+
+| Stage | The company asks | Field work | Engines now | New | Gate output | Screen step |
+| --- | --- | --- | --- | --- | --- | --- |
+| J0 Region | Which commodity, and which part of Malaysia? | None (desk) | E5 learned gold model; REE rule | E35 open ground, E36 REE score | 1–3 areas to apply for | 1 Where to test |
+| J1 Ground | How do we get the right to explore there? | Applications | None | R1 tenure and permit table | Licence or partner deal | 1 Where to test |
+| J2 Desk study | Inside our licence, where does field work go first? | Buy JMG data, imagery | E5 overlay, E31 watch, E4 | None (wiring) | Approved recon plan | 1 Where to test |
+| J3 Recon | Is there a signal, and where is it strongest? | Stream, soil, rock, auger, HVSR, ground mag | E1, E3, E4, E6, E8, E5, E7 | E38 anomalies, E39 catchments | Targets, or drop the licence | 2 Your data |
+| J4 Targets | Which target gets the first holes, and is drilling worth it now? | Mapping, trenches, IP | E5, E7 | E37 stage gates | First drill target and budget | 3 What is there |
+| J5 Scout holes | Did we hit something that matters? | RC, diamond or auger holes | E2, E3, E9 intercepts, E32–E34 | E40 drill planner, E41 discovery test | Discovery, next target, or drop | 3 What is there |
+| J6 Resource | How much is there, how sure, and when do we stop drilling? | Infill drilling | E9, E10, E11, E12, E7 | E42 domains, top-cut, density | Stop rule met | 3 What is there |
+| J7 Test work | Can we get the metal out, by which route, at what cost? | Lab tests | Route (E17), gold plant, CIL, E16, E18, E19, E21 | E43 test-work planner, E44 REE leach method | Route with recovery range | 4 How to process it |
+| J8 Concept | Is it worth building, and what moves the answer? | Desk | E13, E14, E15, E24, E25, royalty | E23 prices | NPV range, tornado | 5 Is it worth it |
+| J9 Decision pack | Build, partner, sell or drop? | Desk | E1, E3, all of the above | None (one export) | The pack | 5 Is it worth it |
+
+The five screen steps in `journey.rs` stay. Each one gets the stages under it, so the screen does
+not grow a new structure.
+
+## Stage by stage
+
+Status words in this section:
+
+- **real:** runs on the company's loaded data;
+- **fixed:** runs on fixed public data only;
+- **demo:** runs on invented data;
+- **unwired:** the engine exists but no page calls it.
+
+### J0 · Choose the region and the commodity
+
+**The company asks:** Which commodity, and which part of Malaysia, gives the best chance for the
+money?
+
+- **Gold:** orogenic gold along the Bentong–Raub suture and the Central Belt. Sabah and Sarawak
+  (for example Mamut and Bau) are scored, but the model does not train on them.
+- **REE:** ion-adsorption clay over weathered granite. JMG's potential areas in the NRES business
+  model are Pahang 1,000 km², Perak 1,350 km² and Kedah 1,005 km².
+- **The company brings:** budget, commodity, the states it will work in, and its appetite for risk.
+- **Engines now:** E5 learned gold model over all Malaysia, with spatial hold-out (fixed). For REE,
+  only the `ree_fits` rule in `journey.rs` exists: Mesozoic granite with slope in a band.
+- **New:** E35 open ground (masks); E36 REE regional score.
+- **Answer on screen:** "These five areas, ranked." Each area shows its rank range, its open area
+  in km² and what blocks the rest.
+- **Gate:** the company picks one to three areas to apply for.
+- **How we know:** E5 ranks known gold sites that it did not train on. E36 ranks the JMG
+  follow-up areas (Bukit Enggang, Baling, Slim River, Kerling, Kuala Pilah, Muar), which the score
+  design must not see.
+- **Limits:** cells are 0.025° (about 2.8 km). The model uses public layers only, with no JMG
+  geochemistry. The REE labels are town-level, so a learned REE model is not possible yet.
+
+### J1 · Secure the ground
+
+**The company asks:** How do we get the right to explore there? How long will it take, and what
+must we do first?
+
+- **Both commodities:** land and minerals are state matters. The State Director of Lands and
+  Mines (PTG) issues the prospecting licence (up to 2 years), the exploration licence (up to 10
+  years) and the mining lease (up to 21 years) under each State Mineral Enactment, after a JMG
+  technical recommendation. In Pahang, PMC holds the mineral tenements, so a new company enters
+  through a deal with PMC. Sabah has its own regime. Entry into a forest reserve without a permit
+  is an offence (National Forestry Act 1984, s.47; people were charged at Sik in 2023).
+- **REE in addition:** Atom Malaysia licensing under Act 304 applies where thorium or uranium is
+  above the exemption level. Raw REE export has been under a moratorium since 1 January 2024.
+  Guidelines dated 1 October 2026 allow exceptions for R&D and processing only. Samples that go
+  to a lab abroad need JMG export clearance.
+- **The company brings:** the chosen areas, company details and a partner choice.
+- **Engines now:** none. `royalty.rs` holds rate rows, but the rates are not public.
+- **New:** R1, the tenure and permit table. This is a rule table, not an engine. Each row covers one
+  state, commodity and stage. It gives the licence, the agency, the order of steps, the documents
+  and the known blockers. Each row cites its source and its date, and it says "confirm with
+  PTG or a lawyer".
+- **Answer on screen:** "Apply to this office for this licence. These are the steps. These items
+  are unknown."
+- **Gate:** a licence or a partner deal is in hand. The deck cannot make this happen; it tracks it.
+- **How we know:** every row has a cited source. A row without a source shows "unverified".
+- **Limits:** this is not legal advice. No state publishes processing times or fees.
+
+Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regulation_permits.md`.
+
+### J2 · Desk study on the licence
+
+**The company asks:** Inside our licence, where should the first field work go?
+
+- **Gold:** geology and structures (for example PALSAR lineaments), old workings, and the scars of
+  illegal mining. E31 watch can find those scars, and an alluvial scar is a gold sign. JMG's
+  stream-sediment and airborne data for the licence are bought (see `JMG data request.md`).
+- **REE:** the granite outline, a regolith-thickness proxy from slope and relief, old tin
+  workings with monazite (amang), and thorium and uranium from JMG airborne radiometrics.
+- **Engines now:** E5 tenement-scale overlay (real on soil and geophysics; demo shear and no-go
+  layers), E31 watch (fixed: Kechau fixture only), E4 datums (real), the field plan grid.
+- **New:** no engine. E31 must run on the licence window, so `tools/imagery/fetch.py` must fetch
+  any window.
+- **Answer on screen:** "Sample here first: a recon plan of N samples, about RM X, and why."
+- **Gate:** the company approves the recon plan.
+- **How we know:** on the sample district, the desk score puts the hidden deposit in its top
+  fraction, or it does not.
+- **Limits:** canopy and cloud limit imagery. The price of JMG data is unknown.
+
+### J3 · Reconnaissance sampling
+
+**The company asks:** Is there a geochemical or geophysical signal, and where is it strongest?
+
+- **Gold:** stream sediment (BLEG) by catchment first. Then a soil grid with gold and pathfinders
+  (As, Sb, W, Bi, Te), rock chips and ground magnetics. HVSR gives the depth to fresh rock.
+- **REE:** hand-auger profiles through the weathered granite. JMG's follow-up design is a 1 km²
+  grid at 200 m spacing, to 8 m depth, with 3 m as the minimum (Fauzi et al. 2026). Assay total
+  REE plus Th and U. HVSR gives the regolith thickness. Run desorption on a few samples early.
+- **The company brings:** the soil, stream, rock, geophysics, hvsr, ree_auger and qaqc tables,
+  with lab certificates.
+- **Engines now:** E3 QA/QC (real), E4 datums (real), E6 HVSR (real), E5 overlay (real),
+  E7 where-next for samples (real), E8 fleet (demo), E32 rig (demo), E1 ledger (unwired).
+- **New:** E38 anomaly levelling and thresholds; E39 stream catchments.
+- **Answer on screen:** "Signal at A and B, with strength and confidence. Nothing at C, so stop
+  sampling there."
+- **Gate:** one or more targets go forward, or the company drops the licence.
+- **How we know:** the sample district plants a dispersion halo and lab noise. The deck reports
+  its hit rate and its false-alarm rate.
+- **Limits:** detection limits, and data from different labs or methods that cannot be mixed
+  without levelling.
+
+### J4 · Targets
+
+**The company asks:** Which target gets the first holes, and is drilling worth it now?
+
+- **Gold:** combine the layers (E5, with weights drawn in each realisation), IP chargeability for
+  sulphide-hosted gold, and the structural picture. Rank the targets.
+- **REE:** rank blocks by thickness × grade × a leachable proxy. A target is an auger-grid area.
+- **Engines now:** E5 (real on company layers), E7 value of information (real).
+- **New:** E37 stage gates. E37 gives the cost of the next stage and the chance it pays, so the
+  company can compare more surface work with first drilling.
+- **Answer on screen:** "Drill target A first: four holes, 600 m, about RM X. The chance of a
+  significant intercept is Y%."
+- **How we know:** the rank of the hidden deposit on the sample district. E5 has no published
+  reference yet, and the screen says so.
+
+### J5 · Scout drilling
+
+**The company asks:** Did we hit something that matters?
+
+- **Gold:** RC or diamond holes, designed to cut the structure at a right angle. Each intercept
+  gives g/t × m. QA/QC runs on every batch. MWD comes from the rig.
+- **REE:** auger or aircore holes to saprock on a grid. Each hole gives a profile: total REE
+  oxide (TREO), the thickness of the enriched horizon, and Th and U.
+- **Engines now:** E2 desurvey (real), E9 intercepts (real), E3 (real), E32 and E33 rig (demo),
+  E34 MWD (unwired).
+- **New:**
+  - E40 drill planner: collar, azimuth, dip and length from the target geometry; for REE, the
+    auger grid and depth from E6.
+  - E41 discovery test: each intercept against the break-even cut-off and a gram-metre bar. It
+    also lists the disclosure items that are still missing for exploration results (JORC Table 1,
+    sections 1 and 2, or the Malaysian code).
+- **Answer on screen:** "Hole 3 cut 12 m at 3.1 g/t from 45 m, about 9 m true width. That clears
+  the bar for a discovery. Next: ten holes at 50 m spacing."
+- **Gate:** discovery goes to resource drilling. Otherwise: the next target, or drop.
+- **How we know:** the early batches of the Selinsing replay (Proof A), and the sample district.
+
+### J6 · Resource drilling
+
+**The company asks:** How much is there, how sure are we, and when do we stop drilling?
+
+- **Gold:** infill holes; domains (oxide, transition, fresh, grade shells); top-cut; variography;
+  kriging; classification. VOI picks the next batch and says when to stop.
+- **REE:** auger-grid infill; clay tonnage realisations (`ree::clay_realisations`); horizon
+  domains (pedolith and saprolite).
+- **Engines now:** E9 and E10 (real), E11 block store (in progress in another session), E12
+  (real), E7 (real). The VOI hole batch exists only in the twins proof (`twins::voi_batch`).
+- **New:** E42 domains, top-cut and density. Bring the twins VOI batch into the app as "the next
+  five holes".
+- **Answer on screen:** "Inferred 1.2 Moz, with its range. Fifteen more holes here would turn
+  about 40% of it into Indicated. That is worth it, or it is not."
+- **Gate:** stop drilling when the next batch is worth less than it costs.
+- **How we know:** Proof C (twins: VOI against a regular grid), the Selinsing replay, and kriging
+  against GSLIB.
+- **Limits:** this is not a code-compliant resource. A Competent Person signs that.
+
+### J7 · Metallurgical test work
+
+**The company asks:** Can we get the metal out, by which route, at what recovery and cost?
+
+- **Gold:** head assay, gravity (GRG), cyanide bottle rolls and diagnostic leach, plus As, S and
+  organic carbon to find refractory or preg-robbing ore. Run them for each domain.
+- **REE:** desorption tests with ammonium sulfate over a pH series give the leachable fraction for
+  each horizon. Measure Th and U in the liquor and the residue. The product is a mixed REE
+  carbonate (MREC).
+- **Engines now:** route selection from measured tests (real, `ore_tests`), the gold plant balance
+  and CIL (real and typed inputs), E16 comminution (unwired), E18 REE front end (real,
+  `ree_auger`), E19 SX cascade (real, `sx_distribution`), E21 monazite for amang (typed inputs).
+- **New:**
+  - E43 test-work planner: which tests, how many samples for each domain, and what each test is
+    worth for the route choice and the NPV.
+  - E44 REE leach method: in-situ, heap or tank leach, with a groundwater risk flag.
+- **Answer on screen:** "Oxide is free-milling and fresh rock is refractory. Use CIL for oxide and
+  flotation for fresh. Run six more bottle rolls on fresh first, because they move the NPV most."
+- **How we know:** Proof B (the four Pahang routes), Proof E (SX against CETEM), and the source of
+  E18's default REE loss.
+
+### J8 · Concept study
+
+**The company asks:** Is it worth building, and what moves the answer?
+
+- **Both:** mining method (E13); pit shell and schedule (E14, E15: unwired); plant (gold plant,
+  CIL or the REE chain); prices (E23: not built); royalty for the state (rates needed);
+  Malaysian tax (E24); closure cost (E25).
+- **New:** E23 price decks with ranges. Wire E14, E15 and E16.
+- **Answer on screen:** P10, P50 and P90 NPV, P(NPV > 0), and a tornado of what moves it. The
+  screen names the test that would narrow the range most.
+- **How we know:** Proof D (the Selinsing 2019 feasibility study and Makuutu).
+
+### J9 · The decision pack
+
+**The company asks:** Build, find a partner, sell, or drop? What do we hand over?
+
+- **The pack holds:**
+  - the data room: E1 ledger and the hashed tables;
+  - the QA/QC report (E3);
+  - exploration results and resource inputs for the Competent Person;
+  - the route report and the concept study;
+  - the permit path status (R1);
+  - the open risks.
+- **New:** no engine. Wire E1 to every import. Add one export.
+- **Gate:** the end of discovery.
+
+## New engines and tables
+
+Each new engine meets the standard in PLAN.md before it merges: a published reference, a stated
+tolerance, a reference test, fuzzed invariants, provenance, written limits and an independent
+recalculation. The references below are candidates. Each one must be read and confirmed before
+its tolerance is frozen.
+
+| ID | Name | Computes | Inputs | Reference (candidate) | Limit | Size |
+| --- | --- | --- | --- | --- | --- | --- |
+| E35 | Open ground | Each cell as open, needs a permit, or no-go, with area in km² | Forest reserve, protected area, catchment, Orang Asli and tenement polygons | Gazetted areas of named reserves; polygon area exact to 0.5% | Polygons are not public in a clean form; WDPA forbids commercial use without permission | M |
+| E36 | REE regional score | A knowledge-driven score for ion-adsorption clay, frozen before it sees the test areas | Granite, slope, relief, rainfall, public radiometrics | JMG potential areas (NRES) and the six follow-up areas in Fauzi et al. 2023 and 2026 | Town-level labels only | M |
+| E37 | Stage gates | Cost of each stage, chance it pays, value of going on | Stage costs (scenario inputs), base rates, E7 at each node | Kreuzer et al. 2008, *Economic Geology* 103 | Base rates are global, not Malaysian | M |
+| E38 | Anomalies | Levelling by rock and regolith domain; robust thresholds | Soil, stream and rock tables | Reimann, Filzmoser and Garrett 2005, *Science of the Total Environment* 346 | Mixed labs and methods | M |
+| E39 | Stream catchments | Upstream catchment of each sample; source size from dilution | Stream samples, Copernicus DEM | Hawkes 1976, *Journal of Geochemical Exploration* 6; D8 flow against a reference tool's output | 90 m DEM under canopy | M |
+| E40 | Drill planner | Collar, azimuth, dip, length and true width; REE auger grid and depth | Target geometry, E6 depth | Exact geometry; Selinsing hole orientations | Assumes a planar target | S |
+| E41 | Discovery test | Intercepts against break-even cut-off and gram-metres; missing disclosure items | E9 intercepts, E24 costs, QA/QC | Break-even cut-off formula; JORC 2012 Table 1 item list | A checklist, not a sign-off | S |
+| E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
+| E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; proven on the sample district | Screening only | M |
+| E44 | REE leach method | In-situ, heap or tank leach; groundwater risk flag | Profile, slope, groundwater depth, desorption | Published ion-adsorption clay pilots | Weak public references | M |
+| E45 | Sample district | Simulated licences with hidden truth that answer every field request, at a cost | Seed, deposit model | Pre-registered, like Proofs A–G | See below | L |
+| E23 | Price decks | Price paths with ranges | Public price series | LBMA gold; REE oxide prices | REE oxide prices are mostly paid | S |
+| R1 | Tenure and permit table | Steps, agencies and blockers for each state, commodity and stage | Research notes, company updates | Cited row by row | Not legal advice | S |
+
+E11 (block store) and E23 already have numbers in PLAN.md. E11 is in progress in another session.
+
+## The proof for a company with no history: the sample district (E45)
+
+A new company has no past to test the deck against. The sample district gives it one.
+
+- **What it is:** a seeded, simulated licence with hidden truth: geology, structures, zero or more
+  gold lodes or REE clay blankets, a regolith profile, a dispersion halo in soil and streams, and
+  Th and U.
+- **What it answers:** every field request the deck makes. A soil sample at (x, y) returns a value
+  with lab noise and a detection limit. A hole returns intervals with a nugget effect. A
+  desorption test returns a leachable fraction with its error.
+- **What it costs:** each request is charged from the stage cost table. So the score is "money
+  spent to reach the right decision".
+- **The score for each run:**
+  - Did the journey find the deposit?
+  - How many samples, holes and ringgit did it use?
+  - How close are the final resource and NPV to the truth?
+  - Across 200–500 districts, about half of them barren: how often was the call right?
+  - How does it compare with a fixed-grid playbook?
+- **Independence:** the truth generator must not share the estimator's model. `twins.rs` shares its
+  prior with the decision, so its result is a best case. E45 makes truth with a different model,
+  for example vein sets with a nugget effect rather than a Gaussian field. It writes down what is
+  still shared.
+- **It replaces the invented demo:** the "sample company" button loads a district. The pages then
+  show scored data, not invented data.
+- **From twins.rs:** today a twin gives one grade per cell, with no depth, no soil and no noise.
+  E45 extends it under the same pre-registration rules.
+
+## Changes to what exists
+
+1. **Start a new company.** `data_reset` loads the demo today. Add "New company", which starts with
+   an empty project. Each journey step then says "Not yet" and names the first action.
+2. **Stop the demo mixing in.** Remove "the demo data where you have not" from `journey.rs`.
+3. **Selinsing moves under "How we know".** Reverse the default views from commit 67ea004: Processing
+   and Operations open on the company's project, and Selinsing becomes a proof link.
+4. **Rewrite DEMO.md as the new company's click-script,** J0–J9, for gold and REE. Keep the
+   harness from branch `ikhmal/demo-script` (902361d). Add a fifth data word, **synthetic**: the
+   row runs on the sample district and is scored.
+5. **The engine freeze stays, with one door.** An engine may merge only in the commit that turns
+   a DEMO.md row from missing or demo to real or synthetic. That commit updates
+   `ENGINES_AT_FREEZE`.
+6. **Wire unreached engines only when a row needs them:**
+   - E14 and E15 pit (J8);
+   - E16 comminution (J7, J8);
+   - E34 MWD (J5);
+   - E1 ledger (J3, J9).
+
+   E20 metal stays out, because it comes after discovery.
+7. **Operations pages stay as they are.** Royalty audit, lots, closure, watch and claims sit
+   outside the journey. They stay as proof and for later, and get no new work.
+
+## Build order
+
+Each slice ends when its DEMO.md rows turn real or synthetic. A shared engine covers both
+commodities in the same slice.
+
+| Slice | Stages | Work | Needs | Size |
+| --- | --- | --- | --- | --- |
+| S1 | All | New company start, no demo mixing, Selinsing under "How we know", DEMO.md rewritten with every J0–J9 row | Nothing new | S–M |
+| S2 | All | E45 sample district, gold first, then REE | S1 | L |
+| S3 | J0–J1 | E35 open ground, E36 REE score, R1 table | S2 for proof | M |
+| S4 | J3 | E38 anomalies, E39 catchments, E1 on import | S2 | M |
+| S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |
+| S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
+| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
+| S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
+
+After S8, the sample company runs J0–J9 end to end, with a score, for gold and for REE.
+
+**The cut line, if time runs short:** E44, E43 and E39 move later, in that order. S1, S2, E35 and
+E41 never move.
+
+## Risks and unknowns
+
+- **Data access.** JMG geochemistry and airborne data are not open. Forest reserve, Orang Asli and
+  tenement polygons are not public in a clean form. WDPA forbids commercial use without
+  permission. The fallback is that the company uploads what PTG and JMG give it.
+- **REE labels are town-level.** So there is no learned REE model, and E36 is knowledge-driven.
+- **The sample district can flatter the engines** if its truth shares their model. E45 must say
+  what is shared.
+- **Law and policy move.** The REE export rules changed in October 2026, and the Kelantan gold
+  royalty is disputed. Every R1 row carries a date.
+- **No Competent Person is in the loop yet.** The deck prepares the inputs; a person signs.
+- **REE oxide prices are mostly paid data.**
+- **Size.** This plan adds ten engines and one table. The build order and the cut line keep it
+  from growing at random.
+
+## Decisions for Ikhmal
+
+1. Make J0–J9 the product's spine, replacing the PMC storyline in DEMO.md?
+2. Gold first in each slice with REE right behind it, or both at once?
+3. Build the sample district (S2) before more stage engines?
+4. Merge the demo-script harness (`ikhmal/demo-script`) together with the rewritten DEMO.md?
