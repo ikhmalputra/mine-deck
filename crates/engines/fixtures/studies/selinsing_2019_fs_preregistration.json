@@ -1,0 +1,44 @@
+{
+  "proof": "D · Published study: Selinsing 2019 feasibility study through E24 (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "c3759c9",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "dcf": "E24 DCF (economics::npv, economics::irr, economics::after_tax_cash)"
+  },
+  "seen_before_freeze": "The report's Tables 22.1 to 22.3 and section 22 text. A hand calculation in Python on the net cash line of Table 22.3: 2% per quarter with every column discounted gives 27,558.9; the lowest IRR root is 12.303% per quarter. No E24 code was run on the study.",
+  "source": {
+    "title": "Selinsing Gold Sulphide Project - NI 43-101 Technical Report",
+    "authors": "Snowden Mining Industry Consultants for Monument Mining Limited",
+    "filed": "2019-01-31",
+    "url": "https://monumentmining.com/site/assets/files/4116/2019-01-31-selinsing-ni43-101.pdf",
+    "sha256": "23d081d4f5b325f23c32b5b114c872d82ec82b78c7618c9c919ddc8af390f45b",
+    "table": "Table 22.3, FS quarterly cash flow projection, page 334 of 357; US$'000, a start column and quarters 1 to 24",
+    "stated": {
+      "npv_usd_k": 27557,
+      "discount_rate_annual": 0.08,
+      "irr_percent": 49,
+      "net_cash_usd_k": 44553,
+      "payback_years": 2.5
+    }
+  },
+  "transcription": {
+    "rule": "Every line is copied as printed; '-' is zero; brackets are negative.",
+    "line_totals": "Each line's 25 values sum to its printed total within 13 (US$'000): 25 values each rounded to the nearest 1 can be off by 12.5.",
+    "identities": "Per column: cash after tax = gold sale + salvage - mining - processing - site administration - both royalties - corporate tax - tax credit, within 5; net cash = cash after tax - capital, within 2."
+  },
+  "method": {
+    "net_cash": "Per column: gold sale + salvage - mining - processing - site administration - government royalty - BIOX royalty - (corporate tax + tax credit) - capital. The study's tax is taken as stated, because the report does not give its tax method.",
+    "discounting": "The report divides the yearly rate by 4: 2% per quarter. Every column is discounted, the start column by one quarter, as a spreadsheet NPV does. In E24 this is economics::npv(0.02, [0, columns...]).",
+    "irr": "E24's lowest IRR root per quarter, times 4 (the report's yearly rate divided by 4, inverted)."
+  },
+  "pass_marks": {
+    "npv": "Within 0.5% of 27,557 (US$'000), so within 137.785.",
+    "irr": "Within 0.5 point of 49%. The report states the IRR to the whole percent only, so the 0.1 point in docs/PLAN.md cannot be checked."
+  },
+  "reported_not_tested": {
+    "own_tax": "E24's own tax (24% on revenue less royalty, operating cost and straight-line depreciation of all capital over the 25 columns, losses carried forward) in place of the stated tax line, with its NPV beside the stated one. The study's tax includes a capital investment tax credit that E24 does not model.",
+    "payback": "The report's 2.50 years is not tested: its start point is not stated."
+  },
+  "reporting": "The checks run in mine-deck check and the reference tests. A miss fails the build, like every reference check."
+}
