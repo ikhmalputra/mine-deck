@@ -373,8 +373,9 @@ pub fn screen(places: Markup) -> Markup {
                     label { input type="radio" name="colour" value="sd"; span { "How sure we are" } }
                 }
             }))
-            (tool(3, "Go and look", "Click a blue pin to fly to a lead: high-ranked ground with no listed mine. Point at the map for that spot's numbers.", html! {
+            (tool(3, "Go and look", "Press Peninsula, then click a blue pin to fly to a lead: high-ranked ground with no listed mine. Click any spot to ask why.", html! {
                 div.chips {
+                    button type="button" data-fly="malaysia" { "All of Malaysia" }
                     button type="button" data-fly="peninsula" { "Peninsula" }
                     button type="button" data-fly="borneo" { "Sabah and Sarawak" }
                 }

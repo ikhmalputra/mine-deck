@@ -137,7 +137,8 @@ o=vec4(min(c,1.)*al,al);}`));
     gl.depthMask(true);
     for (const p of pinList) {
       const s = project(p.at);
-      p.el.style.display = s ? '' : 'none';
+      // Some labels belong to the close view, some to the whole country.
+      p.el.style.display = s && !(p.near && cam.dist > 2200) && !(p.far && cam.dist <= 2200) ? '' : 'none';
       if (s) p.el.style.transform = `translate(${s[0]}px,${s[1]}px) translate(-50%,-110%)`;
     }
   }
@@ -152,7 +153,7 @@ o=vec4(min(c,1.)*al,al);}`));
       if (p.go) { el.type = 'button'; el.onclick = p.go; }
       if (p.drag) { el.type = 'button'; el.onpointerdown = (e) => grab(e, p.drag); }
       pinsEl.appendChild(el);
-      return { el, at: p.at };
+      return { el, at: p.at, near: p.near, far: p.far };
     });
     draw();
   }
@@ -331,7 +332,9 @@ o=vec4(min(c,1.)*al,al);}`));
     const sites = D.sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#10203a', 2.6), test: false }))
       .concat(D.east_sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#ffffff', 2.8), test: true })));
     const views = {
-      peninsula: { yaw: 0.3, pitch: 0.9, dist: 1420, t: [45, -70, 0] },
+      // All of Malaysia, north up, as wide as the window needs.
+      malaysia: () => ({ yaw: 0, pitch: 1.3, dist: Math.max(2200 + 1, 1150 / (Math.tan(0.3) * cv.clientWidth / Math.max(cv.clientHeight, 1))), t: [...toKm(109.4, 3.6), 0] }),
+      peninsula: { yaw: 0, pitch: 1.0, dist: 1800, t: [150, -90, 0] },
       borneo: { yaw: 0, pitch: 0.95, dist: 1900, t: [...toKm(114.6, 3.9), 0] },
     };
     const goTo = (p) => fly({ yaw: cam.yaw, pitch: 0.75, dist: 260, t: [p[0], p[1], 0] });
@@ -340,8 +343,10 @@ o=vec4(min(c,1.)*al,al);}`));
     const leads = D.leads.map((l, k) => ({ l, k, p: stick(l.lon, l.lat, 24, '#1757ff', 3.4) }));
     const target = stick(D.target.lon, D.target.lat, 52, '#e8283f', 5);
     const markMesh = mesh(marks, {});
-    pins(leads.map((x) => ({ at: x.p, text: 'Lead ' + (x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l) }))
-      .concat([{ at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
+    const region = (lon, lat, text) => ({ at: [...toKm(lon, lat), 40], text, bg: '#ffffff', fg: '#10203a', far: true });
+    pins(leads.map((x) => ({ at: x.p, text: 'Lead ' + (x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l), near: true }))
+      .concat([region(102.4, 1.0, 'Peninsular Malaysia'), region(113.0, 2.0, 'Sarawak'), region(116.9, 5.4, 'Sabah'),
+        { at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
 
     const me = {
       best: 1,
@@ -384,8 +389,8 @@ o=vec4(min(c,1.)*al,al);}`));
       best.disabled = spread;
       draw();
     }));
-    document.querySelectorAll('[data-fly]').forEach((b) => b.addEventListener('click', () => fly(views[b.dataset.fly])));
-    home(views.peninsula);
+    document.querySelectorAll('[data-fly]').forEach((b) => b.addEventListener('click', () => { const v = views[b.dataset.fly]; fly(typeof v === 'function' ? v() : v); }));
+    home(views.malaysia());
     narrow();
     return me;
   }

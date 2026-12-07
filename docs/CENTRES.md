@@ -32,7 +32,8 @@ average peninsula ground. On the tenement they are what each clue adds to the sc
 to the mean score. The card also says what the drilling found within 300 m. Where the deposit
 model lies within 150 m, "Go underground" dives into Exploration at that spot, with a way back.
 
-**All Malaysia** (`peninsula.rs`, engine `learn.rs`, data from `/discovery/peninsula.json`). Real
+**All Malaysia** (`peninsula.rs`, engine `learn.rs`, data from `/discovery/peninsula.json`). It
+opens north up on the Peninsula, Sarawak and Sabah together. Real
 terrain coloured by the model's rank, with the place to test first, new leads and known sites as
 pins. The tools narrow the lit ground to the best share (and count the hidden sites it holds),
 fly to the pins, colour by how much the 40 refits disagree, and download a field plan (CSV, GPX).
