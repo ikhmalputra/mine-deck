@@ -1,7 +1,9 @@
 //! Exploration centre, Proof A: the Selinsing replay, batch by batch.
 
 use maud::{html, Markup};
-use mine_deck_engines::replay::{self, Replay, PREREGISTRATION, PREREGISTRATION_V2};
+use mine_deck_engines::replay::{
+    self, Replay, PREREGISTRATION, PREREGISTRATION_V2, PREREGISTRATION_V3,
+};
 
 use crate::layout::{badge, stat};
 
@@ -19,7 +21,8 @@ fn settled(r: &Replay, at: Option<usize>, what: &str) -> (String, String) {
 }
 
 fn money(v: f64) -> String {
-    format!("US${:.0} M", v / 1e6)
+    let m = (v / 1e6).round();
+    format!("{}US${:.0} M", if m < 0.0 { "−" } else { "" }, m.abs())
 }
 
 fn koz(v: f64) -> String {
@@ -27,13 +30,19 @@ fn koz(v: f64) -> String {
 }
 
 pub fn page() -> Markup {
-    let r = replay::run(PREREGISTRATION_V2);
+    let r = replay::run(PREREGISTRATION_V3);
+    let v2 = replay::run(PREREGISTRATION_V2);
     let v1 = replay::run(PREREGISTRATION);
-    let (v1_rt, v1_note) = settled(
-        &v1,
-        v1.route_settles,
-        v1.batches.last().expect("batches").route_name,
-    );
+    // "go batch 1, flotation batch 9 of 17"
+    let short = |x: &Replay| {
+        let at = |i: Option<usize>| i.map_or("never".into(), |i| format!("batch {}", i + 1));
+        format!(
+            "Go {}, route {} of {}",
+            at(x.go_settles),
+            at(x.route_settles),
+            x.batches.len()
+        )
+    };
     let last = r.batches.last().expect("the replay has batches");
     let (go_at, go_note) = settled(&r, r.go_settles, if last.go { "Go" } else { "No go" });
     let (rt_at, rt_note) = settled(&r, r.route_settles, last.route_name);
@@ -46,13 +55,14 @@ pub fn page() -> Markup {
             (stat("Go call settles", &go_at, &go_note))
             (stat("Route settles", &rt_at, &rt_note))
             (stat("Pass mark", if r.passes { "Met" } else { "Missed" }, "Go and flotation each settle before the last batch"))
-            (stat("Route settles, version 1", &v1_rt, &format!("{v1_note}; drill releases only, sulphide share 0.85")))
-            (stat("Pre-registration", "Frozen", &format!("Version 2, hash {}, set before any test-work figure was read; supersedes version 1 ({})", r.preregistration, v1.preregistration)))
+            (stat("Version 2", &short(&v2), "Flat capital per tonne of capacity and no mining cost, so the go call could not fail"))
+            (stat("Version 1", &short(&v1), "Drill releases only, sulphide share 0.85"))
+            (stat("Pre-registration", "Frozen", &format!("Version 3, hash {}: a sensitivity version, chosen after versions 1 ({}) and 2 ({}) were seen and frozen before it ran", r.preregistration, v1.preregistration, v2.preregistration)))
         }
         div.card {
             h2 { "Batch by batch" }
             p.small.muted {
-                "Each row uses every intercept released up to that date. Ounces are E9 " (badge("screen")) " (bootstrap of the intercepts, area of influence per intercept); the route is E17 " (badge("screen")) "; NPV is E24 at the frozen US$1,300/oz. Test-work rows add no holes; they move only the fresh-rock sulphide share, which starts at a neutral 0.5 and becomes the mean of the shares the recoveries imply under E17. A settle row is marked ◆. Hover a date to see how that release was read."
+                "Each row uses every intercept released up to that date. Ounces are E9 " (badge("screen")) " (bootstrap of the intercepts, area of influence per intercept); the route is E17 " (badge("screen")) "; NPV is E24 at the frozen US$1,300/oz, with plant and mine capital and mining cost from the USBM cost models (Camm 1991), escalated to 2019 by US CPI-U. Test-work rows add no holes; they move only the fresh-rock sulphide share, which starts at a neutral 0.5 and becomes the mean of the shares the recoveries imply under E17. A settle row is marked ◆. Hover a date to see how that release was read."
             }
             div style="overflow-x:auto" {
                 table.t {
@@ -97,7 +107,7 @@ pub fn page() -> Markup {
             div.card {
                 h2 { "How far to trust it" }
                 ul.small {
-                    li { "The go call is close to a grade test. Capital scales with plant size under Taylor's rule and has no fixed part, so a small high-grade find pays from the first batch. Frozen as pre-registered; read the first-batch go with that in mind." }
+                    li { "Costs come from Camm's 1989 USBM models " (badge("assume")) ": no plant or mine is costed below Camm's smallest (500 short tons a day), which is the fixed part; the strip ratio is Camm's base case of 1:1, not Selinsing's pit; costs are escalated by US consumer prices because Camm's Marshall & Swift index is not public. Version 3 was chosen after versions 1 and 2 were seen, so it is a sensitivity, not a blind test." }
                     li { "Tonnes come from a fixed area of influence per intercept " (badge("assume")) ", and only from Monument's own released holes, not the earlier owners' drilling." }
                     li { "Drill releases carry no metallurgy, so between test-work releases the route moves only with depth (oxide above a 40 m base " (badge("assume")) "). Version 1 used E17's Selinsing sulphide share of 0.85, which leans on the known outcome; version 2 starts neutral and learns it from the recoveries." }
                     li { "The test-work figures are flotation recoveries only, mostly on Buffalo Reef samples next door; Monument published no direct cyanidation figure on fresh ore. Concentrate-treatment and plant recoveries are left out, each with its reason in the data." }

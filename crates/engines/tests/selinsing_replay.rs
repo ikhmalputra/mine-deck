@@ -4,7 +4,9 @@
 //! Whether the proof passes is reported, not asserted: the pre-registration
 //! says a miss is shown in the deck and does not fail the build.
 
-use mine_deck_engines::replay::{self, Replay, PREREGISTRATION, PREREGISTRATION_V2};
+use mine_deck_engines::replay::{
+    self, Replay, PREREGISTRATION, PREREGISTRATION_V2, PREREGISTRATION_V3,
+};
 use mine_deck_engines::route::RouteKey;
 
 fn check_report(r: &Replay) {
@@ -65,6 +67,20 @@ fn version_2_adds_the_test_work_releases_and_reports_the_settle_batches() {
     let want = (1.0 + 0.30 / 0.43 + 0.41 / 0.43 + 1.0) / 4.0;
     let last = r.batches.last().unwrap().fresh_sulphide;
     assert!((last - want).abs() < 1e-9, "{last} vs {want}");
+}
+
+#[test]
+fn version_3_changes_only_the_costs_and_reports_the_settle_batches() {
+    let v2 = replay::run(PREREGISTRATION_V2);
+    let v3 = replay::run(PREREGISTRATION_V3);
+    assert_eq!(v3.batches.len(), 17);
+    check_report(&v3);
+    for (a, b) in v2.batches.iter().zip(&v3.batches) {
+        assert_eq!(a.release, b.release);
+        assert_eq!(a.oz_p50, b.oz_p50, "costs do not change the ounces");
+        assert_eq!(a.route, b.route, "costs do not change E17's ranking");
+        assert!(b.npv_p50 < a.npv_p50, "mining cost and a floor cost more");
+    }
 }
 
 #[test]
