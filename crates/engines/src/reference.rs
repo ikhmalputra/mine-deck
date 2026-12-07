@@ -4,7 +4,7 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty,
+    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty, study,
 };
 
 /// How a result is compared with its reference.
@@ -55,6 +55,7 @@ impl Check {
 
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
+    let fs = study::reproduce();
     let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
 
     let r = 100.0;
@@ -211,6 +212,20 @@ pub fn checks() -> Vec<Check> {
             expected: 1.0 / x - 1.0,
             got: economics::irr(&flows).unwrap_or(f64::NAN),
             tolerance: Tolerance::Abs(1e-9),
+        },
+        Check {
+            engine: economics::ENGINE,
+            reference: "Selinsing 2019 FS (Snowden, Table 22.3): NPV at 8% → US$27,557k (±0.5%)",
+            expected: 27_557.0,
+            got: fs.npv,
+            tolerance: Tolerance::Abs(137.785),
+        },
+        Check {
+            engine: economics::ENGINE,
+            reference: "Selinsing 2019 FS (Snowden, Table 22.3): IRR → 49%, stated to the whole percent (±0.5 point)",
+            expected: 49.0,
+            got: fs.irr_percent,
+            tolerance: Tolerance::Abs(0.5),
         },
         Check {
             engine: royalty::ENGINE,
