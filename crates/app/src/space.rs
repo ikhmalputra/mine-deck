@@ -76,7 +76,7 @@ header.top{background:#fff}
 const CSS: &str = r#"
 main{padding:0;max-width:none}
 .space{display:grid;grid-template-columns:392px minmax(0,1fr);height:calc(100vh - 54px);min-height:600px;border-bottom:1px solid var(--line)}
-.space .panel{overflow:auto;padding:20px 22px 28px;border-right:1px solid var(--line);background:#fff}
+.space .panel{position:relative;overflow:auto;padding:20px 22px 28px;border-right:1px solid var(--line);background:#fff}
 .space h1{font-size:25px;line-height:1.2;letter-spacing:-.02em;margin:10px 0 8px}
 .space .ans{font-size:15.5px;margin:0}
 .space a{color:var(--acc)}

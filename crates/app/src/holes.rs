@@ -644,6 +644,15 @@ mod tests {
         assert_eq!(json()["ground"]["picture"], "/exploration/ground.png");
     }
 
+    /// The chips' hidden inputs are placed absolutely. Unless the side panel
+    /// contains them, they stretch the page and a click scrolls into blank space.
+    #[test]
+    fn the_side_panel_contains_its_hidden_controls() {
+        assert!(page()
+            .into_string()
+            .contains(".space .panel{position:relative;"));
+    }
+
     #[test]
     fn a_clicked_hole_reads_out_its_gold() {
         let c = card(hole("MBRDD618")).into_string();
