@@ -357,7 +357,7 @@ fn level(p_guess: f64) -> &'static str {
     }
 }
 
-fn where_to_test() -> Step {
+pub fn where_to_test() -> Step {
     let m = peninsula::model();
     let t = target();
     let n = m.held.rank.len();

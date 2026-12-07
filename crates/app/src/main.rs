@@ -28,6 +28,7 @@ mod ree_page;
 mod replay_page;
 mod route_page;
 mod scene;
+mod space;
 mod store;
 mod svg;
 mod sx_proof_page;
@@ -64,12 +65,9 @@ async fn engines(State(s): State<Shared>) -> Html<String> {
 
 async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
-        &p,
-        Nav::Discovery,
-        "Discovery centre",
-        discovery::page(&p, &q),
-    )
+    let body = discovery::page(&p, &q);
+    // The screen says where its numbers come from, so no banner.
+    Html(layout::page(Nav::Discovery, "Discovery centre", &p.name, false, body).into_string())
 }
 
 async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -159,14 +157,11 @@ fn js(src: &'static str) -> Response {
         .into_response()
 }
 
-async fn peninsula_png(Query(q): Q) -> Response {
-    let v = q.get("v").map_or("rank", String::as_str);
+async fn peninsula_json() -> Response {
+    static MAP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     (
-        [
-            (header::CONTENT_TYPE, "image/png"),
-            (header::CACHE_CONTROL, "public, max-age=3600"),
-        ],
-        peninsula::png(v),
+        [(header::CONTENT_TYPE, "application/json")],
+        MAP.get_or_init(|| peninsula::json().to_string()).as_str(),
     )
         .into_response()
 }
@@ -493,7 +488,11 @@ async fn main() {
         .route("/processing", get(processing))
         .route("/settings", post(save_settings))
         .route("/discovery/scene.json", get(discovery_json))
-        .route("/discovery/peninsula.png", get(peninsula_png))
+        .route("/discovery/peninsula.json", get(peninsula_json))
+        .route(
+            "/assets/space.js",
+            get(|| async { js(include_str!("space.js")) }),
+        )
         .route("/data/scene.json", get(data_json))
         .route("/processing/gold.json", get(gold_json))
         .route(
@@ -605,7 +604,9 @@ mod tests {
         assert!(home::engines()
             .into_string()
             .contains("Engine reference checks"));
-        assert!(discovery::page(&p, &empty)
+        let map = discovery::page(&p, &empty).into_string();
+        assert!(map.contains("data-view=\"malaysia\"") && map.contains("Real public data"));
+        assert!(discovery::page(&p, &q(&[("place", "tenement")]))
             .into_string()
             .contains("Ranked targets"));
         for tab in ["tables", "quality", "log", "import"] {
@@ -918,7 +919,7 @@ mod tests {
         assert!((total - 1.0).abs() < 1e-9);
         assert!(st["recovery"].as_f64().unwrap() > 0.7);
 
-        assert!(discovery::page(&p, &empty)
+        assert!(discovery::page(&p, &q(&[("place", "tenement")]))
             .into_string()
             .contains("data-view=\"discover\""));
         assert!(data::page(&p, &empty)

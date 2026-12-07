@@ -534,6 +534,22 @@ fn draw_map(
     out
 }
 
+/// The two places Discovery looks at: real Malaysia, and one tenement.
+fn places(p: &Project, tenement: bool) -> Markup {
+    let name = if p.is_yours("soil") {
+        "Your tenement"
+    } else {
+        "Demo tenement"
+    };
+    html! {
+        nav.places {
+            a href="/discovery" class=[(!tenement).then_some("on")] { "All Malaysia" }
+            a href="/discovery?place=tenement" class=[tenement.then_some("on")] { (name) }
+            a href="/discovery/fleet" { "Plan crews and rigs →" }
+        }
+    }
+}
+
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let s = Settings::from(q);
     let Some(r) = run(p, &s) else {
@@ -587,17 +603,24 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         ("mean", "Prospectivity score"),
         ("sd", "Uncertainty"),
     ];
+    if q.get("place").is_none_or(|v| v != "tenement") {
+        return html! {
+            (crate::peninsula::screen(places(p, false)))
+            div.proofs {
+                h2 { "How we know" }
+                (crate::peninsula::section())
+            }
+        };
+    }
     html! {
-        h1 { "Discovery centre" }
-        p { a.btn href="/discovery/fleet" { "Field plan for crews and rigs →" } " Who goes where next, and when." }
-        (crate::peninsula::section(q.get("pv").map_or("rank", String::as_str)))
-        h2 style="margin-top:28px" { "The demo tenement" }
+        (places(p, true))
         p.lede { "The tenement in 3-D. Watch six kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
         (crate::live::discovery_hero(q))
         (regolith_card(p))
         details.deep {
         summary { "Behind the map: evidence layers, the flat map, ranked targets and where to sample next" }
         form.live action="/discovery" {
+            input type="hidden" name="place" value="tenement";
             div.grid.side {
                 div {
                     div.card {
@@ -702,6 +725,10 @@ fn why(map: &Map, n: &NextSample) -> String {
 mod tests {
     use super::*;
 
+    fn tenement() -> HashMap<String, String> {
+        HashMap::from([("place".to_string(), "tenement".to_string())])
+    }
+
     fn cell(x: f64, y: f64) -> usize {
         ((y - GRID.y0) / GRID.cell) as usize * GRID.nx + ((x - GRID.x0) / GRID.cell) as usize
     }
@@ -788,7 +815,7 @@ mod tests {
             local < 0.08 && local < 0.5 * published,
             "{local} vs {published}"
         );
-        let h = page(&p, &HashMap::new()).into_string();
+        let h = page(&p, &tenement()).into_string();
         assert!(
             h.contains("Depth to fresh rock") && h.contains("fitted on"),
             "card"
@@ -799,7 +826,7 @@ mod tests {
         // The published law carries NaN for its fit error, so compare its parts.
         let law = regolith(&p).unwrap().law;
         assert!(law.n == 0 && law.a == 96.0, "{law:?}");
-        assert!(page(&p, &HashMap::new())
+        assert!(page(&p, &tenement())
             .into_string()
             .contains("not calibrated"));
     }

@@ -250,7 +250,6 @@ table.t tr:hover td{background:#18233a}
 .small{font-size:12px}
 svg{display:block;width:100%;height:auto}
 svg text{fill:var(--muted);font-size:11px;font-family:inherit}
-.pmap{width:100%;display:block;background:#0b1017;border-radius:8px}.pmap text{font-size:3.4px;fill:#8b97a8}.pmap text.lead{fill:#bfe6e1;font-size:4px;font-weight:600}
 .cap{width:100%;max-width:420px;display:block}.cap text{font-size:9px}
 svg .frame{fill:none;stroke:var(--line)}
 svg .tick{stroke:var(--line)}
