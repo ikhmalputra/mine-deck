@@ -146,9 +146,12 @@ The other tabs:
 
 ### Exploration centre (`/exploration`)
 
-Until you load drill holes or assays, the centre opens on a real mine (`place.rs`): Selinsing, its
-position on the map, and the gold estimate after each public release, from the frozen replay
-(`/exploration/replay`). It says what the company did, and that the replay is not a blind test.
+Until you load drill holes or assays, the centre opens on real ones (`holes.rs`): the holes
+Monument Mining drilled at Buffalo Reef, Selinsing, in 2025 and 2026, in 3-D where its releases
+put them, with each gold hit coloured by grade, the company's planned holes drawn faintly, and a
+small map. It shows no total of ounces, because the older holes' positions are not in those
+releases. The page says which positions it changed or could not read. The engine test stays at
+`/exploration/replay`.
 
 The 3-D view below is for your own holes, and for practice on the invented deposit
 (`/exploration?practice=1`). Your collars are in local metres with no grid reference, so the 3-D

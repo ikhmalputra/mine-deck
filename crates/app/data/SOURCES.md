@@ -45,3 +45,18 @@ Choices made in the build:
 | Window centres | USGS 2024 (Raub); OpenStreetMap place and river points (Bukit Goh, Kechau, Sungai Yu) | ODbL for the OpenStreetMap points |
 
 Rebuilt by `tools/imagery/fetch.py`. Read on 2026-12-07.
+
+## selinsing_holes.csv, selinsing_hits.csv, selinsing_planned.csv
+
+Typed from the tables in three Monument Mining news releases, read on 7 December 2026:
+3 December 2025, 18 February 2026 and 29 May 2026 (links in `src/holes.rs`).
+
+- `holes`: the 39 completed holes in the 18 February list. Positions are map grid metres (MRSO);
+  `mine_east` and `mine_north` are the company's local grid from the same rows.
+- `hits`: gold intervals, without the "including" sub-intervals. 16 holes with hits have no
+  position in the readable tables (the May lists are pictures).
+- `planned`: the 118 planned collars of 3 December. Their depths add up to the 17,477 m the
+  company states. Their azimuth is on the local grid.
+- Known fault in the source: 12 holes (MBRDD618 to 631) have map positions 5 km away, with east
+  and north swapped. The app places them from the local grid and says so.
+- MBRRC578: the two positions differ by 134 m. The app keeps the printed map position and says so.

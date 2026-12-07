@@ -1012,7 +1012,52 @@ o=vec4(min(c,1.)*al,al);}`));
     load();
   }
 
+  // ====================================================================
+  // Real drill holes: where each went, where it hit gold, what was planned.
+  // ====================================================================
+  function holes(D) {
+    const up = (p) => [p[0], p[1], p[2] * D.tall];
+    const half = (s) => up(lerp(s.a, s.b, 0.5));
+    const gold = (g) => hex(g >= 3 ? '#ff2d78' : g >= 1 ? '#ff7a00' : '#ffd02a');
+    const drawn = T(), caps = T(), plan = T(), floor = T();
+    for (const h of D.holes) {
+      tube(drawn, up(h.a), up(h.b), 3, hex('#a9bbee'), 6);
+      tube(caps, up(h.a), add(up(h.a), [0, 0, 12]), 6, hex('#ffffff'), 10);
+    }
+    for (const [a, b] of D.planned) tube(plan, up(a), up(b), 2, hex('#7c88b8'), 5);
+    const [x0, y0, x1, y1] = D.floor.box, z = D.floor.z * D.tall, line = hex('#41519b');
+    for (let x = x0; x <= x1; x += D.square) tube(floor, [x, y0, z], [x, y1, z], 1.5, line, 4);
+    for (let y = y0; y <= y1; y += D.square) tube(floor, [x0, y, z], [x1, y, z], 1.5, line, 4);
+    const m = { floor: mesh(floor, { flat: 1 }), drawn: mesh(drawn, {}), caps: mesh(caps, { flat: 1 }), hits: null, plan: mesh(plan, { a: 0.45 }) };
+    let rich = D.hits;
+    const paint = () => {
+      const t = T();
+      for (const x of rich) tube(t, up(x.a), up(x.b), 11 + Math.min(x.au, 6) * 1.5, gold(x.au), 10);
+      free(m.hits); m.hits = mesh(t, {}); draw();
+    };
+    const words = (t) => `<b>${esc(t[0])}</b><br>${esc(t[1])}`;
+    scene = {
+      meshes: () => Object.values(m),
+      tip(x, y) {
+        const hit = nearest(rich, half, x, y, 12) || nearest(D.holes, (h) => up(h.a), x, y, 10);
+        return hit ? words(hit.tip) : null;
+      },
+    };
+    document.querySelectorAll('input[name=min]').forEach((r) => r.addEventListener('change', () => {
+      rich = D.hits.filter((x) => x.au >= +r.value);
+      $('#hitsay').textContent = r.dataset.say;
+      paint();
+    }));
+    const planned = $('[data-show=planned]');
+    planned.addEventListener('change', () => { m.plan.on = planned.checked; draw(); });
+    m.plan.on = planned.checked;
+    pins([{ at: up(D.pit), text: 'Selinsing pit', bg: '#10203a' }, { at: up(D.north), text: 'North', bg: '#ffffff', fg: '#10203a' }]);
+    home({ yaw: 1.2, pitch: 0.55, dist: 3500, t: [0, -170, -150] });
+    paint();
+  }
+
   const view = root.dataset.view;
+  if (view === 'holes') getJson('/exploration/holes.json').then(holes).catch(fail);
   if (view === 'malaysia') getJson('/discovery/peninsula.json').then((d) => { scene = malaysia(d); draw(); }).catch(fail);
   if (view === 'tenement') tenement();
   if (view === 'deposit') deposit();

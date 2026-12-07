@@ -5,7 +5,7 @@
 use maud::{html, Markup, PreEscaped};
 
 pub struct Space<'a> {
-    /// The scene `space.js` builds: `malaysia`, `tenement` or `deposit`.
+    /// The scene `space.js` builds: `malaysia`, `tenement`, `deposit` or `holes`.
     pub view: &'a str,
     /// Where the numbers come from: `real`, `demo` or `yours`, and its words.
     pub source: (&'a str, &'a str),
@@ -27,7 +27,7 @@ pub fn space(s: Space) -> Markup {
                 div #tip hidden {}
                 span class={"src " (s.source.0)} { (s.source.1) }
                 div.how {
-                    b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else { "Click any spot to ask why" } }
+                    b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else if s.view == "holes" { "Point at a gold bar to read it" } @else { "Click any spot to ask why" } }
                     @if s.view == "malaysia" { " · drag to move · scroll to zoom" }
                     @else { " · drag to turn · scroll to zoom · right-drag to move" }
                 }
@@ -98,7 +98,7 @@ main{padding:0;max-width:none}
 .chips input:focus-visible+span{outline:2px solid var(--ink)}
 .world{position:relative;min-width:0;overflow:hidden;background:linear-gradient(180deg,#e8f1ff,#f9fbff 70%)}
 [data-view=malaysia] .world{background:linear-gradient(180deg,#a9d2f7,#cfe6fb)}
-[data-view=deposit] .world{background:radial-gradient(120% 100% at 50% 35%,#23357f,#0a1130 75%)}
+[data-view=deposit] .world,[data-view=holes] .world{background:radial-gradient(120% 100% at 50% 35%,#23357f,#0a1130 75%)}
 .world canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab;touch-action:none}
 .world canvas:active{cursor:grabbing}
 #pins .pin{position:absolute;left:0;top:0;font-weight:700;font-size:12px;line-height:1;white-space:nowrap;padding:5px 9px;border-radius:8px;border:0;box-shadow:0 4px 14px -4px #10203a66;pointer-events:none}
@@ -114,6 +114,9 @@ main{padding:0;max-width:none}
 .wkey i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:7px;vertical-align:-2px;box-shadow:inset 0 0 0 1px #0000002e}
 .wchart svg{width:100%;display:block}
 .tool .ctl{margin-bottom:6px}
+.space .locator{width:100%;display:block;border:1px solid var(--line);border-radius:12px}
+.space .locator text{font-size:22px;fill:#10203a;paint-order:stroke;stroke:#fff;stroke-width:5px}
+[data-view=holes] .wkey b{margin-top:6px}
 .tool .row{font-size:13px;color:var(--ink)}
 .tool .do>input[type=range]{margin-top:6px}
 button.bar{display:grid;grid-template-columns:30px 1fr 40px;gap:8px;align-items:center;width:100%;background:none;color:var(--ink);padding:2px 0;font-weight:600;font-size:12px;text-align:left}

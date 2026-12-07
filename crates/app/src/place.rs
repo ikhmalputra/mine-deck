@@ -2,13 +2,11 @@
 //! and the Exploration replay of the Selinsing mine, with their map.
 
 use std::collections::HashMap;
-use std::sync::OnceLock;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::replay::{self, Replay, PREREGISTRATION_V3};
 
 use crate::project::Project;
-use crate::{data, journey, peninsula, replay_page, space, states};
+use crate::{data, journey, peninsula, space, states};
 
 /// Half the height of the close-up map, degrees (about 28 km).
 const HALF: f64 = 0.25;
@@ -133,53 +131,6 @@ fn from_site(lon: f64, lat: f64) -> Option<(f64, f64, String, String)> {
     Some((s.lon, s.lat, words, s.name.clone()))
 }
 
-/// The frozen replay, run once.
-fn selinsing() -> &'static Replay {
-    static R: OnceLock<Replay> = OnceLock::new();
-    R.get_or_init(|| replay::run(PREREGISTRATION_V3))
-}
-
-/// The gold estimate after each release: the middle case, the range it could
-/// sit in, and where the two calls stopped changing.
-fn history(r: &Replay) -> Markup {
-    const CW: f64 = 560.0;
-    const CH: f64 = 220.0;
-    let n = r.batches.len();
-    let top = r.batches.iter().map(|b| b.oz_p10).fold(1.0, f64::max);
-    let x = |i: usize| 16.0 + i as f64 * (CW - 32.0) / (n - 1).max(1) as f64;
-    let y = |oz: f64| CH - 28.0 - oz / top * (CH - 60.0);
-    let pt = |i: usize, oz: f64| format!("{:.1},{:.1}", x(i), y(oz));
-    let band: Vec<String> = (0..n)
-        .map(|i| pt(i, r.batches[i].oz_p10))
-        .chain((0..n).rev().map(|i| pt(i, r.batches[i].oz_p90)))
-        .collect();
-    let line: Vec<String> = (0..n).map(|i| pt(i, r.batches[i].oz_p50)).collect();
-    let calls = [(r.go_settles, "Go"), (r.route_settles, "Flotation")];
-    let k = |oz: f64| format!("{:.0}k oz", oz / 1e3);
-    html! {
-        svg.history viewBox=(format!("0 0 {CW} {CH}")) role="img" aria-label="Gold estimate after each company release" {
-            polygon points=(band.join(" ")) fill="#1757ff22" {}
-            polyline points=(line.join(" ")) fill="none" stroke="#1757ff" stroke-width="2.5" {}
-            @for (at, name) in calls {
-                @if let Some(i) = at {
-                    line x1=(x(i)) y1="22" x2=(x(i)) y2=(CH - 28.0) stroke="#8a97b1" stroke-dasharray="3 4" {}
-                    text x=(x(i)) y="16" text-anchor="middle" { (name) " (release " (i + 1) ")" }
-                }
-            }
-            @for (i, b) in r.batches.iter().enumerate() {
-                circle cx=(x(i)) cy=(y(b.oz_p50)) r="4" fill="#1757ff" {
-                    title { (b.release.date) ": " (b.holes) " holes, about " (k(b.oz_p50)) }
-                }
-            }
-            line x1="16" y1=(CH - 28.0) x2=(CW - 16.0) y2=(CH - 28.0) stroke="#dde4f0" {}
-            text x="16" y=(CH - 10.0) { (r.batches[0].release.date.get(..4).unwrap_or("")) }
-            text x=(CW - 16.0) y=(CH - 10.0) text-anchor="end" { (r.batches[n - 1].release.date.get(..4).unwrap_or("")) }
-            text.halo x="16" y=(y(r.batches[0].oz_p10) - 12.0) { (k(r.batches[0].oz_p50)) }
-            text.halo x=(CW - 16.0) y=(y(r.batches[n - 1].oz_p10) - 8.0) text-anchor="end" { (k(r.batches[n - 1].oz_p50)) }
-        }
-    }
-}
-
 /// The Deck is one real spot until you load data or ask for the practice run.
 pub fn front(p: &Project, q: &HashMap<String, String>) -> bool {
     !q.contains_key("practice") && !data::INPUTS.iter().any(|(t, ..)| p.is_yours(t))
@@ -272,55 +223,12 @@ pub fn real_mine(p: &Project, q: &HashMap<String, String>) -> bool {
     q.is_empty() && !p.is_yours("collars") && !p.is_yours("assays")
 }
 
-/// Exploration: the real mine, or the 3-D view of the holes.
+/// Exploration: the real holes at Selinsing, or the 3-D view of yours.
 pub fn exploration(p: &Project, q: &HashMap<String, String>) -> Markup {
     if !real_mine(p, q) {
         return crate::exploration::page(p, q);
     }
-    let r = selinsing();
-    let m = peninsula::model();
-    let site = m.sites.iter().find(|s| s.name == "Selinsing");
-    let (lon, lat) = site.map_or((101.7853, 4.2527), |s| (s.lon, s.lat));
-    let first = r
-        .batches
-        .first()
-        .map_or("", |b| b.release.date.get(..4).unwrap_or(""));
-    let last = r
-        .batches
-        .last()
-        .map_or("", |b| b.release.date.get(..4).unwrap_or(""));
-    let headline = match r.go_settles {
-        Some(i) => format!(
-            "Drilling would have said \"go\" after {} holes",
-            r.batches[i].holes
-        ),
-        None => "The drilling never settled the call".to_string(),
-    };
-    html! {
-        style { (PreEscaped(space::LIGHT)) (PreEscaped(CSS)) }
-        div.place {
-            div {
-                p.where { "Selinsing mine, " (states::at(lon, lat).unwrap_or("Pahang")) " · " (format!("{lat:.3}°N {lon:.3}°E")) " · real public data" }
-                h1 { (headline) }
-                p { "The engine made the call again after each of " (r.batches.len()) " public releases from the company, " (first) " to " (last) ", using only what had been published by then." }
-                (space::trust("screening", "These are rough estimates from released drill results, not the company's official figure. The costing rule was chosen after two earlier versions were seen, so this is not a blind test."))
-                (history(r))
-                p.small { "Line: the middle estimate of the gold. Shaded: the range it could sit in. Hover a dot for its date and holes." }
-            }
-            div {
-                (locator(&[(lon, lat, "Selinsing", "#10203a")], gold))
-                p.small { "Colour: how likely gold is, from the Discovery map." }
-                h2 { "What really happened" }
-                p { "The company decided to build in 2008, so the engine's \"go\" agrees but came after it." }
-                (replay_page::happened())
-                div.actions {
-                    a href="/exploration/replay" { "Every release and number →" }
-                    a href="/data?tab=import&name=collars" { "Load your own drill holes →" }
-                    a href="/exploration?practice=1" { "Practice with an invented deposit →" }
-                }
-            }
-        }
-    }
+    crate::holes::page()
 }
 
 /// The one-place screens: two columns in the light look.
@@ -337,7 +245,6 @@ pub const CSS: &str = r#"
 .place svg .pin{font-weight:700;font-size:13px}
 .place svg .state{fill:#566583;letter-spacing:.12em;font-weight:600}
 .place .locator{border:1px solid var(--line);border-radius:12px;overflow:hidden}
-.place .history{margin-top:14px}
 .place .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .place .actions a{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:600;font-size:13px;text-decoration:none}
 .place .actions a.main{background:var(--acc);border-color:var(--acc);color:#fff}
@@ -427,20 +334,9 @@ mod tests {
     }
 
     #[test]
-    fn exploration_opens_on_the_real_mine() {
+    fn exploration_opens_on_the_real_holes() {
         let h = exploration(&Project::demo(), &q(&[])).into_string();
-        for want in [
-            "Selinsing mine",
-            "4.253°N 101.785°E",
-            "after 50 holes",
-            "not a blind test",
-            "decided to build in 2008",
-            "<svg",
-            "href=\"/exploration?practice=1\"",
-            "href=\"/exploration/replay\"",
-        ] {
-            assert!(h.contains(want), "no {want}");
-        }
+        assert!(h.contains("data-view=\"holes\"") && h.contains("Buffalo Reef"));
         assert!(!h.contains("data-view=\"deposit\""));
     }
 

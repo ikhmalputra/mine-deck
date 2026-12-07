@@ -16,6 +16,7 @@ mod discovery;
 mod exploration;
 mod field;
 mod fleet_page;
+mod holes;
 mod home;
 mod journey;
 mod layout;
@@ -520,6 +521,15 @@ async fn main() {
         .route("/exploration/classes", get(classes))
         .route("/exploration/method", get(method_choice))
         .route("/exploration/scene.json", get(scene_json))
+        .route(
+            "/exploration/holes.json",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    holes::json().to_string(),
+                )
+            }),
+        )
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
