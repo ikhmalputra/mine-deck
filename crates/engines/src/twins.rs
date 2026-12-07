@@ -11,10 +11,17 @@
 //! Every setting is read from the frozen pre-registration, whose hash is
 //! pinned here.
 //!
+//! Version 1 read ore from the kriged grades as they are. Kriging smooths
+//! away rich cells, so gold calls stopped almost every economic twin.
+//! Version 2, frozen after that result, reads each kriged cell as a
+//! lognormal grade with the kriging sd, and runs on version 1's twins and on
+//! fresh twins.
+//!
 //! What it does not do: the twins come from the same prior and variogram the
 //! decision uses, which is the best case for both strategies; a hole gives
-//! one grade for its cell, with no depth and no pit shell; kriging smooths
-//! grades, and that bias is in the wrong-decision rate.
+//! one grade for its cell, with no depth and no pit shell; version 2's
+//! lognormal cell approximates conditional simulation, which E10 does not
+//! yet do.
 
 use mine_deck_platform::SplitMix64;
 use serde_json::Value;
@@ -37,8 +44,11 @@ pub const PREREGISTRATION_V2: &str = include_str!("../fixtures/twins/preregistra
 /// Version 2's revision hash at freezing.
 pub const FROZEN_HASH_V2: &str = "a6b78a59ff170295";
 
-/// The result of `mine-deck twins`, saved once and pinned.
+/// The result of `mine-deck twins v1`, saved once and pinned.
 pub const RESULT: &str = include_str!("../fixtures/twins/result.json");
+
+/// The result of `mine-deck twins` (version 2), saved once and pinned.
+pub const RESULT_V2: &str = include_str!("../fixtures/twins/result_v2.json");
 
 /// Cells per side of the square.
 pub const N: usize = 40;
@@ -53,6 +63,8 @@ pub struct Mineral {
     pub name: String,
     /// Seed of twin 0; twin i mixes i into it.
     pub seed: u64,
+    /// Seed of a second, fresh set of twins (version 2).
+    pub fresh_seed: Option<u64>,
     /// How many twins.
     pub twins: usize,
     /// Radius of the moving-average disc, in cells.
@@ -96,6 +108,7 @@ impl Mineral {
         Mineral {
             name: m["name"].as_str().expect("name").to_string(),
             seed: m["seed"].as_u64().expect("seed"),
+            fresh_seed: m["fresh_seed"].as_u64(),
             twins: m["twins"].as_u64().expect("twins") as usize,
             kernel_cells: m["field"]["kernel_cells"].as_u64().expect("kernel") as usize,
             nugget: f(&m["field"]["log_nugget_share"], "nugget"),
@@ -226,8 +239,15 @@ pub fn schedule(m: &Mineral, grades: &[f64]) -> Vec<Year> {
     if ore.is_empty() {
         return Vec::new();
     }
-    let tonnes = ore.len() as f64 * m.tonnes_per_cell;
-    let grade = ore.iter().sum::<f64>() / ore.len() as f64;
+    let n = ore.len() as f64;
+    schedule_of(m, n * m.tonnes_per_cell, ore.iter().sum::<f64>() / n)
+}
+
+/// The yearly lines of mining `tonnes` at `grade`.
+pub fn schedule_of(m: &Mineral, tonnes: f64, grade: f64) -> Vec<Year> {
+    if tonnes <= 0.0 {
+        return Vec::new();
+    }
     let life = 0.2 * tonnes.powf(0.25); // Taylor's rule
     let tpa = tonnes / life;
     let years = life.ceil() as usize;
@@ -253,7 +273,11 @@ pub fn schedule(m: &Mineral, grades: &[f64]) -> Vec<Year> {
 
 /// After-tax NPV of mining every cell at or above cut-off (0 when none is).
 pub fn project_npv(m: &Mineral, grades: &[f64]) -> f64 {
-    let ys = schedule(m, grades);
+    npv_of(m, schedule(m, grades))
+}
+
+/// After-tax NPV of a schedule (0 when nothing is mined).
+fn npv_of(m: &Mineral, ys: Vec<Year>) -> f64 {
     if ys.is_empty() {
         return 0.0;
     }
@@ -337,6 +361,8 @@ pub struct Rules {
     pub max_data: usize,
     /// Normal quantiles used for the NPV draws.
     pub quantiles: usize,
+    /// Version 2: read each kriged cell as a lognormal grade.
+    pub lognormal: bool,
 }
 
 /// The rules from a pre-registration text.
@@ -359,6 +385,7 @@ pub fn rules(text: &str) -> Rules {
         clearance_cells: r["voi_clearance_cells"].as_f64().expect("clearance"),
         max_data: u("max_data") as usize,
         quantiles: u("npv_quantiles") as usize,
+        lognormal: r["decision_method"] == "lognormal",
     }
 }
 
@@ -464,6 +491,9 @@ fn probit(p: f64) -> f64 {
 /// P(NPV > 0): the share of NPV draws above zero, each draw shifting every
 /// kriged cell by a normal quantile of the area mean's sd.
 pub fn p_positive(m: &Mineral, r: &Rules, e: &Estimate) -> f64 {
+    if r.lognormal {
+        return p_positive_lognormal(m, r, e);
+    }
     let k = r.quantiles;
     let mut shifted = vec![0.0; e.grade.len()];
     let above = (0..k)
@@ -476,6 +506,48 @@ pub fn p_positive(m: &Mineral, r: &Rules, e: &Estimate) -> f64 {
         })
         .count();
     above as f64 / k as f64
+}
+
+/// Version 2's P(NPV > 0): each cell is a lognormal grade, and each draw
+/// scales every cell by a lognormal factor with the area mean's relative sd.
+fn p_positive_lognormal(m: &Mineral, r: &Rules, e: &Estimate) -> f64 {
+    let rel = if e.mean > 0.0 {
+        e.mean_sd / e.mean
+    } else {
+        0.0
+    };
+    let tau = (1.0 + rel * rel).ln().sqrt();
+    let k = r.quantiles;
+    let above = (0..k)
+        .filter(|&i| {
+            let f = (probit((i as f64 + 0.5) / k as f64) * tau - tau * tau / 2.0).exp();
+            let (share, metal) = e
+                .grade
+                .iter()
+                .zip(&e.sd)
+                .map(|(&g, &sd)| ore(g * f, sd * f, m.cutoff))
+                .fold((0.0, 0.0), |(a, b), (p, x)| (a + p, b + x));
+            let tonnes = share * m.tonnes_per_cell;
+            let grade = if share > 0.0 { metal / share } else { 0.0 };
+            npv_of(m, schedule_of(m, tonnes, grade)) > 0.0
+        })
+        .count();
+    above as f64 / k as f64
+}
+
+/// A lognormal grade with mean `g` and sd `sd` at cut-off `c`: the share
+/// above cut-off, and the metal above cut-off per tonne.
+pub fn ore(g: f64, sd: f64, c: f64) -> (f64, f64) {
+    if g <= 0.0 {
+        return (0.0, 0.0);
+    }
+    if sd <= 0.0 {
+        return if g >= c { (1.0, g) } else { (0.0, 0.0) };
+    }
+    let s2 = (1.0 + sd * sd / (g * g)).ln();
+    let (s, mu) = (s2.sqrt(), g.ln() - s2 / 2.0);
+    let z = (c.ln() - mu) / s;
+    (1.0 - voi::cdf(z), g * (1.0 - voi::cdf(z - s)))
 }
 
 /// A decision.
@@ -658,6 +730,18 @@ pub struct Arm {
     pub wrong_rate: Band,
     /// No call / all twins.
     pub no_call_rate: Band,
+    /// Go calls.
+    pub go_calls: usize,
+    /// Go calls on twins whose true NPV is at or below zero.
+    pub go_wrong: usize,
+    /// Stop calls.
+    pub stop_calls: usize,
+    /// Stop calls on twins whose true NPV is above zero.
+    pub stop_wrong: usize,
+    /// Wrong go calls / go calls.
+    pub go_wrong_rate: Band,
+    /// Wrong stop calls / stop calls.
+    pub stop_wrong_rate: Band,
 }
 
 fn arm(runs: &[(bool, Run)]) -> Arm {
@@ -674,7 +758,23 @@ fn arm(runs: &[(bool, Run)]) -> Arm {
         .filter(|x| x.1.call.is_some() && !wrong(x))
         .map(|x| x.1.holes as f64)
         .collect();
+    let count = |c: Call, economic: bool| {
+        let made = runs.iter().filter(|x| x.1.call == Some(c)).count();
+        let bad = runs
+            .iter()
+            .filter(|x| x.1.call == Some(c) && x.0 == economic)
+            .count();
+        (made, bad)
+    };
+    let (go_calls, go_wrong) = count(Call::Go, false);
+    let (stop_calls, stop_wrong) = count(Call::Stop, true);
     Arm {
+        go_calls,
+        go_wrong,
+        stop_calls,
+        stop_wrong,
+        go_wrong_rate: wilson(go_wrong, go_calls),
+        stop_wrong_rate: wilson(stop_wrong, stop_calls),
         calls,
         wrong: n_wrong,
         no_call: runs.len() - calls,
@@ -690,6 +790,8 @@ fn arm(runs: &[(bool, Run)]) -> Arm {
 pub struct Report {
     /// Mineral.
     pub name: String,
+    /// "same" (the seed's twins) or "fresh" (the fresh seed's).
+    pub set: String,
     /// Twins drilled.
     pub twins: usize,
     /// Twins whose true NPV is at or below zero.
@@ -737,6 +839,12 @@ pub fn report(m: &Mineral, r: &Rules, n: usize) -> Report {
         .collect();
     Report {
         name: m.name.clone(),
+        set: if Some(m.seed) == m.fresh_seed {
+            "fresh"
+        } else {
+            "same"
+        }
+        .into(),
         twins: n,
         uneconomic: runs.iter().filter(|x| !x.1).count(),
         grid: arm(&grid),
@@ -759,15 +867,22 @@ fn arm_json(a: &Arm) -> Value {
         "mean_holes_correct": a.mean_holes_correct,
         "wrong_rate": band_json(&a.wrong_rate),
         "no_call_rate": band_json(&a.no_call_rate),
+        "go_calls": a.go_calls,
+        "go_wrong": a.go_wrong,
+        "go_wrong_rate": band_json(&a.go_wrong_rate),
+        "stop_calls": a.stop_calls,
+        "stop_wrong": a.stop_wrong,
+        "stop_wrong_rate": band_json(&a.stop_wrong_rate),
     })
 }
 
 /// The whole result as JSON, tied to the pre-registration's hash.
-pub fn result_json(reports: &[Report]) -> Value {
+pub fn result_json(hash: &str, reports: &[Report]) -> Value {
     serde_json::json!({
-        "preregistration_hash": FROZEN_HASH,
+        "preregistration_hash": hash,
         "minerals": reports.iter().map(|r| serde_json::json!({
             "name": r.name,
+            "set": r.set,
             "twins": r.twins,
             "uneconomic": r.uneconomic,
             "grid": arm_json(&r.grid),
@@ -778,12 +893,22 @@ pub fn result_json(reports: &[Report]) -> Value {
     })
 }
 
-/// Every twin of both minerals, as the pre-registration says.
-pub fn run_all() -> Vec<Report> {
-    let r = rules(PREREGISTRATION);
-    minerals(PREREGISTRATION)
+/// Every twin of both minerals, as a pre-registration says: the seed's
+/// twins, then the fresh seed's when it names one.
+pub fn run_all(text: &str) -> Vec<Report> {
+    let r = rules(text);
+    sets(text).iter().map(|m| report(m, &r, m.twins)).collect()
+}
+
+/// The twin sets a pre-registration names: each mineral at its seed, then
+/// at its fresh seed when it has one.
+pub fn sets(text: &str) -> Vec<Mineral> {
+    minerals(text)
         .iter()
-        .map(|m| report(m, &r, m.twins))
+        .flat_map(|m| {
+            let fresh = m.fresh_seed.map(|seed| Mineral { seed, ..m.clone() });
+            std::iter::once(m.clone()).chain(fresh)
+        })
         .collect()
 }
 
@@ -1088,6 +1213,21 @@ mod tests {
         assert_eq!(a.mean_holes, (9.0 + 17.0 + 25.0 + 33.0 + 160.0) / 5.0);
         assert_eq!(a.mean_holes_correct, 21.0);
         assert_eq!(a.wrong_rate.value, 0.5);
+        assert_eq!(
+            (a.go_calls, a.go_wrong, a.stop_calls, a.stop_wrong),
+            (2, 1, 2, 1)
+        );
+        assert_eq!(a.go_wrong_rate.value, 0.5);
+        let b = arm(&[
+            (true, run(9, Some(Call::Go))),
+            (true, run(9, Some(Call::Go))),
+            (false, run(9, Some(Call::Go))),
+            (false, run(9, Some(Call::Stop))),
+        ]);
+        assert_eq!(
+            (b.go_calls, b.go_wrong, b.stop_calls, b.stop_wrong),
+            (3, 1, 1, 0)
+        );
     }
 
     #[test]
@@ -1106,6 +1246,9 @@ mod tests {
         let v: Value = serde_json::from_str(RESULT).expect("result parses");
         assert_eq!(v["preregistration_hash"], FROZEN_HASH);
         assert_eq!(v["minerals"].as_array().map(Vec::len), Some(2));
+        let v: Value = serde_json::from_str(RESULT_V2).expect("result parses");
+        assert_eq!(v["preregistration_hash"], FROZEN_HASH_V2);
+        assert_eq!(v["minerals"].as_array().map(Vec::len), Some(4));
     }
 
     /// Slow (about a minute in release): `cargo test -p mine-deck-engines -- --ignored`.
@@ -1113,8 +1256,73 @@ mod tests {
     #[ignore]
     fn the_saved_result_is_what_the_run_gives() {
         // Compared as text: parsing JSON floats can move the last digit.
-        let now = serde_json::to_string_pretty(&result_json(&run_all())).expect("serialises");
-        assert_eq!(now, RESULT.trim_end());
+        for (text, hash, saved) in [
+            (PREREGISTRATION, FROZEN_HASH, RESULT),
+            (PREREGISTRATION_V2, FROZEN_HASH_V2, RESULT_V2),
+        ] {
+            let now = serde_json::to_string_pretty(&result_json(hash, &run_all(text)))
+                .expect("serialises");
+            assert_eq!(now, saved.trim_end());
+        }
+    }
+
+    #[test]
+    fn a_lognormal_cell_gives_the_closed_form_ore_and_metal() {
+        // Checked against 400,000 lognormal draws: share 0.2272, metal 0.2521.
+        let (p, metal) = ore(0.4, 0.6, 0.5);
+        assert!((p - 0.227_119_454_751_461).abs() < 1e-6, "{p}");
+        assert!((metal - 0.252_820_631_500_319).abs() < 1e-6, "{metal}");
+        // With no spread a cell is ore or not, as in version 1.
+        assert_eq!(ore(0.6, 0.0, 0.5), (1.0, 0.6));
+        assert_eq!(ore(0.4, 0.0, 0.5), (0.0, 0.0));
+        assert_eq!(ore(-0.1, 0.5, 0.5), (0.0, 0.0));
+    }
+
+    #[test]
+    fn version_2_reads_ore_that_kriging_smoothed_away() {
+        let (m, r1) = (gold(), rules_());
+        let r2 = rules(PREREGISTRATION_V2);
+        assert!(r2.lognormal && !r1.lognormal);
+        let flat = |g: f64, sd: f64| Estimate {
+            grade: vec![g; N * N],
+            sd: vec![sd; N * N],
+            mean: g,
+            mean_sd: 0.0,
+        };
+        // Every kriged cell just under the cut-off, but spread: version 1 sees no ore.
+        let e = flat(0.45, 0.45);
+        assert_eq!(p_positive(&m, &r1, &e), 0.0);
+        assert_eq!(p_positive(&m, &r2, &e), 1.0);
+        // With no spread both read the same ore.
+        for g in [0.3, 0.6, 2.0] {
+            let mut e = flat(g, 0.0);
+            e.mean_sd = 0.2 * g;
+            assert_eq!(
+                p_positive(&m, &r1, &e) > 0.5,
+                p_positive(&m, &r2, &e) > 0.5,
+                "{g}"
+            );
+        }
+        // The draws spread the call: near break-even P is neither 0 nor 1.
+        let mut e = flat(0.6, 0.0);
+        e.mean_sd = 0.6;
+        let p = p_positive(&m, &r2, &e);
+        assert!(p > 0.0 && p < 1.0, "{p}");
+        let v2 = minerals(PREREGISTRATION_V2);
+        assert_eq!(v2[0].seed, m.seed);
+        assert!(v2.iter().all(|m| m.fresh_seed.is_some_and(|f| f != m.seed)));
+        // Version 2 drills each mineral's same twins and its fresh twins.
+        let seeds: Vec<u64> = sets(PREREGISTRATION_V2).iter().map(|m| m.seed).collect();
+        assert_eq!(
+            seeds,
+            [
+                v2[0].seed,
+                v2[0].fresh_seed.unwrap(),
+                v2[1].seed,
+                v2[1].fresh_seed.unwrap()
+            ]
+        );
+        assert_eq!(sets(PREREGISTRATION).len(), 2);
     }
 
     #[test]

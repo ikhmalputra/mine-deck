@@ -3,6 +3,13 @@
     {
       "grid": {
         "calls": 200,
+        "go_calls": 8,
+        "go_wrong": 0,
+        "go_wrong_rate": {
+          "hi": 0.3244075683414076,
+          "lo": 0.0,
+          "value": 0.0
+        },
         "mean_holes": 11.32,
         "mean_holes_correct": 11.20183486238532,
         "no_call": 0,
@@ -10,6 +17,13 @@
           "hi": 0.018845326668962936,
           "lo": 0.0,
           "value": 0.0
+        },
+        "stop_calls": 192,
+        "stop_wrong": 91,
+        "stop_wrong_rate": {
+          "hi": 0.5444030071073285,
+          "lo": 0.4045352817661157,
+          "value": 0.4739583333333333
         },
         "wrong": 91,
         "wrong_rate": {
@@ -24,10 +38,18 @@
         "value": -1.12
       },
       "name": "gold",
+      "set": "same",
       "twins": 200,
       "uneconomic": 101,
       "voi": {
         "calls": 200,
+        "go_calls": 11,
+        "go_wrong": 0,
+        "go_wrong_rate": {
+          "hi": 0.25883296999442634,
+          "lo": 0.0,
+          "value": 0.0
+        },
         "mean_holes": 12.44,
         "mean_holes_correct": 11.785714285714286,
         "no_call": 0,
@@ -35,6 +57,13 @@
           "hi": 0.018845326668962936,
           "lo": 0.0,
           "value": 0.0
+        },
+        "stop_calls": 189,
+        "stop_wrong": 88,
+        "stop_wrong_rate": {
+          "hi": 0.5366993928886048,
+          "lo": 0.3958877173966261,
+          "value": 0.4656084656084656
         },
         "wrong": 88,
         "wrong_rate": {
@@ -48,6 +77,13 @@
     {
       "grid": {
         "calls": 199,
+        "go_calls": 87,
+        "go_wrong": 1,
+        "go_wrong_rate": {
+          "hi": 0.06227197900391288,
+          "lo": 0.002031907715136054,
+          "value": 0.011494252873563218
+        },
         "mean_holes": 13.355,
         "mean_holes_correct": 12.243243243243244,
         "no_call": 1,
@@ -55,6 +91,13 @@
           "hi": 0.02777370469642793,
           "lo": 0.0008831687058453754,
           "value": 0.005
+        },
+        "stop_calls": 112,
+        "stop_wrong": 13,
+        "stop_wrong_rate": {
+          "hi": 0.18850569358027203,
+          "lo": 0.06910034116308233,
+          "value": 0.11607142857142858
         },
         "wrong": 14,
         "wrong_rate": {
@@ -69,10 +112,18 @@
         "value": -4.865
       },
       "name": "ree",
+      "set": "same",
       "twins": 200,
       "uneconomic": 101,
       "voi": {
         "calls": 196,
+        "go_calls": 86,
+        "go_wrong": 2,
+        "go_wrong_rate": {
+          "hi": 0.08088014629958895,
+          "lo": 0.006400926146670101,
+          "value": 0.023255813953488372
+        },
         "mean_holes": 18.22,
         "mean_holes_correct": 14.922651933701658,
         "no_call": 4,
@@ -80,6 +131,13 @@
           "hi": 0.05028708724004507,
           "lo": 0.007804426362159347,
           "value": 0.02
+        },
+        "stop_calls": 110,
+        "stop_wrong": 13,
+        "stop_wrong_rate": {
+          "hi": 0.1917504508200048,
+          "lo": 0.07038128198229605,
+          "value": 0.11818181818181818
         },
         "wrong": 15,
         "wrong_rate": {
