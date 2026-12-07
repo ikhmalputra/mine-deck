@@ -2,7 +2,7 @@
 
 This is a draft for Pahang Mining Corporation (PMC) to adapt and send. Fill every `[ ]` before sending. Send one copy to JMG headquarters and one to JMG Pahang. Put it on PMC letterhead, and cite the Pahang state government's support if PMC has it. JMG's FAQ gives its helpdesk as helpdesk@jmg.gov.my. Its online route for digital data is the MyGEMS Geospatial Data Application.
 
-Why these items: `reports/Gold and REE prospectivity models.md` shows that the open data cannot rank gold ground in Pahang much better than chance. The mine-deck model (E5) puts 5 of 20 hidden gold sites in its best 20% of ground; guessing does that well 37% of the time. Adding the open EMAG2v3 magnetics gave no clear gain. The items below are the layers that no open source replaces.
+Why these items: `reports/Gold and REE prospectivity models.md` shows that the open data cannot rank gold ground in Pahang much better than chance. The mine-deck model (E5) puts 8 of 20 hidden gold sites in its best 20% of ground (5 before two open clues were added on 7 December 2026), but the count runs from 6 to 10 with the error of one hand-traced line, so trust in it stays low. Adding the open EMAG2v3 magnetics gave no clear gain. The items below are the layers that no open source replaces.
 
 ---
 
@@ -11,10 +11,10 @@ Why these items: `reports/Gold and REE prospectivity models.md` shows that the o
 
 Ketua Pengarah
 Jabatan Mineral dan Geosains Malaysia
-[Address]
+Aras 9, Menara PjH, No. 2, Jalan Tun Abdul Razak, Presint 2, 62100 Putrajaya
 
 s.k. Pengarah, Jabatan Mineral dan Geosains Malaysia Negeri Pahang
-[Address]
+Jalan IM 4/1, Bandar Indera Mahkota, 25604 Kuantan, Pahang
 
 Dear Sir/Madam,
 
@@ -46,6 +46,50 @@ Pahang Mining Corporation [Sdn. Bhd.]
 
 ---
 
+## The Pahang letter in Bahasa Malaysia
+
+[Rujukan PMC]
+[Tarikh]
+
+Ketua Pengarah
+Jabatan Mineral dan Geosains Malaysia
+Aras 9, Menara PjH, No. 2, Jalan Tun Abdul Razak, Presint 2, 62100 Putrajaya
+
+s.k. Pengarah, Jabatan Mineral dan Geosains Malaysia Negeri Pahang
+Jalan IM 4/1, Bandar Indera Mahkota, 25604 Kuantan, Pahang
+
+Tuan/Puan,
+
+**PERMOHONAN DATA GEOSAINS NEGERI PAHANG BAGI PERANCANGAN EKSPLORASI MINERAL**
+
+Dengan segala hormatnya perkara di atas dirujuk.
+
+Pahang Mining Corporation [Sdn. Bhd.] memohon data geosains yang disenaraikan di bawah untuk merancang eksplorasi emas dan unsur nadir bumi (REE) di Pahang. Data ini akan digunakan untuk memilih kawasan yang patut disampel dan digerudi terlebih dahulu.
+
+Kami memohon data berikut bagi Negeri Pahang, dalam bentuk digital jika ada:
+
+1. **Geologi dan struktur.** Unit peta geologi dan sesar, sebagai vektor GIS, pada skala paling terperinci (1:63,360 atau lebih baik), berserta petunjuk. Ini termasuk zon sutur Bentong–Raub dan Jalur Tengah.
+2. **Geokimia sedimen sungai.** Pangkalan data serantau, daripada program yang bermula pada 1977, berserta koordinat sampel, unsur dan kaedah analisis, serta had pengesanan. Kami paling berminat dengan Au, As, Sb, Bi, Cu, Pb, Zn, W, Sn, Th, U dan unsur nadir bumi.
+3. **Magnetik dan radiometrik udara.** Data grid keamatan magnetik jumlah dan radiometrik (K, Th, U), berserta sempadan blok penerbangan, jarak garisan, ketinggian terbang dan tahun tinjauan. Ini termasuk tinjauan Jalur Tengah 1980 dan Wilayah Ekonomi Pantai Timur 2016, jika meliputi Pahang.
+4. **Kawasan berpotensi REE.** Poligon kawasan berpotensi REE tanah liat penjerap ion di Pahang, berserta kaedah ia dilukis.
+5. **Kejadian mineral.** Titik kejadian mineral dan prospek JMG di Pahang, berserta komoditi dan sumber.
+6. **Syarat.** Harga setiap item, syarat lesen, dan sebarang syarat tentang cara PMC boleh menggunakan atau memaparkan data.
+
+Kami mengesahkan bahawa PMC akan menggunakan data untuk tujuan ini sahaja, tidak akan menyerahkannya kepada pihak ketiga tanpa kebenaran bertulis JMG, dan akan mengiktiraf JMG dalam sebarang hasil yang menggunakannya. [Tambah sebarang akujanji lain.]
+
+Sila hubungi [nama, jawatan, telefon, e-mel] mengenai permohonan ini.
+
+Kerjasama tuan amat kami hargai.
+
+Yang benar,
+
+[Tandatangan]
+[Nama]
+[Jawatan]
+Pahang Mining Corporation [Sdn. Bhd.]
+
+---
+
 ## Second request: Sabah and Sarawak
 
 Use this only if PMC wants the other two states mapped. The model cannot read 85% of their ground. Send one copy each to JMG Sabah and JMG Sarawak, with the same opening and closing as above. Replace the list with:
@@ -63,5 +107,6 @@ Use this only if PMC wants the other two states mapped. The model cannot read 85
 
 - The 1980 and 2016 survey details come from search summaries, not JMG documents. Ask JMG to confirm what exists rather than relying on these names.
 - Whether either airborne survey covers the Bentong–Raub zone and the western Pahang gold belt is not known.
-- JMG may want the letter in Bahasa Malaysia. Translate it if so.
+- Send the Bahasa Malaysia version. The English one is for checking it.
+- The JMG Pahang address comes from a search summary of <https://gis.jmg.gov.my/en/hubungi-kami>; the page would not load. Confirm it. The head office address was read from JMG's own site.
 - When data arrives, add the regional layers to `tools/peninsula/build.py` and keep each one only if the hidden-site test improves. Load tenement-scale data, such as soil assays or a ground survey, on the mine-deck Data page.
