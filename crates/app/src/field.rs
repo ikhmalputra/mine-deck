@@ -8,7 +8,7 @@ use crate::project::Project;
 use crate::{demo, discovery, journey, peninsula, ree_page};
 
 /// Metres in a degree of latitude, and of longitude at the equator.
-const M_LAT: f64 = 110_570.0;
+pub const M_LAT: f64 = 110_570.0;
 const M_LON: f64 = 111_320.0;
 
 /// One place to sample: `x`, `y` are metres east and north of the cell's

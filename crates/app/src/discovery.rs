@@ -589,6 +589,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     ];
     html! {
         h1 { "Discovery centre" }
+        p { a.btn href="/discovery/fleet" { "Field plan for crews and rigs →" } " Who goes where next, and when." }
         (crate::peninsula::section(q.get("pv").map_or("rank", String::as_str)))
         h2 style="margin-top:28px" { "The demo tenement" }
         p.lede { "The tenement in 3-D. Watch six kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }

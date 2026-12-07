@@ -10,15 +10,17 @@ pub enum Nav {
     Data,
     Exploration,
     Processing,
+    Operations,
     Engines,
 }
 
-const LINKS: [(Nav, &str, &str, &str); 6] = [
+const LINKS: [(Nav, &str, &str, &str); 7] = [
     (Nav::Deck, "/", "Deck", "◈"),
     (Nav::Discovery, "/discovery", "Discovery", "◎"),
     (Nav::Data, "/data", "Data", "▦"),
     (Nav::Exploration, "/exploration", "Exploration", "⟂"),
     (Nav::Processing, "/processing", "Processing", "⚙"),
+    (Nav::Operations, "/operations", "Operations", "⛏"),
     (Nav::Engines, "/engines", "Engines", "✓"),
 ];
 

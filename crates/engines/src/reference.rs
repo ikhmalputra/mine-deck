@@ -4,8 +4,8 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    beneficiation as bene, cascade, comminution, datums, drillhole, economics, kriging, metal,
-    monazite, ree, route, royalty, study, voi,
+    beneficiation as bene, cascade, comminution, datums, drillhole, economics, fleet, kriging,
+    liability, metal, monazite, mwd, reconcile, ree, rig, route, royalty, study, voi, volumes,
 };
 
 /// How a result is compared with its reference.
@@ -153,9 +153,98 @@ fn mineral_checks() -> Vec<Check> {
     ]
 }
 
+/// Parker (2012), Mining Technology 121(3), Table 9: Antamina, 2003–2004.
+/// Each stage is (Mt, kt of metal): long-range model depletions, short-range
+/// model depletions, received at mill. Then the published F1, F2 and F3 as
+/// (tonnes, grade, metal). Returns the largest difference from any of the 36.
+fn antamina() -> f64 {
+    type Published = [(f64, f64, f64); 3];
+    let cases: [(f64, f64, f64, [f64; 3], Published); 4] = [
+        // Copper-only ore: Cu, then Zn.
+        (
+            30.5,
+            32.3,
+            30.1,
+            [460.6, 539.4, 457.5],
+            [(1.06, 1.11, 1.17), (0.93, 0.91, 0.85), (0.99, 1.01, 0.99)],
+        ),
+        (
+            30.5,
+            32.3,
+            30.1,
+            [76.3, 71.1, 75.3],
+            [(1.06, 0.88, 0.93), (0.93, 1.14, 1.06), (0.99, 1.00, 0.99)],
+        ),
+        // Copper-zinc ore: Cu, then Zn.
+        (
+            23.9,
+            27.1,
+            27.6,
+            [229.4, 290.0, 278.8],
+            [(1.13, 1.11, 1.26), (1.02, 0.94, 0.96), (1.15, 1.05, 1.21)],
+        ),
+        (
+            23.9,
+            27.1,
+            27.6,
+            [726.6, 869.9, 720.4],
+            [(1.13, 1.06, 1.20), (1.02, 0.81, 0.83), (1.15, 0.86, 0.99)],
+        ),
+    ];
+    let mut worst = 0.0f64;
+    for (model, short, mill, metal, published) in cases {
+        let parcel = |tonnes, metal| reconcile::Parcel { tonnes, metal };
+        let f = reconcile::factors(&reconcile::Period {
+            model: parcel(model, metal[0]),
+            grade_control: Some(parcel(short, metal[1])),
+            mill: parcel(mill, metal[2]),
+            ..reconcile::Period::default()
+        });
+        for (got, want) in [f.f1, f.f2, f.f3].into_iter().zip(published) {
+            let g = got.unwrap_or_default();
+            for d in [g.tonnes - want.0, g.grade - want.1, g.metal - want.2] {
+                worst = worst.max(d.abs());
+            }
+        }
+    }
+    worst
+}
+
+/// The synthetic pit through E27: the measured volume and the closed form.
+fn pit_volume(noise: Option<u64>) -> (f64, volumes::Measured) {
+    let e = volumes::Errors {
+        point: 0.05,
+        datum: 0.03,
+    };
+    let (before, after, truth) = volumes::frustum_pit(2.0, noise.map(|seed| (e, seed)));
+    let v = volumes::pair(&before, &after).map(|p| volumes::volume(&p, e));
+    (truth, v.unwrap_or_default())
+}
+
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
     let [voi_pi, voi_si] = voi_case();
+    let (planned, best) = fleet::smith_case(20_261_207);
+    let clay = rig::drill(
+        &[(f64::INFINITY, rig::Material::Clay)],
+        rig::Rig {
+            torque_knm: 100.0,
+            ..rig::RIG_10M
+        },
+        8.0,
+        1,
+    );
+    // Perko's K as published in inches and 1/ft, brought to 1/m.
+    let imperial = |mm: f64| 22.285 * (mm / 25.4).powf(-0.9195) / 0.3048;
+    let (pit_truth, pit_clean) = pit_volume(None);
+    let (_, pit_noisy) = pit_volume(Some(20_261_207));
+    // WA Auditor General, Report 20 of 2014, Table 2: tenement X-123.
+    let x123 = [("A", 10.0), ("B", 17.0), ("B", 23.0), ("C", 21.0)].map(|(c, hectares)| {
+        liability::Disturbance {
+            hectares,
+            rate: liability::wa_rate(c).unwrap_or(f64::NAN),
+        }
+    });
     let fs = study::reproduce();
     let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
 
@@ -461,6 +550,69 @@ pub fn checks() -> Vec<Check> {
             expected: voi_si.0,
             got: voi_si.1,
             tolerance: Tolerance::Abs(3.0 * voi_si.2),
+        },
+        Check {
+            engine: fleet::ENGINE,
+            reference: "Smith's rule (1956): six jobs, one crew, no walking; the plan's value-weighted finish equals the best of all 720 orders",
+            expected: best,
+            got: planned,
+            tolerance: Tolerance::Abs(1e-9),
+        },
+        Check {
+            engine: rig::ENGINE,
+            reference: "docs/PLAN.md assumption, not a measurement: stiff clay adds 0.5–1 kN·m of torque per metre of 150 mm auger",
+            expected: 0.75,
+            got: rig::torque_per_m(&clay),
+            tolerance: Tolerance::Abs(0.25),
+        },
+        Check {
+            engine: rig::ENGINE_ANCHOR,
+            reference: "Perko (2009) capacity-to-torque ratio, 38 mm shaft: the SI form against the inch form, within 1%",
+            expected: imperial(38.0),
+            got: rig::kt_per_m(38.0),
+            tolerance: Tolerance::Abs(0.01 * imperial(38.0)),
+        },
+        Check {
+            engine: rig::ENGINE_ANCHOR,
+            reference: "The same, 219 mm shaft",
+            expected: imperial(219.0),
+            got: rig::kt_per_m(219.0),
+            tolerance: Tolerance::Abs(0.01 * imperial(219.0)),
+        },
+        Check {
+            engine: mwd::ENGINE,
+            reference: "Synthetic E32 holes the forest never saw (split by hole): at least 85% of samples named right",
+            expected: 1.0,
+            got: mwd::held_out().accuracy,
+            tolerance: Tolerance::Abs(0.15),
+        },
+        Check {
+            engine: liability::ENGINE,
+            reference: "WA Auditor General (2014) Table 2, tenement X-123: rehabilitation liability A$2,078,000",
+            expected: 2_078_000.0,
+            got: liability::liability(&x123, &liability::Plan::default()).total,
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: reconcile::ENGINE,
+            reference: "Parker (2012) Table 9, Antamina 2003–2004: largest miss over 36 published F1, F2, F3 factors",
+            expected: 0.0,
+            got: antamina(),
+            tolerance: Tolerance::Abs(0.01),
+        },
+        Check {
+            engine: volumes::ENGINE,
+            reference: "Frustum pit, π·h(R² + Rr + r²)/3 on a clean 2 m grid: volume within 0.1%",
+            expected: pit_truth,
+            got: pit_clean.value,
+            tolerance: Tolerance::Abs(0.001 * pit_truth),
+        },
+        Check {
+            engine: volumes::ENGINE,
+            reference: "The same pit with 0.05 m point noise and a 0.024 m datum offset: within 2σ",
+            expected: pit_truth,
+            got: pit_noisy.value,
+            tolerance: Tolerance::Abs(2.0 * pit_noisy.sigma),
         },
     ];
     all.extend(mineral_checks());
