@@ -50,33 +50,38 @@ pub fn routes() -> Router<Shared> {
         .route(
             "/operations/royalty",
             get(|State(s): State<Shared>| async move {
-                shell(&s, "Royalty", royalty(&s.read().expect("lock")))
+                shell(&s, "Royalty", false, royalty(&s.read().expect("lock")))
             }),
         )
         .route(
             "/operations/lots",
             get(|State(s): State<Shared>, Query(q): Q| async move {
-                shell(&s, "Lots", lot(&s.read().expect("lock"), &q))
+                shell(&s, "Lots", false, lot(&s.read().expect("lock"), &q))
             }),
         )
         .route(
             "/operations/closure",
             get(|State(s): State<Shared>, Query(q): Q| async move {
-                shell(&s, "Closure", land(&s.read().expect("lock"), &q))
+                shell(&s, "Closure", false, land(&s.read().expect("lock"), &q))
             }),
         )
         .route(
             "/operations/watch",
             get(|State(s): State<Shared>, Query(q): Q| async move {
-                shell(&s, "Watch", watching(&q))
+                shell(&s, "Watch", true, watching(&q))
             }),
         )
         .route("/operations/image/{name}", get(picture))
 }
 
 /// The demo-tenement banner does not apply: each page labels its own data.
-fn shell(s: &Shared, title: &str, body: Markup) -> Html<String> {
-    let name = s.read().map(|p| p.name.clone()).unwrap_or_default();
+/// A page on public data only (`real`) says so instead of the project's name.
+fn shell(s: &Shared, title: &str, real: bool, body: Markup) -> Html<String> {
+    let name = if real {
+        "Public data".to_string()
+    } else {
+        s.read().map(|p| p.name.clone()).unwrap_or_default()
+    };
     Html(layout::page(Nav::Operations, title, &name, false, body).into_string())
 }
 

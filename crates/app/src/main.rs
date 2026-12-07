@@ -77,7 +77,8 @@ async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Engines, "Engines", home::engines())
+    // Published references only: no demo name or banner.
+    on_place(&p, Nav::Engines, "Engines", true, home::engines())
 }
 
 async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -125,23 +126,29 @@ async fn method_choice(State(s): State<Shared>, Query(mut q): Q) -> Html<String>
 
 async fn claims(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    // Real public data: the demo banner does not apply.
-    let body = claims_page::page();
-    Html(layout::page(Nav::Engines, "Claim checks", &p.name, false, body).into_string())
+    on_place(&p, Nav::Engines, "Claim checks", true, claims_page::page())
 }
 
 async fn sx_proof(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    // Published batteries and plants: the demo banner does not apply.
-    let body = sx_proof_page::page();
-    Html(layout::page(Nav::Engines, "SX batteries", &p.name, false, body).into_string())
+    on_place(
+        &p,
+        Nav::Engines,
+        "SX batteries",
+        true,
+        sx_proof_page::page(),
+    )
 }
 
 async fn replay(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    // Real public data: the demo banner does not apply.
-    let body = replay_page::page();
-    Html(layout::page(Nav::Exploration, "Selinsing replay", &p.name, false, body).into_string())
+    on_place(
+        &p,
+        Nav::Exploration,
+        "Selinsing replay",
+        true,
+        replay_page::page(),
+    )
 }
 
 async fn operations(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -233,13 +240,9 @@ async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
     let q = with_saved(&p, &q);
     let body = place::processing(&p, &q);
-    on_place(
-        &p,
-        Nav::Processing,
-        "Processing centre",
-        place::real_mine(&p, &q),
-        body,
-    )
+    // The route tab reads the four mines' public descriptions, not the project.
+    let real = place::real_mine(&p, &q) || q.get("tab").is_some_and(|t| t == "route");
+    on_place(&p, Nav::Processing, "Processing centre", real, body)
 }
 
 fn back_with(back: Option<&String>, fallback: String, key: &str, msg: &str) -> Redirect {
@@ -690,6 +693,32 @@ mod tests {
         ];
         for h in &practice {
             assert!(h.contains("<b>Demo data.</b>"));
+        }
+    }
+
+    /// Pages that hold public data only must not call it the demo tenement.
+    #[tokio::test]
+    async fn pages_on_public_data_carry_no_demo_label() {
+        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let pages = [
+            ("replay", replay(State(s.clone())).await.0),
+            ("claims", claims(State(s.clone())).await.0),
+            ("sx", sx_proof(State(s.clone())).await.0),
+            ("engines", engines(State(s.clone())).await.0),
+            (
+                "route",
+                processing(State(s.clone()), Query(q(&[("tab", "route")])))
+                    .await
+                    .0,
+            ),
+        ];
+        for (name, h) in &pages {
+            assert!(!h.contains("<b>Demo data.</b>"), "{name}: banner");
+            assert!(
+                !h.contains("class=\"proj\">Demo tenement"),
+                "{name}: header"
+            );
+            assert!(h.contains("Public data"), "{name}");
         }
     }
 
