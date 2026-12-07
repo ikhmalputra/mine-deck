@@ -20,6 +20,7 @@ mod live;
 mod peninsula;
 mod processing;
 mod project;
+mod project_file;
 mod ree_page;
 mod replay_page;
 mod route_page;
@@ -31,7 +32,7 @@ mod sx_proof_page;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use axum::extract::{Multipart, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -276,6 +277,45 @@ async fn data_reset(State(s): State<Shared>) -> Redirect {
     Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
 }
 
+async fn project_save(State(s): State<Shared>) -> Response {
+    let body = project_file::save(&s.read().expect("lock"));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"project.minedeck\"",
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Largest file Import and Open accept, bytes (axum stops at 2 MB by default).
+const MAX_UPLOAD: usize = 200 * 1024 * 1024;
+
+async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
+    let text = match mp.next_field().await {
+        Ok(Some(f)) => f.text().await.ok(),
+        _ => None,
+    };
+    let opened = text
+        .ok_or_else(|| "The file could not be read (200 MB at most).".to_string())
+        .and_then(|t| project_file::open(&t));
+    match opened {
+        Ok((p, same_model)) => {
+            let mut msg = format!("Opened {}.", p.name);
+            if !same_model {
+                msg.push_str(" Its block model was saved by a different version of the engines and has been estimated again: check the numbers before relying on them.");
+            }
+            *s.write().expect("lock") = p;
+            Redirect::to(&format!("/data?msg={}", data::enc(&msg)))
+        }
+        Err(e) => Redirect::to(&format!("/data?tab=import&err={}", data::enc(&e))),
+    }
+}
+
 async fn field_csv(State(s): State<Shared>, Query(q): Q) -> Response {
     field_file(&s.read().expect("lock"), &q, "csv")
 }
@@ -347,14 +387,21 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             ));
         }
         if let Some(t) = p.table_mut("planned_holes") {
-            t.push(vec![
-                id.clone(),
-                fmt_cell(x.round()),
-                fmt_cell(y.round()),
-                fmt_cell(az),
-                fmt_cell(dip),
-                fmt_cell(len),
-            ]);
+            // By column name: the user may have changed this table's columns.
+            let mut row = vec![String::new(); t.columns.len()];
+            for (col, v) in [
+                ("hole_id", id.clone()),
+                ("x", fmt_cell(x.round())),
+                ("y", fmt_cell(y.round())),
+                ("azimuth", fmt_cell(az)),
+                ("dip", fmt_cell(dip)),
+                ("length", fmt_cell(len)),
+            ] {
+                if let Some(k) = t.col(col) {
+                    row[k] = v;
+                }
+            }
+            t.push(row);
         }
         p.planned.push(h);
         p.log.record(
@@ -389,8 +436,16 @@ async fn main() {
         .route("/discovery", get(discovery))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
-        .route("/data/import", post(data_import))
+        .route(
+            "/data/import",
+            post(data_import).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
         .route("/data/reset", post(data_reset))
+        .route("/project/save", get(project_save))
+        .route(
+            "/project/open",
+            post(project_open).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
@@ -480,6 +535,28 @@ mod tests {
         assert!(processing::page(&p, &open)
             .into_string()
             .contains("Save as my settings"));
+    }
+
+    #[tokio::test]
+    async fn planned_hole_rows_follow_the_tables_columns() {
+        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        s.write()
+            .unwrap()
+            .tables
+            .push(Table::new("planned_holes", "", &["note", "y", "hole_id"]));
+        let f = q(&[
+            ("x", "1"),
+            ("y", "2"),
+            ("az", "90"),
+            ("dip", "-60"),
+            ("len", "100"),
+        ]);
+        let _ = plan_hole(State(s.clone()), Form(f)).await;
+        let p = s.read().unwrap();
+        assert_eq!(
+            p.table("planned_holes").unwrap().rows,
+            vec![vec!["".to_string(), "2".into(), "PLAN-1".into()]]
+        );
     }
 
     #[test]
