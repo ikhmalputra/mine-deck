@@ -302,7 +302,7 @@ body.busy .out{opacity:.7;transition:opacity .2s}
 
 const JS: &str = r#"
 (function(){
-  function show(e){var o=e.target.nextElementSibling;if(e.target.type==='range'&&o&&o.tagName==='OUTPUT'){o.value=e.target.value;}}
+  function show(e){var o=e.target.nextElementSibling;if(e.target.type==='range'&&o&&o.tagName==='OUTPUT'&&!o.id){o.value=e.target.value;}}
   async function go(f){
     var q=new URLSearchParams(new FormData(f)).toString();
     var url=(f.getAttribute('action')||location.pathname).split('?')[0]+'?'+q;
@@ -319,3 +319,12 @@ const JS: &str = r#"
   document.addEventListener('change',function(e){var f=e.target.closest('form.live');if(f&&e.target.type!=='range'){clearTimeout(f._t);go(f);}});
 })();
 "#;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_slider_sentence_is_not_overwritten_by_its_number() {
+        // An output with an id holds a sentence that its screen's own script writes.
+        assert!(super::JS.contains("o.tagName==='OUTPUT'&&!o.id"));
+    }
+}
