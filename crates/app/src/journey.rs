@@ -223,10 +223,17 @@ pub fn steps(p: &Project) -> Vec<Step> {
             },
             reason: format!("From {holes} drill holes, the high case is {spread:.1} times the low case."),
         },
-        next: if untested > 0 {
-            format!("Drill the {untested} ranked targets that no hole has tested yet, best first.")
-        } else {
-            "Drill between the holes to narrow the range.".into()
+        next: {
+            let spot = exploration::where_next(&model, 0.5, 2.6, 1);
+            let first = spot.first().map_or("Drill between the holes to narrow the range.".to_string(), |s| format!(
+                "Drill first at {:.0} E, {:.0} N: the blocks under it are the closest call at the cut-off, with the most gold at stake.",
+                s.x, s.y
+            ));
+            if untested > 0 {
+                format!("{first} Then drill the {untested} ranked targets that no hole has tested yet.")
+            } else {
+                first
+            }
         },
         source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", reals.len()),
         working: "/exploration",
@@ -721,6 +728,15 @@ mod tests {
         );
         assert_ne!(before[4].answer, after[4].answer);
         assert_eq!(basis(&p, after[4].inputs), "partly yours");
+    }
+
+    #[test]
+    fn step_three_names_the_best_spot_to_drill() {
+        let p = Project::demo();
+        let best = &exploration::where_next(&p.model(), 0.5, 2.6, 1)[0];
+        let s = steps(&p);
+        let at = format!("{:.0} E, {:.0} N", best.x, best.y);
+        assert!(s[2].next.contains(&at), "{} lacks {at}", s[2].next);
     }
 
     #[test]

@@ -135,7 +135,7 @@ fn pdf(z: f64) -> f64 {
 }
 
 /// Standard normal CDF, Abramowitz and Stegun 7.1.26 (error below 1.5e-7).
-fn cdf(z: f64) -> f64 {
+pub fn cdf(z: f64) -> f64 {
     let x = z.abs() / std::f64::consts::SQRT_2;
     let t = 1.0 / (1.0 + 0.327_591_1 * x);
     let poly = t

@@ -9,6 +9,7 @@ use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::economics;
 use mine_deck_engines::estimate::{self, Intercept, Realised, Uncertainty};
 use mine_deck_engines::gold_plant::GRAMS_PER_TROY_OZ;
+use mine_deck_engines::voi;
 
 use crate::layout::{badge, slider, stat};
 use crate::project::{collar_surface, HoleData, Method, Model, Planned, Project};
@@ -81,6 +82,68 @@ pub fn realisations(
         REALISATIONS,
         SEED,
     )
+}
+
+/// A collar spot worth drilling next (E7): the centre of a plan column.
+pub struct Spot {
+    pub x: f64,
+    pub y: f64,
+    /// Chance that the column's most uncertain block is above the cut-off.
+    pub p: f64,
+    /// Gold at stake in the column, grams.
+    pub score: f64,
+}
+
+/// Chance a block is above the cut-off, and the gold at stake in it: that
+/// chance times the chance it is not, times the block's metal.
+fn at_stake(g: f64, var: f64, cutoff: f64, tonnes: f64) -> (f64, f64) {
+    if var <= 0.0 {
+        return (if g >= cutoff { 1.0 } else { 0.0 }, 0.0);
+    }
+    // shortcut: block grade read as normal(kriged grade, kriging variance); gold is skewed, so upgrade to conditional simulation when it exists.
+    let p = 1.0 - voi::cdf((cutoff - g) / var.sqrt());
+    (p, p * (1.0 - p) * tonnes * g.max(0.0))
+}
+
+/// The `n` plan columns with the most gold at stake, at least three blocks
+/// apart so the holes test different ground. Needs kriging variance.
+pub fn where_next(m: &Model, cutoff: f64, density: f64, n: usize) -> Vec<Spot> {
+    let b = &m.blocks;
+    let t = b.volume() * density;
+    let cols = b.nx * b.ny;
+    let mut score = vec![0.0; cols];
+    let mut worst = vec![(0.0, 0.5); cols];
+    for (k, (g, v)) in m.grades.iter().zip(&m.variance).enumerate() {
+        if let (Some(g), Some(v)) = (g, v) {
+            let (p, s) = at_stake(*g, *v, cutoff, t);
+            score[k % cols] += s;
+            if s > worst[k % cols].0 {
+                worst[k % cols] = (s, p);
+            }
+        }
+    }
+    let mut order: Vec<usize> = (0..cols).filter(|&c| score[c] > 0.0).collect();
+    order.sort_by(|a, c| score[*c].total_cmp(&score[*a]));
+    let gap = 3.0 * b.dx.max(b.dy);
+    let mut spots: Vec<Spot> = Vec::new();
+    for c in order {
+        let (x, y) = (
+            b.x0 + (c % b.nx) as f64 * b.dx + b.dx / 2.0,
+            b.y0 + (c / b.nx) as f64 * b.dy + b.dy / 2.0,
+        );
+        if spots.iter().all(|s| (s.x - x).hypot(s.y - y) >= gap) {
+            spots.push(Spot {
+                x,
+                y,
+                p: worst[c].1,
+                score: score[c],
+            });
+            if spots.len() == n {
+                break;
+            }
+        }
+    }
+    spots
 }
 
 /// Section frame: origin at the collar centroid, `dir` along the drilling.
@@ -265,6 +328,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             .round();
     }
     let pred = predict(&m, &collars, &pl, s.icut);
+    // Kriging variance drives the spots, whichever method draws the blocks.
+    let spots = where_next(&p.model(), s.cutoff, s.density, 5);
 
     html! {
         h1 { "Exploration centre" }
@@ -285,14 +350,17 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (stat("Composites", &m.composites.len().to_string(), &format!("{:.0} m, length-weighted", crate::project::COMPOSITE_M)))
                     (stat("Contained gold P50", &format!("{} oz", svg::short(pc(&oz, 0.5))), &format!("P90 {} · P10 {}", svg::short(pc(&oz, 0.1)), svg::short(pc(&oz, 0.9)))))
                     (stat("Tonnes P50", &svg::short(pc(&tn, 0.5)), &format!("at {:.2} g/t, cut-off {:.2}", pc(&gr, 0.5), s.cutoff)))
+                    @if let Some(b) = spots.first() {
+                        (stat("Drill next", &format!("{:.0} E, {:.0} N", b.x, b.y), &format!("{:.0}% chance the ore there beats the cut-off; spot 1 on the plan", b.p * 100.0)))
+                    }
                 }
             }
             details.deep {
                 summary { "Behind the scene: plan and section, plan a hole, intercepts, variograms, the kriging proof and the resource range" }
             div.grid.g2e {
                 div.card {
-                    div.row style="justify-content:space-between" { h2 style="margin:0" { "Plan" } span.small.muted { "click to place the planned hole" } }
-                    div.out #ex-plan { (PreEscaped(plan_svg(&d.holes, &m, &sec, &s, &pl, &p.planned))) (PreEscaped(svg::grade_legend())) }
+                    div.row style="justify-content:space-between" { h2 style="margin:0" { "Plan" } span.small.muted { "teal diamonds: where to drill next · click to place the planned hole" } }
+                    div.out #ex-plan { (PreEscaped(plan_svg(&d.holes, &m, &sec, &s, &pl, &p.planned, &spots))) (PreEscaped(svg::grade_legend())) }
                     div.row style="gap:16px" {
                         div style="flex:1;min-width:200px" { (slider("offset", "Section position along strike", s.offset, -600.0, 600.0, 20.0, "m")) }
                         div style="flex:1;min-width:200px" { (slider("width", "Section width", s.width, 20.0, 200.0, 10.0, "m")) }
@@ -608,6 +676,7 @@ fn plan_svg(
     s: &Settings,
     pl: &Planned,
     programme: &[Planned],
+    spots: &[Spot],
 ) -> String {
     let (x0, x1, y0, y1) = hole_bounds(holes);
     let f = Frame::fit(x0, x1, y0, y1, 640.0, 36.0);
@@ -659,6 +728,13 @@ fn plan_svg(
             "#b9c6da"
         };
         let _ = write!(o, "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"{col}\" stroke-width=2 stroke-dasharray=\"4 3\" /><circle cx=\"{:.1}\" cy=\"{:.1}\" r=4 fill=none stroke=\"{col}\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:{col}\">{}</text>", f.px(sx), f.py(sy), f.px(ex), f.py(ey), f.px(sx), f.py(sy), f.px(sx) + 6.0, f.py(sy) - 6.0, h.id);
+    }
+    // E7: where the next holes resolve the most gold at stake.
+    for (k, sp) in spots.iter().enumerate() {
+        let (cx, cy) = (f.px(sp.x), f.py(sp.y));
+        // Size by gold at stake, relative to spot 1.
+        let r = 4.0 + 6.0 * (sp.score / spots[0].score).sqrt();
+        let _ = write!(o, "<path d=\"M{cx:.1} {:.1}l{r:.1} {r:.1}l-{r:.1} {r:.1}l-{r:.1} -{r:.1}z\" fill=none stroke=\"#5ad1c8\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#5ad1c8\">{}</text>", cy - r, cx + r + 2.0, cy - r + 1.0, k + 1);
     }
     o.push_str("</svg>");
     o
@@ -821,5 +897,41 @@ fn signed3(v: f64) -> String {
         "0.000".into()
     } else {
         format!("{r:+.3}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn gold_at_stake_peaks_where_the_call_is_a_coin_flip() {
+        // A block known exactly can't be misclassified.
+        assert_eq!(at_stake(0.8, 0.0, 0.5, 1000.0).1, 0.0);
+        let (p, _) = at_stake(0.5, 0.04, 0.5, 1000.0);
+        assert!((p - 0.5).abs() < 1e-9, "{p}");
+        // Ten sd above the cut-off: surely ore, nothing at stake.
+        let (p, far) = at_stake(2.5, 0.04, 0.5, 1000.0);
+        assert!(p > 0.999_999 && far < 1e-6, "{p} {far}");
+        assert!(at_stake(0.55, 0.04, 0.5, 1000.0).1 > at_stake(1.0, 0.04, 0.5, 1000.0).1);
+    }
+
+    #[test]
+    fn where_next_ranks_spaced_spots_inside_the_model() {
+        let p = Project::demo();
+        let m = p.model();
+        let spots = where_next(&m, 0.5, 2.6, 5);
+        assert!(spots.len() >= 3, "{}", spots.len());
+        let b = &m.blocks;
+        let gap = 60.0; // three 20 m demo blocks
+        for (i, a) in spots.iter().enumerate() {
+            assert!(a.p > 0.0 && a.p < 1.0 && a.score > 0.0);
+            assert!(a.x > b.x0 && a.x < b.x0 + b.nx as f64 * b.dx);
+            assert!(a.y > b.y0 && a.y < b.y0 + b.ny as f64 * b.dy);
+            for c in &spots[i + 1..] {
+                assert!(a.score >= c.score);
+                assert!((a.x - c.x).hypot(a.y - c.y) >= gap, "too close");
+            }
+        }
     }
 }
