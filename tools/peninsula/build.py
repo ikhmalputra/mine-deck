@@ -81,6 +81,14 @@ ADD = [dict(name="Selinsing", lon=101.7853, lat=4.2527, status="Producer",
        # the gold filter skips it; its other MRDS record (10081088) sits 150 km away.
        dict(name="Mamut", lon=116.64942, lat=6.0177, status="Closed (1999)",
             source="USGS MRDS 10134016 (plant), see research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md")]
+# Bau, Sarawak: no public database places its gold. Read by eye from the gridded maps of
+# the company study; see the same research note. Test sites only.
+ADD += [dict(name=n, lon=x, lat=y, status=s,
+             source="Besra, Bau Project Feasibility Study (2013), Figure " + f
+             + ", read from the map grid (UTM 49N, within a few hundred metres)")
+        for n, x, y, s, f in [("Jugan (Bau)", 110.2035, 1.4495, "Exploration", "24-2"),
+                              ("Tai Parit (Bau)", 110.1509, 1.413, "Closed (1997)", "7-2"),
+                              ("Pejiru (Bau)", 110.0931, 1.366, "Exploration", "7-10")]]
 MERGE_KM = 6  # one label per centre; crates/app/src/peninsula.rs MERGE_KM matches
 # EMAG2v3 is tiled, so a window read fetches about 1 MB instead of the 240 MB file.
 EMAG2 = "/vsicurl/https://www.ngdc.noaa.gov/geomag/data/EMAG2/EMAG2_V3_20170530/EMAG2_V3_20170530_Sealevel.tif"

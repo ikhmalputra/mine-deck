@@ -396,7 +396,7 @@ pub fn screen(places: Markup) -> Markup {
             div #key-sd hidden {
                 (key("How much the rank moves", &[("#2436a8", "Steady"), ("#2fb6c9", "Some"), ("#ffd21f", "A lot"), ("#e8283f", "Most")]))
             }
-            div.muted style="margin-top:6px" { (key("Pins", &[("#10203a", "Known gold"), ("#1757ff", "Lead"), ("#9aa4b8", "Grey ground: not learned")])) }
+            div.muted style="margin-top:6px" { (key("Pins", &[("#10203a", "Known gold"), ("#1757ff", "Lead"), ("#ffffff", "Test site, never trained on"), ("#9aa4b8", "Grey ground: not learned")])) }
             div.muted { "Borders: Natural Earth, for orientation" }
         },
         chart: html! {
@@ -558,7 +558,8 @@ pub fn section() -> Markup {
                     }
                     p.small.muted {
                         "The model learned the peninsula's gold, mostly quartz veins along the Central Belt. Borneo's known gold is of other kinds: Bau's gold in shale and limestone (Sarawak) and Mamut's copper-gold porphyry (Sabah). So its ranks there are a test of how far the model carries, not targets. Grey ground is unlike any ground it learned from (area of applicability, Meyer and Pebesma 2021), and nothing there should be read from the colour. "
-                        "One test site cannot pass or fail the model; Bau's deposits need located records before they can join."
+                        "Bau's three sites are one district, so they count about once. With Mamut that is too few to pass or fail the model. "
+                        "The free rock map calls Bau's ground granite, where the company's 2013 study maps limestone and shale, so read those ranks with care."
                     }
                 }
             }
@@ -661,6 +662,15 @@ mod tests {
         assert!(east > 15_000, "{east} cells in Sabah and Sarawak");
         assert!(m.sites.iter().all(|s| m.cells[s.cell].train));
         assert!(m.east_sites.iter().any(|s| s.name == "Mamut"));
+        // Bau, Sarawak: one test site for each centre more than MERGE_KM apart.
+        for bau in ["Jugan (Bau)", "Tai Parit (Bau)", "Pejiru (Bau)"] {
+            assert!(m.east_sites.iter().any(|s| s.name == bau), "{bau} missing");
+        }
+        assert_eq!(m.east_sites.len(), 4);
+        // The screen says how little they prove.
+        let shown = section().into_string();
+        assert!(shown.contains("one district, so they count about once"));
+        assert!(shown.contains("calls Bau's ground granite"));
         assert_eq!(m.east_rank.len(), m.east_sites.len());
         // Training ground is inside by definition; some Borneo ground is not.
         assert!(m.cells.iter().zip(&m.inside).all(|(c, &i)| i || !c.train));
