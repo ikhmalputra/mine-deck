@@ -62,6 +62,25 @@ def malaysia(x, y):
     return side(STRAIT, x, y) < y < side(BORDER, x, y)
 
 
+# Label corrections, each sourced in reports/Gold and REE prospectivity models.md
+# (research_notes/Gold and REE prospectivity models/gold_training_labels.md).
+DROP = {
+    "Land in Padang Endau": "tenure parcel of one licence deal, not an occurrence",
+    "Land in Penyabong": "tenure parcel of one licence deal, not an occurrence",
+    "Land in Tenglu": "tenure parcel of one licence deal, not an occurrence",
+    "Mersing": "tenure parcel of one licence deal, not an occurrence",
+    "Tenggaroh Prospect": "tenure parcel of one licence deal, not an occurrence",
+    "Mine in Lubuk Mandi": "placed 93 km from the mine; 'Mine in Marang' holds it",
+    "Jelebu Tin Field": "a tin field with gold as a by-product",
+    "Fortress Mengapur": "a copper skarn at about 0.18 g/t gold",
+}
+RENAME = {"Northern License Areas": "Tersang"}
+# Listed first, so a stated location wins the merge over a USGS one nearby.
+ADD = [dict(name="Selinsing", lon=101.7853, lat=4.2527, status="Producer",
+            source="Monument Mining, Selinsing NI 43-101 (2019): 421500E 470500N, 4°15'N 101°47'10\"E")]
+MERGE_KM = 6  # one label per centre; crates/app/src/peninsula.rs MERGE_KM matches
+
+
 def gold_sites(data):
     """Gold sites inside the region: USGS Indo-Pacific layers, then MRDS."""
     gdb = os.path.join(data, "indopac", "INDOPAC_GIS.gdb")
@@ -91,12 +110,21 @@ def gold_sites(data):
         lon, lat = map(float, re.search(r"<gml:Point.*?<gml:coordinates>(.*?)</gml:coordinates>", f, re.S).group(1).split(","))
         if LON0 <= lon <= LON1 and LAT0 <= lat <= LAT1:
             sites.append(dict(name=get("site_name"), lon=lon, lat=lat, status=get("dev_stat"), source="USGS MRDS " + get("dep_id")))
-    # One site per place: merge records within 3 km, keeping the first (the
-    # 2024 compilation comes first, so its location wins).
-    kept = []
-    sites = [s for s in sites if malaysia(s["lon"], s["lat"])]
+    return curate(sites)
+
+
+def curate(sites):
+    """Apply DROP, RENAME and ADD, then keep one site per centre: merge records
+    within MERGE_KM, keeping the first (stated locations, then the 2024
+    compilation, then MRDS)."""
     for s in sites:
-        if all(km(s, k) > 3 for k in kept):
+        s["name"] = RENAME.get(s["name"].strip(), s["name"].strip())
+    # Precise USGS locations (flag E) before rough ones (flag A, about 1 km), so
+    # that a merge keeps, for example, the Penjom mine over a point 3.5 km away.
+    sites = ADD + sorted((s for s in sites if s["name"] not in DROP), key=lambda s: "location E" not in s["source"])
+    kept = []
+    for s in sites:
+        if malaysia(s["lon"], s["lat"]) and all(km(s, k) > MERGE_KM for k in kept):
             kept.append(s)
     return kept
 

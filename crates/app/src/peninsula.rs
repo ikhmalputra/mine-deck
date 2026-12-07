@@ -515,7 +515,7 @@ pub fn section(view: &str) -> Markup {
                             }
                         }
                     }
-                    p.small.muted { "A lead is a reason to look, not a deposit: send a geologist and a stream-sediment or soil crew before anything else. With so few sites and a world-scale geology map, the model leans on whichever rock the largest cluster of sites sits on (five prospects near Mersing, Johor), so leads are capped at two per degree square. Read the held-out table before trusting any of them." }
+                    p.small.muted { "A lead is a reason to look, not a deposit: send a geologist and a stream-sediment or soil crew before anything else. With so few sites and a world-scale geology map, the model leans on whichever rock and terrain the largest clusters of sites sit on, so leads are capped at two per degree square. Read the held-out table before trusting any of them." }
                 }
                 div {
                     h3 { "Each site, hidden" }
@@ -537,7 +537,7 @@ pub fn section(view: &str) -> Markup {
                     li { "The geology is a world map (Chorlton 2007), a few units for the whole peninsula. JMG's 1:500,000 geological map of Peninsular Malaysia, with its faults and the Bentong–Raub suture, is the single biggest lift." }
                     li { (format!("{:.0}%", mag_gap * 100.0)) " of the cells have no value in the global magnetic grid (EMAG2v3), and the gaps fall over the Central Belt where the gold is. Filling them would invent data, and flagging them would teach the model that missing means gold, so magnetics is left out. Airborne magnetics and radiometrics (JMG or a new survey) would add structure and alteration." }
                     li { "No geochemistry is public. Stream-sediment gold and arsenic from JMG's regional surveys are what the soil layer does on the tenement, at the scale of the peninsula." }
-                    li { "The site list is what USGS compiled: mines and prospects, some located to about 1 km. JMG's mineral occurrence records would add the many small workings and make the background less often wrong." }
+                    li { "The site list is what USGS compiled, cleaned: five Mersing land parcels from one licence deal, a tin field, a copper skarn and a point 93 km from its mine are dropped, and records within 6 km count as one centre (" code { "tools/peninsula/build.py" } "). Many sites are located only to about 1 km. JMG's mineral occurrence records would add the many small workings and make the background less often wrong." }
                     li { "Rare earths: no ion-adsorption clay deposit is in any open list for Malaysia, so there is nothing to learn from yet. With JMG's REE occurrences, the same engine learns on granite, weathering depth, slope and radiometric thorium." }
                     li { "Background ground is treated as barren, so the scores rank ground; they are not the chance a cell holds a deposit." }
                 }
@@ -551,15 +551,60 @@ pub fn section(view: &str) -> Markup {
 mod tests {
     use super::*;
 
+    /// Sites closer than this (km) are one centre and one label (`build.py` MERGE_KM).
+    const MERGE_KM: f64 = 6.0;
+
     #[test]
     fn real_data_loads_and_model_beats_guessing() {
         let m = model();
         assert!(m.cells.len() > 15_000);
-        assert!(m.sites.len() >= 25);
+        assert!(m.sites.len() >= 18, "{} sites", m.sites.len());
         assert_eq!(m.held.rank.len(), m.sites.len());
         // Hidden sites rank better than halfway: the model has learned something.
         assert!(m.held.median() < 0.5, "median {}", m.held.median());
         let p = png("rank");
         assert_eq!(&p[1..4], b"PNG");
+    }
+
+    /// The label faults found in `reports/Gold and REE prospectivity models.md`.
+    #[test]
+    fn gold_labels_hold_no_known_faults() {
+        let m = model();
+        let names: Vec<&str> = m.sites.iter().map(|s| s.name.as_str()).collect();
+        // Tenure parcels of one licence deal, a tin field, a copper skarn, a misplaced point.
+        for bad in [
+            "Land in Padang Endau",
+            "Land in Penyabong",
+            "Land in Tenglu",
+            "Mersing",
+            "Tenggaroh Prospect",
+            "Jelebu Tin Field",
+            "Fortress Mengapur",
+        ] {
+            assert!(!names.contains(&bad), "{bad} is not a gold occurrence");
+        }
+        assert!(
+            !m.sites
+                .iter()
+                .any(|s| s.name == "Mine in Lubuk Mandi" && (s.lat - 4.41).abs() < 0.05),
+            "Lubuk Mandi sits 93 km from the mine"
+        );
+        assert!(names.contains(&"Selinsing"), "Selinsing is missing");
+        assert!(names.contains(&"Tersang"), "Tersang is missing");
+        // A merge keeps the precisely located record (USGS location E) over a rough one.
+        assert!(names.contains(&"Penjom Mine"), "Penjom is missing");
+        // One label per centre: no two sites closer than the merge distance.
+        for (a, s) in m.sites.iter().enumerate() {
+            for t in &m.sites[a + 1..] {
+                let (p, q) = (km(s.lon, s.lat), km(t.lon, t.lat));
+                let d = (p.0 - q.0).hypot(p.1 - q.1);
+                assert!(
+                    d > MERGE_KM,
+                    "{} and {} are {d:.1} km apart",
+                    s.name,
+                    t.name
+                );
+            }
+        }
     }
 }

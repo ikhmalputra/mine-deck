@@ -17,7 +17,13 @@ Choices made in the build:
 - Sites are gold records inside a hand-drawn mask of Malaysian ground (the
   Strait of Malacca and the Thai border, to a few km). Refineries are left out,
   and MRDS's Penjom, placed 140 km from the mine, is replaced by the 2024
-  record. Records within 3 km of each other count once.
+  record.
+- Labels are cleaned as `DROP`, `RENAME` and `ADD` in `build.py` list, with
+  the evidence in `reports/Gold and REE prospectivity models.md`: five Mersing
+  land parcels of one licence deal, the Jelebu tin field, the Mengapur copper
+  skarn and a Lubuk Mandi point 93 km from the mine are dropped; Selinsing is
+  added at its stated location. Records within 6 km count as one centre, and
+  a precisely located record (USGS flag E) wins over a rough one (flag A).
 - Cells are land where more than half the 90 m pixels are above sea level.
 - The magnetic grid has no value over much of the Central Belt, so the model
   leaves magnetics out (the column is kept, empty where EMAG2 is empty).
