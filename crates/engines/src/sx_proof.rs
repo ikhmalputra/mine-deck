@@ -342,6 +342,28 @@ mod tests {
         assert!(s[1].designed > s[0].designed);
     }
 
+    #[test]
+    fn the_ladder_uses_the_frozen_k_ratios() {
+        use crate::cascade::{ADJACENT_BETA, LADDER};
+        let k = p507_k();
+        for pos in 2..15 {
+            if pos == 3 {
+                continue; // Nd/Pr keeps its measured 1.47
+            }
+            let want = k[LADDER[pos]] / k[LADDER[pos - 1]];
+            assert!(
+                (ADJACENT_BETA[pos].0 - want).abs() < 1e-12,
+                "ladder position {pos}"
+            );
+            assert!(ADJACENT_BETA[pos].1);
+        }
+        for sp in ree::SPLITS.iter().filter(|s| s.source.contains("Turgeon")) {
+            let want = k[idx(sp.heavy)] / k[idx(sp.light)];
+            assert!((sp.beta - want).abs() < 1e-12, "{}", sp.pair);
+        }
+        assert_eq!(ree::SPLITS.iter().filter(|s| !s.sourced).count(), 0);
+    }
+
     /// The result seen at the first run after the freeze, pinned.
     #[test]
     fn the_first_result_is_pinned() {
