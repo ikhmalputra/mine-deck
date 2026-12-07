@@ -1,4 +1,4 @@
-// The 3-D scenes of the Discovery and Exploration screens. This file draws
+// The map and 3-D scenes of the Discovery and Exploration screens. This file draws
 // and nothing else: every figure it shows comes from the server's JSON.
 (function () {
   'use strict';
@@ -135,11 +135,12 @@ o=vec4(min(c,1.)*al,al);}`));
       gl.drawArrays(m.lines ? gl.LINES : gl.TRIANGLES, 0, m.count);
     }
     gl.depthMask(true);
+    if (scene.overlay) scene.overlay();
     for (const p of pinList) {
       const s = project(p.at);
-      // Some labels belong to the close view, some to the whole country.
-      p.el.style.display = s && !(p.near && cam.dist > 2200) && !(p.far && cam.dist <= 2200) ? '' : 'none';
-      if (s) p.el.style.transform = `translate(${s[0]}px,${s[1]}px) translate(-50%,-110%)`;
+      // Lead numbers only where there is room for them.
+      p.el.style.display = s && !(p.near && cam.dist > 2200) ? '' : 'none';
+      if (s) p.el.style.transform = `translate(${s[0]}px,${s[1]}px) translate(-50%,${p.dot ? '-50%' : '-110%'})`;
     }
   }
   let pinList = [], lastPins = [], here = null;
@@ -149,16 +150,22 @@ o=vec4(min(c,1.)*al,al);}`));
     pinsEl.textContent = '';
     pinList = (here ? list.concat(here) : list).map((p) => {
       const el = document.createElement(p.go || p.drag ? 'button' : 'div');
-      el.className = p.drag ? 'pin grab' : 'pin'; el.textContent = p.text; el.style.background = p.bg; el.style.color = p.fg || '#fff';
+      el.className = p.drag ? 'pin grab' : p.dot ? 'pin dot' : 'pin'; el.textContent = p.text; el.style.background = p.bg; el.style.color = p.fg || '#fff';
       if (p.go) { el.type = 'button'; el.onclick = p.go; }
       if (p.drag) { el.type = 'button'; el.onpointerdown = (e) => grab(e, p.drag); }
       pinsEl.appendChild(el);
-      return { el, at: p.at, near: p.near, far: p.far };
+      return { el, at: p.at, near: p.near, dot: p.dot };
     });
     draw();
   }
   // Marks the spot the card is about.
-  const mark = (p) => { here = p ? { at: p, text: 'Here', bg: '#10203a' } : null; pins(lastPins); };
+  const mark = (p) => {
+    here = p ? { at: p, text: 'Here', bg: '#10203a' } : null;
+    pins(lastPins);
+    // The card opens on the side away from the spot.
+    const s = p && project(p);
+    if (s) card.classList.toggle('right', s[0] < cv.clientWidth / 2);
+  };
   // A handle is followed on the window: the labels are rebuilt while it moves.
   function grab(e, d) {
     e.preventDefault(); cancelAnimationFrame(anim); showTip(null);
@@ -221,7 +228,7 @@ o=vec4(min(c,1.)*al,al);}`));
   cv.addEventListener('contextmenu', (e) => e.preventDefault());
   cv.addEventListener('pointerdown', (e) => {
     cancelAnimationFrame(anim);
-    drag = { x: e.clientX, y: e.clientY, pan: e.button === 2 || e.shiftKey, moved: 0 };
+    drag = { x: e.clientX, y: e.clientY, pan: (scene && scene.flat) || e.button === 2 || e.shiftKey, moved: 0 };
     cv.setPointerCapture(e.pointerId);
   });
   cv.addEventListener('pointermove', (e) => {
@@ -235,7 +242,8 @@ o=vec4(min(c,1.)*al,al);}`));
     drag.x = e.clientX; drag.y = e.clientY; drag.moved += Math.abs(dx) + Math.abs(dy);
     showTip(null);
     if (drag.pan) {
-      const s = cam.dist / cv.clientHeight * 0.7, c = Math.cos(cam.yaw), n = Math.sin(cam.yaw);
+      // On a flat map the ground stays under the pointer.
+      const s = cam.dist / cv.clientHeight * (scene.flat ? 2 * Math.tan(0.3) : 0.7), c = Math.cos(cam.yaw), n = Math.sin(cam.yaw);
       cam.t = [cam.t[0] - dx * s * c - dy * s * n, cam.t[1] - dx * s * n + dy * s * c, cam.t[2]];
     } else {
       cam.yaw -= dx * 0.005; cam.pitch = clamp(cam.pitch + dy * 0.004, 0.08, 1.5);
@@ -248,12 +256,25 @@ o=vec4(min(c,1.)*al,al);}`));
     if (click && scene && scene.click) { const [x, y] = at(e); scene.click(x, y); }
   });
   cv.addEventListener('pointerleave', () => showTip(null));
-  cv.addEventListener('wheel', (e) => { e.preventDefault(); cancelAnimationFrame(anim); cam.dist = clamp(cam.dist * Math.exp(e.deltaY * 0.001), 60, 14000); draw(); }, { passive: false });
+  // A flat map zooms about the pointer.
+  function zoom(by, x, y) {
+    const flat = scene && scene.flat, to = clamp(cam.dist * by, flat ? 150 : 60, flat ? 6000 : 14000);
+    if (flat) {
+      const s = (cam.dist - to) / cv.clientHeight * 2 * Math.tan(0.3);
+      cam.t = [cam.t[0] + (x - cv.clientWidth / 2) * s, cam.t[1] - (y - cv.clientHeight / 2) * s, cam.t[2]];
+    }
+    cam.dist = to;
+    draw();
+  }
+  cv.addEventListener('wheel', (e) => { e.preventDefault(); cancelAnimationFrame(anim); zoom(Math.exp(e.deltaY * 0.001), ...at(e)); }, { passive: false });
   cv.addEventListener('keydown', (e) => {
     const k = { ArrowLeft: ['yaw', 0.12], ArrowRight: ['yaw', -0.12], ArrowUp: ['pitch', 0.08], ArrowDown: ['pitch', -0.08] }[e.key];
-    if (k) cam[k[0]] = k[0] === 'pitch' ? clamp(cam.pitch + k[1], 0.08, 1.5) : cam.yaw + k[1];
-    else if (e.key === '+' || e.key === '=') cam.dist *= 0.85;
-    else if (e.key === '-') cam.dist *= 1.18;
+    if (k && scene && scene.flat) {
+      const by = cam.dist * 0.08, to = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, by], ArrowDown: [0, -by] }[e.key];
+      cam.t = [cam.t[0] + to[0], cam.t[1] + to[1], cam.t[2]];
+    } else if (k) cam[k[0]] = k[0] === 'pitch' ? clamp(cam.pitch + k[1], 0.08, 1.5) : cam.yaw + k[1];
+    else if (e.key === '+' || e.key === '=') zoom(0.85, cv.clientWidth / 2, cv.clientHeight / 2);
+    else if (e.key === '-') zoom(1.18, cv.clientWidth / 2, cv.clientHeight / 2);
     else return;
     e.preventDefault(); draw();
   });
@@ -263,7 +284,7 @@ o=vec4(min(c,1.)*al,al);}`));
   const fail = () => cv.insertAdjacentHTML('afterend', '<p class="nogl">The 3-D data did not load. Reload the page.</p>');
 
   // ====================================================================
-  // Malaysia: real elevation, coloured by the model's rank.
+  // Malaysia: a flat map, north up, coloured by the model's rank.
   // ====================================================================
   const RANK = [[0.012, '#8e0063'], [0.035, '#e8283f'], [0.075, '#ff8a00'], [0.15, '#ffd21f'], [0.3, '#8fd39a'], [0.6, '#e9e4d6']];
   const SPREAD = [[0, '#2436a8'], [0.35, '#2fb6c9'], [0.65, '#ffd21f'], [1, '#e8283f']];
@@ -272,7 +293,7 @@ o=vec4(min(c,1.)*al,al);}`));
 
   function malaysia(D) {
     const { nx, ny, lon0, lat1, cell } = D.grid;
-    const KX = 111.32 * Math.cos(4 * Math.PI / 180), KY = 110.57, ZX = 0.028; // km per m of height: 28x
+    const KX = 111.32 * Math.cos(4 * Math.PI / 180), KY = 110.57; // a flat map in km
     const cx = 101.9, cy = 4.2;
     const toKm = (lon, lat) => [(lon - cx) * KX, (lat - cy) * KY];
     const at = new Int32Array(nx * ny).fill(-1);
@@ -292,19 +313,16 @@ o=vec4(min(c,1.)*al,al);}`));
         return w ? s / w : src[k];
       });
     };
-    const H = smooth((c) => c[2]);
     const R = smooth((c) => Math.log(Math.max(c[3], 1e-4))).map(Math.exp);
     const S = smooth((c) => c[4] || 0);
     const sdMax = D.sd_max || 1;
-    const z = (i, j) => { const m = i >= 0 && j >= 0 && i < nx && j < ny ? at[j * nx + i] : -1; return m < 0 ? 0 : H[m] * ZX + 1.2; };
-    const xyz = (k) => { const c = D.cells[k], p = toKm(lon0 + (c[0] + 0.5) * cell, lat1 - (c[1] + 0.5) * cell); return [p[0], p[1], H[k] * ZX + 1.2]; };
-    const zAt = (lon, lat) => z(Math.floor((lon - lon0) / cell), Math.floor((lat1 - lat) / cell));
+    const xyz = (k) => { const c = D.cells[k], p = toKm(lon0 + (c[0] + 0.5) * cell, lat1 - (c[1] + 0.5) * cell); return [p[0], p[1], 0]; };
 
     let land = null;
-    function terrain(spread) {
+    function colour(spread) {
       free(land);
-      const t = T();
-      const vert = (i, j) => { const p = toKm(lon0 + (i + 0.5) * cell, lat1 - (j + 0.5) * cell); return [p[0], p[1], z(i, j)]; };
+      const t = T(), up = [0, 0, 1];
+      const vert = (i, j) => [...toKm(lon0 + (i + 0.5) * cell, lat1 - (j + 0.5) * cell), 0];
       for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
         const q = [[i, j], [i, j + 1], [i + 1, j + 1], [i + 1, j]];
         const ks = q.map(([a, b]) => at[b * nx + a]);
@@ -312,45 +330,91 @@ o=vec4(min(c,1.)*al,al);}`));
         if (first === undefined || ks.filter((k) => k >= 0).length < 3) continue;
         for (const v of [0, 1, 2, 0, 2, 3]) {
           const [a, b] = q[v], k = ks[v] >= 0 ? ks[v] : first;
-          const n = norm([-(z(a + 1, b) - z(a - 1, b)) / (2 * cell * KX), (z(a, b + 1) - z(a, b - 1)) / (2 * cell * KY), 1]);
           const c = D.cells[k], known = c[5] === 1 && (!spread || c[4] !== null);
-          push(t, vert(a, b), n, !known ? OUTSIDE : spread ? ramp(SPREAD, S[k] / sdMax) : ramp(RANK, R[k]));
+          push(t, vert(a, b), up, !known ? OUTSIDE : spread ? ramp(SPREAD, S[k] / sdMax) : ramp(RANK, R[k]));
           t.q.push(known && !spread ? R[k] : -1);
         }
       }
-      land = mesh(t, {});
+      land = mesh(t, { flat: 1 });
     }
-    terrain(false);
+    colour(false);
 
-    const marks = T();
-    const stick = (lon, lat, h, col, r) => {
-      const p = toKm(lon, lat), base = zAt(lon, lat);
-      tube(marks, [p[0], p[1], base], [p[0], p[1], base + h], r * 0.35, hex('#10203a'), 8);
-      tube(marks, [p[0], p[1], base + h], [p[0], p[1], base + h + r * 2.2], r, hex(col), 16);
-      return [p[0], p[1], base + h + r * 2.2];
+    // ---- borders, names, latitude and longitude, drawn over the colours ----
+    const over = $('#over');
+    const node = (tag, attrs, into) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+      return into.appendChild(e);
     };
-    const sites = D.sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#10203a', 2.6), test: false }))
-      .concat(D.east_sites.map((s) => ({ s, p: stick(s.lon, s.lat, 9, '#ffffff', 2.8), test: true })));
+    const shapes = node('g', {}, over), grid = node('g', {}, over), dots = node('g', {}, over), names = node('g', {}, over);
+    const path = (rings) => rings.map((r) => 'M' + r.map(([lon, lat]) => toKm(lon, lat).map((v) => v.toFixed(2)).join(' ')).join('L') + 'Z').join('');
+    for (const n of D.borders.neighbours) node('path', { class: 'abroad', d: path(n.rings) }, shapes);
+    for (const s of D.borders.states) node('path', { class: 'state', d: path(s.rings) }, shapes);
+    // Biggest state first, so it keeps its name when labels would collide.
+    const width = (s) => Math.max(...s.rings.map((r) => Math.max(...r.map((p) => p[0])) - Math.min(...r.map((p) => p[0]))));
+    const labels = D.borders.states.map((s) => ({ ...s, cls: 'name', wide: width(s) })).sort((a, b) => b.wide - a.wide)
+      .concat(D.borders.neighbours.flatMap((n) => n.labels.map((l) => ({ ...l, cls: 'other', wide: 9 }))));
+    const sites = D.sites.map((s) => ({ s, p: [...toKm(s.lon, s.lat), 0], test: false }))
+      .concat(D.east_sites.map((s) => ({ s, p: [...toKm(s.lon, s.lat), 0], test: true })));
+    const circles = sites.map((x) => node('circle', { class: x.test ? 'test' : 'site' }, dots));
+    function overlay() {
+      const o = project([0, 0, 0]), a = project([100, 0, 0]), b = project([0, 100, 0]);
+      if (!o || !a || !b) return;
+      const kx = (a[0] - o[0]) / 100, ky = (b[1] - o[1]) / 100, w = cv.clientWidth, h = cv.clientHeight;
+      shapes.setAttribute('transform', `matrix(${kx} 0 0 ${ky} ${o[0]} ${o[1]})`);
+      const px = (lon, lat) => { const p = toKm(lon, lat); return [o[0] + p[0] * kx, o[1] + p[1] * ky]; };
+      grid.textContent = ''; names.textContent = '';
+      // A line every so many degrees, kept about a hand's width apart.
+      const step = [0.1, 0.25, 0.5, 1, 2, 5].find((s) => s * KX * kx >= 90) || 5;
+      const lons = [cx + (0 - o[0]) / kx / KX, cx + (w - o[0]) / kx / KX], lats = [cy + (h - o[1]) / ky / KY, cy + (0 - o[1]) / ky / KY];
+      const say = (v, plus, minus) => `${+Math.abs(v).toFixed(2)}°${v < 0 ? minus : plus}`;
+      for (let v = Math.ceil(lons[0] / step) * step; v <= lons[1]; v += step) {
+        const x = px(v, cy)[0];
+        node('line', { x1: x, x2: x, y1: 0, y2: h }, grid);
+        if (x > 30 && x < w - 40) node('text', { class: 'deg', x: x + 4, y: 58 }, grid).textContent = say(v, 'E', 'W');
+      }
+      for (let v = Math.ceil(lats[0] / step) * step; v <= lats[1]; v += step) {
+        const y = px(cx, v)[1];
+        node('line', { x1: 0, x2: w, y1: y, y2: y }, grid);
+        if (y > 70) node('text', { class: 'deg', x: 6, y: y - 4 }, grid).textContent = say(v, 'N', 'S');
+      }
+      const placed = [];
+      for (const l of labels) {
+        const [x, y] = px(l.lon, l.lat), half = l.name.length * 3.5;
+        // No room: the state is too small on screen, or a name is already there.
+        if (l.wide * KX * kx < half || placed.some((q) => Math.abs(q[0] - x) < q[2] + half && Math.abs(q[1] - y) < 13)) continue;
+        placed.push([x, y, half]);
+        node('text', { class: l.cls, x, y }, names).textContent = l.name;
+      }
+      const r = clamp(kx * 2.2, 2.5, 6);
+      sites.forEach((s, k) => {
+        const q = project(s.p);
+        if (q) { circles[k].setAttribute('cx', q[0]); circles[k].setAttribute('cy', q[1]); circles[k].setAttribute('r', r); }
+      });
+    }
+
+    // All views look straight down, north up.
+    const down = (dist, lon, lat) => ({ yaw: 0, pitch: 1.5705, dist, t: [...toKm(lon, lat), 0] });
+    const across = () => Math.tan(0.3) * cv.clientWidth / Math.max(cv.clientHeight, 1);
     const views = {
-      // All of Malaysia, north up, as wide as the window needs.
-      malaysia: () => ({ yaw: 0, pitch: 1.3, dist: Math.max(2200 + 1, 1150 / (Math.tan(0.3) * cv.clientWidth / Math.max(cv.clientHeight, 1))), t: [...toKm(109.4, 3.6), 0] }),
-      peninsula: { yaw: 0, pitch: 1.0, dist: 1800, t: [150, -90, 0] },
-      borneo: { yaw: 0, pitch: 0.95, dist: 1900, t: [...toKm(114.6, 3.9), 0] },
+      // All of Malaysia, as wide as the window needs.
+      malaysia: () => down(Math.max(2201, 1150 / across()), 109.4, 3.2),
+      peninsula: () => down(1300, 102.9, 3.6),
+      borneo: () => down(Math.max(1940, 780 / across()), 112.8, 3.5), // wide enough that the key leaves western Sarawak clear
     };
-    const goTo = (p) => fly({ yaw: cam.yaw, pitch: 0.75, dist: 260, t: [p[0], p[1], 0] });
+    const goTo = (p) => fly({ yaw: 0, pitch: 1.5705, dist: 420, t: [p[0], p[1], 0] });
     const about = (lon, lat) => ask(`/discovery/spot?lon=${lon}&lat=${lat}`);
-    const visit = (p, spot) => { goTo(p); mark(null); about(spot.lon, spot.lat); };
-    const leads = D.leads.map((l, k) => ({ l, k, p: stick(l.lon, l.lat, 24, '#1757ff', 3.4) }));
-    const target = stick(D.target.lon, D.target.lat, 52, '#e8283f', 5);
-    const markMesh = mesh(marks, {});
-    const region = (lon, lat, text) => ({ at: [...toKm(lon, lat), 40], text, bg: '#ffffff', fg: '#10203a', far: true });
-    pins(leads.map((x) => ({ at: x.p, text: 'Lead ' + (x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l), near: true }))
-      .concat([region(102.4, 1.0, 'Peninsular Malaysia'), region(113.0, 2.0, 'Sarawak'), region(116.9, 5.4, 'Sabah'),
-        { at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
+    const visit = (p, spot) => { card.classList.remove('right'); goTo(p); mark(null); about(spot.lon, spot.lat); };
+    const leads = D.leads.map((l, k) => ({ l, k, p: [...toKm(l.lon, l.lat), 0] }));
+    const target = [...toKm(D.target.lon, D.target.lat), 0];
+    pins(leads.map((x) => ({ at: x.p, text: String(x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l), near: true, dot: true }))
+      .concat([{ at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
 
     const me = {
       best: 1,
-      meshes: () => [land, markMesh],
+      flat: true,
+      overlay,
+      meshes: () => [land],
       tip(x, y) {
         const s = nearest(sites, (i) => i.p, x, y, 10);
         if (s) {
@@ -384,12 +448,12 @@ o=vec4(min(c,1.)*al,al);}`));
     best.addEventListener('input', narrow);
     document.querySelectorAll('input[name=colour]').forEach((r) => r.addEventListener('change', () => {
       const spread = r.value === 'sd';
-      terrain(spread);
+      colour(spread);
       $('#key-rank').hidden = spread; $('#key-sd').hidden = !spread;
       best.disabled = spread;
       draw();
     }));
-    document.querySelectorAll('[data-fly]').forEach((b) => b.addEventListener('click', () => { const v = views[b.dataset.fly]; fly(typeof v === 'function' ? v() : v); }));
+    document.querySelectorAll('[data-fly]').forEach((b) => b.addEventListener('click', () => fly(views[b.dataset.fly]())));
     home(views.malaysia());
     narrow();
     return me;

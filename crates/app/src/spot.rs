@@ -9,7 +9,7 @@ use mine_deck_engines::{estimate, prospectivity};
 use crate::discovery::{self, GRID, LAYERS};
 use crate::peninsula::{self, CELL, LAT1, LON0};
 use crate::project::Project;
-use crate::{demo, journey, live};
+use crate::{demo, journey, live, states};
 
 /// Ground this close (km) to a listed site is that site's ground (`build.py` MERGE_KM).
 const LISTED_KM: f64 = 6.0;
@@ -151,7 +151,9 @@ pub fn malaysia(lon: f64, lat: f64) -> Option<Markup> {
     Some(html! {
         h3 { @if m.inside[k] { (peninsula::pct(rank)) " of " (region) } @else { "No rank here" } }
         p.where {
-            (format!("{:.3}°N {:.3}°E · {km:.0} km {} of {}", c.lat, c.lon, journey::bearing(peninsula::km(near.lon, near.lat), p), near.name))
+            (format!("{:.3}°N {:.3}°E", c.lat, c.lon))
+            @if let Some(s) = states::at(c.lon, c.lat) { " · " (s) }
+            (format!(" · {km:.0} km {} of {}", journey::bearing(peninsula::km(near.lon, near.lat), p), near.name))
         }
         @if m.inside[k] {
             (reasons("Why, against average peninsula ground", &rows))
@@ -298,6 +300,7 @@ mod tests {
         }
         assert!(h.contains("Worth a visit"), "{h}");
         assert!(h.contains(&format!("of {}", t.near)), "{h}");
+        assert!(h.contains("· Pahang ·"), "{h}");
     }
 
     #[test]

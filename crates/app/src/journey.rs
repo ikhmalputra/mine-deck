@@ -413,8 +413,8 @@ pub fn where_to_test() -> Step {
     Step {
         title: "Where to test",
         answer: format!(
-            "Test the ground at {:.3}°N {:.3}°E, {:.0} km {} of {}. The model puts it in the best {:.0}% of Peninsular Malaysia for gold, and no listed site is nearer.",
-            t.lat, t.lon, t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0)
+            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of Peninsular Malaysia for gold, and no listed site is nearer.",
+            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0)
         ),
         confidence: Confidence {
             level: level(pg),

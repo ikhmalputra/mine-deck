@@ -16,6 +16,9 @@ curl -s -o "$D/mrds.gml" "https://mrdata.usgs.gov/services/wfs/mrds?request=GetF
 # Natural Earth 1:10m countries (public domain), for the Malaysia outline
 curl -sL -o "$D/ne/admin0.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip"
 (cd "$D/ne" && unzip -qo admin0.zip)
+# Natural Earth 1:10m states (public domain): then run tools/peninsula/states.py "$D/ne"
+curl -sL -o "$D/ne/admin1.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip"
+(cd "$D/ne" && unzip -qo admin1.zip)
 # Copernicus DEM GLO-90 tiles: the peninsula, then Sabah and Sarawak (tiles over open sea do not exist)
 tiles() {
   for la in 01 02 03 04 05 06; do for lo in 099 100 101 102 103 104; do echo "N${la}_00_E${lo}_00"; done; done

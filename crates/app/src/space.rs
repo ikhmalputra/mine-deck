@@ -21,13 +21,15 @@ pub fn space(s: Space) -> Markup {
         div.space data-view=(s.view) {
             aside.panel { (s.panel) }
             div.world {
-                canvas #gl tabindex="0" aria-label="3-D view. Arrow keys turn it, plus and minus zoom." {}
+                canvas #gl tabindex="0" aria-label=(if s.view == "malaysia" { "Map. Arrow keys move it, plus and minus zoom." } else { "3-D view. Arrow keys turn it, plus and minus zoom." }) {}
+                svg #over aria-hidden="true" {}
                 div #pins {}
                 div #tip hidden {}
                 span class={"src " (s.source.0)} { (s.source.1) }
                 div.how {
                     b { @if s.view == "deposit" { "Drag ✥ to move the hole" } @else { "Click any spot to ask why" } }
-                    " · drag to turn · scroll to zoom · right-drag to move"
+                    @if s.view == "malaysia" { " · drag to move · scroll to zoom" }
+                    @else { " · drag to turn · scroll to zoom · right-drag to move" }
                 }
                 div #card hidden aria-live="polite" {}
                 div.wkey { (s.key) }
@@ -121,6 +123,18 @@ button.bar em{display:block;height:9px;border-radius:5px;background:#e8283f}butt
 .tool details{margin-top:8px;font-size:13px}.tool summary{cursor:pointer;color:var(--acc);font-weight:600}
 .tool h3{font-size:13.5px;margin:6px 0 2px}.tool .do p.small{margin:2px 0}
 .how b{color:var(--ink)}
+#over{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;overflow:hidden}
+#over path{vector-effect:non-scaling-stroke;stroke-linejoin:round}
+#over .abroad{fill:#e7eaf1;stroke:#aeb8ca;stroke-width:.8}
+#over .state{fill:none;stroke:#10203a;stroke-width:1;stroke-opacity:.75}
+#over line{stroke:#10203a;stroke-opacity:.16;stroke-width:1}
+#over text{font-family:inherit;paint-order:stroke;stroke:#fff;stroke-width:3px;stroke-linejoin:round}
+#over .deg{font-size:11px;fill:#33415c;font-variant-numeric:tabular-nums}
+#over .name{font-size:12px;font-weight:700;fill:#10203a;text-anchor:middle}
+#over .other{font-size:11.5px;font-style:italic;fill:#66738c;text-anchor:middle}
+#over .site{fill:#10203a;stroke:#fff;stroke-width:1.5}#over .test{fill:#fff;stroke:#10203a;stroke-width:1.5}
+#pins .pin.dot{width:22px;height:22px;padding:0;border-radius:50%;border:2px solid #fff;text-align:center}
+#card.right{left:auto;right:16px}
 #card{position:absolute;left:16px;top:54px;width:320px;max-height:calc(100% - 70px);overflow:auto;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px 16px;font-size:13px;line-height:1.45;box-shadow:0 18px 44px -18px #10203a80;z-index:4}
 #card h3{font-size:16px;line-height:1.3;margin:0 26px 2px 0;text-transform:none;letter-spacing:0;color:var(--ink)}#card .where{color:var(--muted);margin:0 0 10px;font-size:12.5px}
 #card .x{position:absolute;right:8px;top:8px;width:28px;height:28px;border:0;border-radius:8px;background:var(--panel2);color:var(--ink);font-size:18px;line-height:1;padding:0;cursor:pointer}

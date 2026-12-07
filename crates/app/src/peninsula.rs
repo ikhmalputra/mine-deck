@@ -348,6 +348,7 @@ pub fn json() -> Value {
         "east_sites": east,
         "leads": leads,
         "target": { "lon": t.lon, "lat": t.lat },
+        "borders": crate::states::json(),
     })
 }
 
@@ -373,13 +374,13 @@ pub fn screen(places: Markup) -> Markup {
                     label { input type="radio" name="colour" value="sd"; span { "How sure we are" } }
                 }
             }))
-            (tool(3, "Go and look", "Press Peninsula, then click a blue pin to fly to a lead: high-ranked ground with no listed mine. Click any spot to ask why.", html! {
+            (tool(3, "Go and look", "Press Peninsula, then click a blue number to fly to a lead: high-ranked ground with no listed mine. Click any spot to ask why.", html! {
                 div.chips {
                     button type="button" data-fly="malaysia" { "All of Malaysia" }
                     button type="button" data-fly="peninsula" { "Peninsula" }
                     button type="button" data-fly="borneo" { "Sabah and Sarawak" }
                 }
-                p.small { "In Sabah and Sarawak the white pins are test sites. Ranks there test the model; they are not targets." }
+                p.small { "In Sabah and Sarawak a white dot is a test site. Ranks there test the model; they are not targets." }
             }))
             (tool(4, "Take it to the field", "The sample points for the first spot, as a list for the lab or a file for a handheld GPS.", html! {
                 div.chips {
@@ -396,7 +397,7 @@ pub fn screen(places: Markup) -> Markup {
                 (key("How much the rank moves", &[("#2436a8", "Steady"), ("#2fb6c9", "Some"), ("#ffd21f", "A lot"), ("#e8283f", "Most")]))
             }
             div.muted style="margin-top:6px" { (key("Pins", &[("#10203a", "Known gold"), ("#1757ff", "Lead"), ("#9aa4b8", "Grey ground: not learned")])) }
-            div.muted { "Hills are real, drawn 28× taller" }
+            div.muted { "Borders: Natural Earth, for orientation" }
         },
         chart: html! {
             b { "Is the map better than guessing?" }
@@ -565,10 +566,10 @@ pub fn section() -> Markup {
                 div {
                     h3 { "New leads: high-ranked ground with no listed site" }
                     table.t {
-                        thead { tr { th { "#" } th { "Where" } th.num { "Rank" } th.num { "Spread" } th { "Nearest known site" } } }
+                        thead { tr { th { "#" } th { "Where" } th { "State" } th.num { "Rank" } th.num { "Spread" } th { "Nearest known site" } } }
                         tbody {
                             @for (i, l) in m.leads.iter().enumerate() {
-                                tr { td { (i + 1) } td { (format!("{:.3}°N {:.3}°E", l.lat, l.lon)) } td.num { (pct(l.rank)) } td.num { (format!("±{:.0}%", l.sd * 100.0)) } td { (l.near) " (" (format!("{:.0} km", l.near_km)) ")" } }
+                                tr { td { (i + 1) } td { (format!("{:.3}°N {:.3}°E", l.lat, l.lon)) } td { (crate::states::at(l.lon, l.lat).unwrap_or("–")) } td.num { (pct(l.rank)) } td.num { (format!("±{:.0}%", l.sd * 100.0)) } td { (l.near) " (" (format!("{:.0} km", l.near_km)) ")" } }
                             }
                         }
                     }
@@ -635,6 +636,11 @@ mod tests {
         assert_eq!(j["leads"].as_array().unwrap().len(), m.leads.len());
         let t = crate::journey::target();
         assert_eq!(j["target"]["lat"].as_f64().unwrap(), t.lat);
+        assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
+        // A person places the spot by its state, not by its coordinates.
+        let say = crate::journey::where_to_test().answer;
+        assert!(say.contains("101.737°E in Pahang,"), "{say}");
+        assert!(section().into_string().contains("<th>State</th>"));
     }
 
     #[test]

@@ -33,11 +33,13 @@ to the mean score. The card also says what the drilling found within 300 m. Wher
 model lies within 150 m, "Go underground" dives into Exploration at that spot, with a way back.
 
 **All Malaysia** (`peninsula.rs`, engine `learn.rs`, data from `/discovery/peninsula.json`). It
-opens north up on the Peninsula, Sarawak and Sabah together. Real
-terrain coloured by the model's rank, with the place to test first, new leads and known sites as
-pins. The tools narrow the lit ground to the best share (and count the hidden sites it holds),
-fly to the pins, colour by how much the 40 refits disagree, and download a field plan (CSV, GPX).
-The colours are smoothed for the eye; hover reads the cell's own numbers. Every input is public
+opens north up on the Peninsula, Sarawak and Sabah together, as a flat
+map with state borders, state names and a latitude and longitude grid (Natural Earth, orientation
+only; `states.rs` names the state of a spot). Colour is the model's rank. On it are the place to
+test first, numbered leads and known sites. Drag moves the map and scroll zooms at the pointer.
+The tools narrow the lit ground to the best share (and count the hidden sites it holds), jump to
+the Peninsula or to Sabah and Sarawak, colour by how much the 40 refits disagree, and download a
+field plan (CSV, GPX). The colours are smoothed for the eye; hover reads the cell's own numbers. Every input is public
 and real: 20 known gold mines and prospects on the Peninsula (USGS 2024 Indo-Pacific compilation
 and MRDS), Copernicus 90 m terrain and the world geology map, on 42,431 cells of 2.8 km over all
 Malaysia (sources in `crates/app/data/SOURCES.md`, rebuilt by `tools/peninsula/`). Sabah and
