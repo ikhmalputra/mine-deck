@@ -29,18 +29,29 @@ pub const PREREGISTRATION: &str = include_str!("../fixtures/selinsing/preregistr
 /// Its revision hash at freezing.
 pub const FROZEN_HASH: &str = "4069931224be1fcb";
 
+/// Version 2, frozen before any test-work figure was read: adds test-work
+/// batches and a neutral fresh-rock prior.
+pub const PREREGISTRATION_V2: &str = include_str!("../fixtures/selinsing/preregistration_v2.json");
+
+/// Version 2's revision hash at freezing.
+pub const FROZEN_HASH_V2: &str = "644b1a976779f966";
+
 const RELEASES: &str = include_str!("../fixtures/selinsing/releases.csv");
 const INTERCEPTS: &str = include_str!("../fixtures/selinsing/intercepts.csv");
 
-/// The revision hash of the pre-registration as it stands.
-pub fn preregistration_hash() -> String {
-    RevisionHash::of(&prereg())
+/// The revision hash of a pre-registration as it stands.
+pub fn preregistration_hash(text: &str) -> String {
+    RevisionHash::of(&parse(text))
         .expect("JSON value serialises")
         .to_string()
 }
 
+fn parse(text: &str) -> Value {
+    serde_json::from_str(text).expect("pre-registration is valid JSON")
+}
+
 fn prereg() -> Value {
-    serde_json::from_str(PREREGISTRATION).expect("pre-registration is valid JSON")
+    parse(PREREGISTRATION)
 }
 
 /// One drill release.
@@ -416,7 +427,7 @@ pub fn run() -> Replay {
         go_settles: settle(&go),
         route_settles: settle(&rt),
         passes: passes(&go, &rt),
-        preregistration: preregistration_hash(),
+        preregistration: preregistration_hash(PREREGISTRATION),
     }
 }
 
@@ -433,7 +444,8 @@ mod tests {
 
     #[test]
     fn preregistration_is_unchanged_since_freezing() {
-        assert_eq!(preregistration_hash(), FROZEN_HASH);
+        assert_eq!(preregistration_hash(PREREGISTRATION), FROZEN_HASH);
+        assert_eq!(preregistration_hash(PREREGISTRATION_V2), FROZEN_HASH_V2);
     }
 
     #[test]
