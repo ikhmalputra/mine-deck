@@ -44,6 +44,13 @@ pub const PREREGISTRATION_V2: &str = include_str!("../fixtures/twins/preregistra
 /// Version 2's revision hash at freezing.
 pub const FROZEN_HASH_V2: &str = "a6b78a59ff170295";
 
+/// Version 3, frozen after version 2's result was seen: VOI holes cut the
+/// area mean's kriging variance.
+pub const PREREGISTRATION_V3: &str = include_str!("../fixtures/twins/preregistration_v3.json");
+
+/// Version 3's revision hash at freezing.
+pub const FROZEN_HASH_V3: &str = "1af33c340060bc64";
+
 /// The result of `mine-deck twins v1`, saved once and pinned.
 pub const RESULT: &str = include_str!("../fixtures/twins/result.json");
 
@@ -1029,6 +1036,10 @@ mod tests {
         assert_eq!(
             crate::replay::preregistration_hash(PREREGISTRATION_V2),
             FROZEN_HASH_V2
+        );
+        assert_eq!(
+            crate::replay::preregistration_hash(PREREGISTRATION_V3),
+            FROZEN_HASH_V3
         );
     }
 
