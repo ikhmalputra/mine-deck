@@ -13,6 +13,7 @@ mod demo;
 mod discovery;
 mod exploration;
 mod field;
+mod fleet_page;
 mod home;
 mod journey;
 mod layout;
@@ -316,6 +317,26 @@ async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
     }
 }
 
+async fn fleet(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Discovery, "Field plan", fleet_page::page(&p, &q))
+}
+
+async fn fleet_csv(State(s): State<Shared>, Query(q): Q) -> Response {
+    fleet_file(&s.read().expect("lock"), &q, "csv")
+}
+
+async fn fleet_gpx(State(s): State<Shared>, Query(q): Q) -> Response {
+    fleet_file(&s.read().expect("lock"), &q, "gpx")
+}
+
+fn fleet_file(p: &Project, q: &HashMap<String, String>, kind: &str) -> Response {
+    match fleet_page::file(p, q, kind) {
+        Ok((name, ct, body)) => download(name, ct, body),
+        Err(why) => (StatusCode::FORBIDDEN, why).into_response(),
+    }
+}
+
 async fn field_csv(State(s): State<Shared>, Query(q): Q) -> Response {
     field_file(&s.read().expect("lock"), &q, "csv")
 }
@@ -324,19 +345,23 @@ async fn field_gpx(State(s): State<Shared>, Query(q): Q) -> Response {
     field_file(&s.read().expect("lock"), &q, "gpx")
 }
 
+fn download(name: String, ct: &str, body: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, ct.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
 fn field_file(p: &Project, q: &HashMap<String, String>, kind: &str) -> Response {
     match field::file(p, q.get("c").map_or("gold", String::as_str), kind) {
-        Some((name, ct, body)) => (
-            [
-                (header::CONTENT_TYPE, ct.to_string()),
-                (
-                    header::CONTENT_DISPOSITION,
-                    format!("attachment; filename=\"{name}\""),
-                ),
-            ],
-            body,
-        )
-            .into_response(),
+        Some((name, ct, body)) => download(name, ct, body),
         None => (StatusCode::NOT_FOUND, "no target for a field plan").into_response(),
     }
 }
@@ -434,6 +459,9 @@ async fn main() {
         .route("/engines/claims", get(claims))
         .route("/engines/sx", get(sx_proof))
         .route("/discovery", get(discovery))
+        .route("/discovery/fleet", get(fleet))
+        .route("/discovery/fleet.csv", get(fleet_csv))
+        .route("/discovery/fleet.gpx", get(fleet_gpx))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
         .route(

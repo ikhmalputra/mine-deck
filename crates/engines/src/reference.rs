@@ -4,8 +4,8 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty, study,
-    voi,
+    cascade, comminution, datums, drillhole, economics, fleet, kriging, metal, mwd, ree, rig,
+    route, royalty, study, voi,
 };
 
 /// How a result is compared with its reference.
@@ -83,6 +83,18 @@ fn voi_case() -> [(f64, f64, f64); 2] {
 /// Every reference check.
 pub fn checks() -> Vec<Check> {
     let [voi_pi, voi_si] = voi_case();
+    let (planned, best) = fleet::smith_case(20_261_207);
+    let clay = rig::drill(
+        &[(f64::INFINITY, rig::Material::Clay)],
+        rig::Rig {
+            torque_knm: 100.0,
+            ..rig::RIG_10M
+        },
+        8.0,
+        1,
+    );
+    // Perko's K as published in inches and 1/ft, brought to 1/m.
+    let imperial = |mm: f64| 22.285 * (mm / 25.4).powf(-0.9195) / 0.3048;
     let fs = study::reproduce();
     let bond = comminution::bond_specific_energy(16.5, 2000.0, 75.0, 1.0).unwrap_or(f64::NAN);
 
@@ -388,6 +400,41 @@ pub fn checks() -> Vec<Check> {
             expected: voi_si.0,
             got: voi_si.1,
             tolerance: Tolerance::Abs(3.0 * voi_si.2),
+        },
+        Check {
+            engine: fleet::ENGINE,
+            reference: "Smith's rule (1956): six jobs, one crew, no walking; the plan's value-weighted finish equals the best of all 720 orders",
+            expected: best,
+            got: planned,
+            tolerance: Tolerance::Abs(1e-9),
+        },
+        Check {
+            engine: rig::ENGINE,
+            reference: "docs/PLAN.md assumption, not a measurement: stiff clay adds 0.5–1 kN·m of torque per metre of 150 mm auger",
+            expected: 0.75,
+            got: rig::torque_per_m(&clay),
+            tolerance: Tolerance::Abs(0.25),
+        },
+        Check {
+            engine: rig::ENGINE_ANCHOR,
+            reference: "Perko (2009) capacity-to-torque ratio, 38 mm shaft: the SI form against the inch form, within 1%",
+            expected: imperial(38.0),
+            got: rig::kt_per_m(38.0),
+            tolerance: Tolerance::Abs(0.01 * imperial(38.0)),
+        },
+        Check {
+            engine: rig::ENGINE_ANCHOR,
+            reference: "The same, 219 mm shaft",
+            expected: imperial(219.0),
+            got: rig::kt_per_m(219.0),
+            tolerance: Tolerance::Abs(0.01 * imperial(219.0)),
+        },
+        Check {
+            engine: mwd::ENGINE,
+            reference: "Synthetic E32 holes the forest never saw (split by hole): at least 85% of samples named right",
+            expected: 1.0,
+            got: mwd::held_out().accuracy,
+            tolerance: Tolerance::Abs(0.15),
         },
     ]
 }

@@ -19,7 +19,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     ("E6", "HVSR regolith thickness", "Discovery", "rule"),
     ("E7", "Value of information, where next", "Discovery", "ref"),
-    ("E8", "Fleet planner", "Discovery", "planned"),
+    ("E8", "Fleet planner", "Discovery", "rule"),
     ("E9", "Volumetric Monte Carlo", "Exploration", "screen"),
     (
         "E10",
@@ -113,9 +113,9 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Operations (later)",
         "planned",
     ),
-    ("E32", "Auger rig simulator", "Discovery", "planned"),
-    ("E33", "Anchor capacity", "Discovery", "planned"),
-    ("E34", "MWD lithology and refusal", "Discovery", "planned"),
+    ("E32", "Auger rig simulator", "Discovery", "assume"),
+    ("E33", "Anchor capacity", "Discovery", "ref"),
+    ("E34", "MWD lithology and refusal", "Discovery", "screen"),
 ];
 
 pub fn engines() -> Markup {
@@ -140,6 +140,9 @@ pub fn engines() -> Markup {
                             tr { td { b { (id) } } td style="white-space:normal" { (name) } td { @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } } }
                         }
                     } }
+                    @if c == "Discovery" {
+                        p.small { a href="/discovery/fleet" { "Field plan for crews and rigs →" } }
+                    }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }
                     }
