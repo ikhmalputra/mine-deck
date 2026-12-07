@@ -19,11 +19,21 @@ The fifth centre has started: stage 8 and the closure bill are live; stages 9 an
 
 ### Discovery centre (`/discovery`)
 
-The page opens on **Peninsular Malaysia, learned from real sites** (`peninsula.rs`, engine
-`learn.rs`). Unlike the demo tenement, every input is public and real: 32 known gold mines and
-prospects (USGS 2024 Indo-Pacific compilation and MRDS), Copernicus 90 m terrain and the world
-geology map, on 16,851 cells of 2.8 km (sources in `crates/app/data/SOURCES.md`, rebuilt by
-`tools/peninsula/`).
+Discovery and Exploration share one screen (`space.rs`, drawn by `space.js`): the answer and how
+far to trust it on the left, numbered tools that each say what they do, one 3-D scene on the
+right, and the proof below under "How we know". The scene draws; every number comes from the Rust
+engines. A label on the scene says whether the data are real, demo or yours. Discovery has two
+places, kept apart because the demo tenement is invented and is not on the map of Malaysia.
+
+**All Malaysia** (`peninsula.rs`, engine `learn.rs`, data from `/discovery/peninsula.json`). Real
+terrain coloured by the model's rank, with the place to test first, new leads and known sites as
+pins. The tools narrow the lit ground to the best share (and count the hidden sites it holds),
+fly to the pins, colour by how much the 40 refits disagree, and download a field plan (CSV, GPX).
+The colours are smoothed for the eye; hover reads the cell's own numbers. Every input is public
+and real: 20 known gold mines and prospects on the Peninsula (USGS 2024 Indo-Pacific compilation
+and MRDS), Copernicus 90 m terrain and the world geology map, on 42,431 cells of 2.8 km over all
+Malaysia (sources in `crates/app/data/SOURCES.md`, rebuilt by `tools/peninsula/`). Sabah and
+Sarawak are scored but not trained on.
 
 - E5 learned: L2-regularised logistic regression (Newton/IRLS) with balanced weights, fitted
   to where gold is known.
@@ -38,30 +48,18 @@ geology map, on 16,851 cells of 2.8 km (sources in `crates/app/data/SOURCES.md`,
   geochemistry and mineral occurrence records are what would lift it; the engine retrains on
   them unchanged.
 
-Below it, the demo tenement:
+**Demo tenement** (`?place=tenement`, `discovery.rs`, data from `/discovery/scene.json`). The
+headline names the strongest target no hole has tested. The tools:
 
-The page opens on the tenement in 3-D (`discover3d.js`, data from `/discovery/scene.json`):
+- Set the weight of each clue (soil gold, arsenic, shear, rock, magnetic low, IP), how unsure you
+  are of the weights, and the share of ground that counts as a target. Keep out the forest reserve.
+- Colour the ground by the chance of a target, the score, the doubt or one clue.
+- Play the engine's 200 weight draws; after the last one the counts equal its chance-of-a-target
+  map cell for cell (a test checks this; ties break on cell index in both).
+- Show or hide targets, where to sample next (E7 screening rule), collars, shears and soil samples.
 
-- **Evidence, layer by layer**: the five evidence layers float over the ground as sheets, brighter
-  and more solid the more weight they carry. Play, and they sink and merge into the prospectivity
-  map, with the ranked targets (gold poles), where to sample next (teal), collars, shears and the
-  forest reserve. Click the ground for every layer's value there.
-- **200 judgement calls**: the engine's own weight draws, played one by one. Each call raises the
-  top 5% of the ground as columns and the ground's colour is the running count. After the last
-  call the counts equal the engine's chance-of-a-target map cell for cell (a test checks this;
-  ties break on cell index in both). The story names the targets the weights decide.
-- Weights move the scene and the folded map below together.
-
-Below the scene, folded away:
-
-- Combine evidence layers on one 50 m grid: soil gold, arsenic pathfinder, closeness to a mapped
-  shear, rock favourability and magnetic low.
-- Set the weight of each layer, and how unsure you are of the weights. 200 realisations redraw
-  the weights, so the map shows the score, its spread and the chance each cell is a target.
-- Exclude no-go ground (the forest reserve in the demo).
-- Rank targets at least 400 m apart, marked drilled or untested.
-- Propose where the next soil or auger sample is worth most (E7 screening rule: favourable but
-  undecided ground, away from existing samples).
+Targets are at least 400 m apart, marked drilled or untested. The tables and the regolith card
+are under "How we know".
 
 **Field plan for crews and rigs** (`/discovery/fleet`, `fleet_page.rs`): E7's next soil samples
 and holes on up to four undrilled targets, shared out among the crews and rigs you set, each with
@@ -130,28 +128,30 @@ The other tabs:
 
 ### Exploration centre (`/exploration`)
 
-The page opens on the deposit in 3-D (WebGL on the shared `stage.js`; drawn in `scene3d.js` from
-`/exploration/scene.json`, every number decided in Rust in `scene.rs`):
+The screen leads with the contained gold in words: the middle (P50) of the 500 realisations, with
+P90 and P10, or "too few holes" under three. Data come from `/exploration/scene.json`
+(`scene.rs`). The gold is drawn as smooth shells at the cut-off, 1.5 and 2 g/t; the smoothing is
+for the eye only, and hover reads the block's own grade. The tools:
 
-- Turn, move and zoom the holes, their assays and the kriged blocks; slice across strike;
-  stretch the vertical; show the kriging search ellipsoid; click a block to see its grade, search
-  pass, the year the pit takes it and the hole that first reached it.
-- **Drilling, hole by hole** (time as the fourth dimension): play the campaign in table order and
-  watch each hole light up the blocks within the search radius, with the ounces reached so far.
-  The grades shown are the final model's, revealed as holes reach them, not re-estimated at
-  each step.
-- **Mining, year by year**: E14 nests floating-cone pit shells at 50–100% of the gold price;
-  E15 mines them shell by shell and bench by bench at the chosen tonnes a year. Play the years
-  and watch the pit deepen, with ore milled, ounces poured and cash so far. Price, costs,
-  recovery, slope and rate redesign the pit. Screening grade: a floating cone can miss ore that
-  only pays when two cones are taken together (Lerchs–Grossmann or max-flow finds it), and the
-  cash is before capital and tax.
+- Choose the lowest grade worth mining (slider or the bars of gold left at each grade) and the
+  estimator (kriging or inverse distance).
+- **Drilling, hole by hole**: play the campaign in table order and watch each hole reveal the
+  blocks within the search radius, as a share of the gold in the model. The grades are the final
+  model's, revealed as holes reach them, not re-estimated at each step.
+- **Mining, year by year**: E14 nests floating-cone pit shells at 50–100% of the gold price; E15
+  mines them shell by shell and bench by bench at the chosen tonnes a year, with the pit depth,
+  ounces poured and cash so far. Price, costs, recovery, slope and rate redesign the pit.
+  Screening grade: a floating cone can miss ore that only pays when two cones are taken together
+  (Lerchs–Grossmann or max-flow finds it), and the cash is before capital and tax.
+- Show or hide the gold, holes, ground, the spot to drill next and the kriging search ellipsoid.
+- Cut a slice across strike; the cross-section below shows the same slab.
+- Plan a hole: click the ground or type collar, azimuth, dip and length, see what the model says
+  it will cut and how far it is from data, and add it to the `planned_holes` table for export.
+  The blue marker is E7's spot with the most gold at stake.
 
-Below the scene, folded away:
+Under "How we know" (and a link to the Selinsing replay at `/exploration/replay`):
 
-- Plan view of every desurveyed hole (E2), with assays coloured by grade over the block model.
-- A cross-section across strike that you slide along the deposit, with traces, assays, blocks and
-  the ground surface.
+- A cross-section across strike with traces, assays, blocks and the ground surface.
 - Significant intercepts for every hole at a chosen cut-off, ranked by gram-metres.
 - A block model: 2 m composites, 20 × 20 × 10 m blocks, up to 12 composites, by E10 ordinary
   block kriging (2 × 2 × 2 discretisation) or by inverse distance squared within 55 m for
@@ -168,12 +168,8 @@ Below the scene, folded away:
 - Leave-one-hole-out cross-validation of kriging against IDW: correlation, RMSE, mean error and
   slope of truth on estimate. On the demo the fitted plane is 047°/61° (truth 048°/60°) and
   kriging scores correlation 0.61, RMSE 0.95 g/t, slope 1.02 against IDW's −0.04 and 1.46 g/t.
-- Grade–tonnage table and curve.
-- E9 volumetric Monte Carlo: 500 realisations of density, volume and mean grade (bootstrap),
-  giving tonnes, grade and ounces at P90, P50 and P10.
-- A hole planner: click the plan to place a collar, set azimuth, dip and length, and see what the
-  model predicts it will cut and how far it is from existing data. Planned holes go into a
-  `planned_holes` table for export.
+- Grade–tonnage table, and the E9 volumetric Monte Carlo of density, volume and mean grade
+  (bootstrap), giving tonnes, grade and ounces at P90, P50 and P10.
 
 ### Processing centre (`/processing`)
 
@@ -335,14 +331,16 @@ Until real data is loaded, the app runs on an invented 4 × 3 km tenement in loc
 drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and duplicates). Shear B
 holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
 find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
-Every screen shows a "Demo data" banner. No number from the demo is a real measurement.
+Every screen shows a "Demo data" banner; Discovery and Exploration carry the label on the scene
+instead. No number from the demo is a real measurement.
 
 ## How it is built
 
 - `crates/app`: one Rust binary (axum, maud). It draws pages and charts as HTML and SVG on the
   server. A few lines of script swap in new results when a control moves, and edit cells in place.
-  Six scripts run in the browser, all drawing from JSON the server computes. `stage.js` is a
-  small shared WebGL renderer written for this app (no third-party libraries): sun and sky
+  The scripts in the browser all draw from JSON the server computes. `space.js` draws Discovery and
+  Exploration with its own small WebGL2 renderer. `stage.js` is a second
+  shared WebGL renderer written for this app (no third-party libraries): sun and sky
   lighting (a humid tropical day, or golden hour for the SX plant), soft shadows, haze and
   valley mist, tone mapping, rainforest (real 3-D trees drawn as instances near the site, with a
   mid storey and a wall of saplings where the forest meets a clearing, fading into a canopy of
@@ -351,14 +349,13 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
   what lies underground, glow for flows, and the HUD every live view shares (caption, KPI tiles,
   legend, timeline with play, a slide-in Adjust drawer). It also draws the country around every
   site: forested ridges and valleys, a muddy river and a mountain range in the haze, rising from
-  the edge of the surveyed ground. Five scenes are built on it: the exploration scene
-  (`scene3d.js`: the pit as a smooth benched surface with a sump pond, the orebody as one smooth
-  shell at the cut-off), Discovery and Data (`discover3d.js`, `data3d.js`), and the live gold and
+  the edge of the surveyed ground. Three scenes are built on it: Data
+  (`data3d.js`), and the live gold and
   SX plants (`goldsim.js`: crusher and ROM bin, covered conveyor, ball mill with girth gear and
   drive, cyclones, CIL tanks with agitators and walkways, elution column and kiln, gold room,
   workshop, offices, gensets and a tailings dam with its beach, pond and decant tower;
-  `sxsim.js`). The country beyond the data, the bench geometry inside
-  the engine's pit outline and the plant layouts are illustrative, not survey or engineering
+  `sxsim.js`). The country beyond the data, the smoothing of the
+  engine's pit and gold surfaces and the plant layouts are illustrative, not survey or engineering
   drawings; the processes and every number on them come from the engines. The SX liquids are tinted with the
   colours rare-earth solutions really have (praseodymium green, neodymium lilac, erbium pink),
   deepened for legibility.
