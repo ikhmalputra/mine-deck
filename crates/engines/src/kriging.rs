@@ -597,6 +597,9 @@ pub struct Krige {
     pub idx: Vec<usize>,
     /// Lagrange multiplier.
     pub mu: f64,
+    /// Slope of the true value regressed on the estimate: 1 means no
+    /// conditional bias.
+    pub slope: f64,
 }
 
 /// Ordinary kriging at (x, y, z).
@@ -656,6 +659,12 @@ pub fn krige_at(pts: &[Point], x: f64, y: f64, z: f64, m: &Variogram, s: &Search
         weights: w[..n].to_vec(),
         idx: nb.iter().map(|&(i, _)| i).collect(),
         mu: w[n],
+        // Cov(Z, Z*) = Σwb and Var(Z*) = Σwb − μ, since Cw = b − μ.
+        slope: if wc - w[n] > 0.0 {
+            wc / (wc - w[n])
+        } else {
+            0.0
+        },
     })
 }
 
@@ -771,6 +780,29 @@ mod tests {
     fn weights_sum_to_one() {
         let k = krige_at(&four(), 20.0, 20.0, 0.0, &unit(), &point_search()).unwrap();
         assert!((k.weights.iter().sum::<f64>() - 1.0).abs() < 1e-10);
+    }
+
+    #[test]
+    fn slope_of_regression_is_the_covariance_over_the_estimate_variance() {
+        let m = Variogram {
+            nugget: 0.2,
+            sill: 0.8,
+            ..unit()
+        };
+        let pts = four();
+        let k = krige_at(&pts, 20.0, 30.0, 0.0, &m, &point_search()).unwrap();
+        let cov = |a: &Point, x: f64, y: f64| m.cov(m.dist(a.x - x, a.y - y, 0.0));
+        let (mut to_truth, mut spread) = (0.0, 0.0);
+        for (wi, &i) in k.weights.iter().zip(&k.idx) {
+            to_truth += wi * cov(&pts[i], 20.0, 30.0);
+            for (wj, &j) in k.weights.iter().zip(&k.idx) {
+                spread += wi * wj * cov(&pts[i], pts[j].x, pts[j].y);
+            }
+        }
+        assert!((k.slope - to_truth / spread).abs() < 1e-10, "{k:?}");
+        // At a datum with no nugget the estimate is the truth.
+        let at = krige_at(&pts, 50.0, 0.0, 0.0, &unit(), &point_search()).unwrap();
+        assert!((at.slope - 1.0).abs() < 1e-8);
     }
 
     #[test]

@@ -10,6 +10,7 @@
 pub mod cascade;
 pub mod cil;
 pub mod claims;
+pub mod classification;
 pub mod comminution;
 pub mod datums;
 pub mod drillhole;
@@ -21,6 +22,7 @@ pub mod kriging;
 pub mod learn;
 pub mod ledger;
 pub mod metal;
+pub mod method;
 pub mod pit;
 pub mod prospectivity;
 pub mod qaqc;

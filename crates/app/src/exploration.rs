@@ -355,6 +355,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                 }
             }
+            div.out #ex-class { (crate::choose_page::cards(p, s.cutoff, s.density)) }
             details.deep {
                 summary { "Behind the scene: plan and section, plan a hole, intercepts, variograms, the kriging proof and the resource range" }
             div.grid.g2e {

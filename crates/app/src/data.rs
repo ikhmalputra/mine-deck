@@ -1198,7 +1198,7 @@ pub const INPUTS: [(&str, &str, &str); 11] = [
     ("soil", "x, y, au_ppb, as_ppm", "Discovery"),
     ("geophysics", "x, y, kind, value: kind mag is total magnetic intensity (nT), kind ip is chargeability (mV/V). Export the XYZ grid from your survey software.", "Discovery"),
     ("hvsr", "x, y, f0_hz (the station's resonance peak), and depth_m where a hole proved the depth to fresh rock", "Discovery (depth to fresh rock)"),
-    ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant)", "Processing, journey steps 4 and 5"),
+    ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant) or an Exploration page (class rules, method weights)", "Processing, journey steps 3, 4 and 5"),
     ("ore_tests", "sample_id, direct, preg_robbed, carbonate, sulphide, locked (diagnostic leach, % of the gold), and optionally grg (gravity-recoverable gold, %)", "Journey step 4"),
     ("ree_auger", "hole_id, x, y, from, to, La_ppm … Y_ppm (each rare earth as oxide), leach_pct (ammonium-sulfate leachable share), th_ppm", "Processing (rare earths), rare-earths journey"),
     ("sx_distribution", "element, d (measured distribution ratio for the SX design)", "Processing (rare earths), rare-earths journey step 4"),

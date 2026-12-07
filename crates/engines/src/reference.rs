@@ -4,8 +4,8 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    cascade, comminution, datums, drillhole, economics, kriging, metal, ree, route, royalty, study,
-    voi,
+    cascade, classification, comminution, datums, drillhole, economics, kriging, metal, method,
+    ree, route, royalty, study, voi,
 };
 
 /// How a result is compared with its reference.
@@ -167,6 +167,53 @@ fn kt3d_gap(disc: usize, want: &[(f64, f64); 18]) -> f64 {
             .max((got.variance - var).abs());
     }
     gap
+}
+
+/// The largest difference between two lists.
+fn worst(got: &[f64], want: &[f64]) -> f64 {
+    if got.len() != want.len() {
+        return f64::NAN;
+    }
+    got.iter()
+        .zip(want)
+        .map(|(a, b)| (a - b).abs())
+        .fold(0.0, f64::max)
+}
+
+/// Saaty (2008), which drinks are drunk more in the US: coffee, wine, tea,
+/// beer, soda, milk, water. Read from the AHPy README, which cites it.
+fn saaty_drinks() -> method::Ahp {
+    let upper = [
+        &[9.0, 5.0, 2.0, 1.0, 1.0, 0.5][..],
+        &[1.0 / 3.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0],
+        &[1.0 / 3.0, 0.25, 1.0 / 3.0, 1.0 / 9.0],
+        &[0.5, 1.0, 1.0 / 3.0],
+        &[2.0, 0.5],
+        &[1.0 / 3.0],
+    ]
+    .concat();
+    method::ahp(&method::pairwise(7, &upper)).unwrap_or(method::Ahp {
+        weights: Vec::new(),
+        lambda_max: f64::NAN,
+        cr: f64::NAN,
+    })
+}
+
+/// Hwang and Yoon (1981), choosing a fighter aircraft: speed, range, payload,
+/// cost, reliability, manoeuvrability. The data are quoted from memory of the
+/// textbook, not read from it.
+fn fighter_closeness() -> Vec<f64> {
+    let x = [
+        [2.0, 1500.0, 20000.0, 5.5, 5.0, 9.0],
+        [2.5, 2700.0, 18000.0, 6.5, 3.0, 5.0],
+        [1.8, 2000.0, 21000.0, 4.5, 7.0, 7.0],
+        [2.2, 1800.0, 20000.0, 5.0, 5.0, 5.0],
+    ];
+    method::topsis(
+        &x.map(|r| r.to_vec()),
+        &[0.2, 0.1, 0.1, 0.1, 0.2, 0.3],
+        &[true, true, true, false, true, true],
+    )
 }
 
 /// Every reference check.
@@ -420,6 +467,50 @@ pub fn checks() -> Vec<Check> {
             expected: 0.0,
             got: kt3d_gap(2, &KT3D_BLOCK),
             tolerance: Tolerance::Abs(1e-5),
+        },
+        Check {
+            engine: classification::ENGINE,
+            reference: "CRIRSCO–UNFC bridging document (1 May 2015): Proved, Probable, Measured, Indicated, Inferred carry 111, 112, 221, 222, 223; largest difference",
+            expected: 0.0,
+            got: {
+                use classification::{Class, Reserve};
+                let got = [Reserve::Proved.unfc(), Reserve::Probable.unfc(), Class::Measured.unfc(), Class::Indicated.unfc(), Class::Inferred.unfc()];
+                worst(&got.map(f64::from), &[111.0, 112.0, 221.0, 222.0, 223.0])
+            },
+            tolerance: Tolerance::Exact,
+        },
+        Check {
+            engine: method::ENGINE,
+            reference: "Saaty (2008) drinks, 7 × 7: printed priorities 0.177 … 0.327, largest difference",
+            expected: 0.0,
+            got: worst(&saaty_drinks().weights, &[0.177, 0.019, 0.042, 0.116, 0.190, 0.129, 0.327]),
+            tolerance: Tolerance::Abs(0.0005),
+        },
+        Check {
+            engine: method::ENGINE,
+            reference: "Saaty (2008) drinks: consistency ratio 0.022",
+            expected: 0.022,
+            got: saaty_drinks().cr,
+            tolerance: Tolerance::Abs(0.0005),
+        },
+        Check {
+            engine: method::ENGINE,
+            reference: "The same matrix against a numpy eigen solve: λmax, priorities and CR, largest difference",
+            expected: 0.0,
+            got: {
+                let a = saaty_drinks();
+                let mut got = a.weights.clone();
+                got.extend([a.lambda_max, a.cr]);
+                worst(&got, &[0.1775, 0.0191, 0.0418, 0.1164, 0.1896, 0.1288, 0.3268, 7.17663, 0.02230])
+            },
+            tolerance: Tolerance::Abs(1e-4),
+        },
+        Check {
+            engine: method::ENGINE,
+            reference: "TOPSIS fighter example (Hwang and Yoon, from memory, not read from the book): closeness against numpy, largest difference",
+            expected: 0.0,
+            got: worst(&fighter_closeness(), &[0.64328, 0.26838, 0.61354, 0.31229]),
+            tolerance: Tolerance::Abs(1e-4),
         },
         Check {
             engine: route::ENGINE,
