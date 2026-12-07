@@ -417,6 +417,15 @@ mod tests {
         assert!(h.contains("Is it worth it") && h.contains("Your five steps"));
     }
 
+    /// Your holes with the demo's assays are not "your data".
+    #[test]
+    fn the_3d_view_says_when_demo_tables_are_still_in_it() {
+        let label = |p: &Project| exploration(p, &q(&[])).into_string();
+        assert!(label(&with_own(&["collars"])).contains("Part yours, part demo data"));
+        let both = label(&with_own(&["collars", "assays"]));
+        assert!(both.contains("Your data") && !both.contains("part demo"));
+    }
+
     #[test]
     fn exploration_opens_on_the_real_mine() {
         let h = exploration(&Project::demo(), &q(&[])).into_string();
