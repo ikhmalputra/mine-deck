@@ -18,7 +18,7 @@ import sys
 import rasterio
 from pyproj import Transformer
 
-# The holes and the Selinsing pit, with room around them.
+# The holes and the Selinsing mine point, with room around them.
 EAST0, NORTH0, STEP, NX, NY = 420_000, 469_600, 50, 51, 69
 
 to_wgs84 = Transformer.from_crs(3168, 4326, always_xy=True)

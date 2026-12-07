@@ -25,7 +25,7 @@ const RELEASES: [(&str, &str); 3] = [
 const TURN: f64 = 8.0;
 /// The mine's stated point (2019 NI 43-101): map grid east and north, then
 /// latitude and longitude.
-const PIT: (f64, f64, f64, f64) = (421_500.0, 470_500.0, 4.2527, 101.7853);
+const MINE: (f64, f64, f64, f64) = (421_500.0, 470_500.0, 4.2527, 101.7853);
 /// The 3-D picture: its origin in grid metres, the floor squares and how much
 /// taller than life heights are drawn.
 const ORIGIN: [f64; 3] = [421_280.0, 471_700.0, 80.0];
@@ -217,7 +217,7 @@ pub fn json() -> Value {
         "ground": { "x0": corner[0], "y0": corner[1], "step": g.step, "nx": g.nx, "ny": g.ny, "z": heights,
             "contour": CONTOUR, "base": ORIGIN[2] },
         "labels": [
-            { "at": on(PIT.0, PIT.1), "text": "Selinsing pit" },
+            { "at": on(MINE.0, MINE.1), "text": "Selinsing mine" },
             { "at": on(peak.0, peak.1), "text": format!("Hill, {:.0} m", g.z[top]) },
             { "at": on(ORIGIN[0], 472_500.0), "text": "North" },
         ],
@@ -229,8 +229,8 @@ pub fn json() -> Value {
 /// Latitude and longitude of a grid point, from the mine's stated point. Good
 /// to a few hundred metres, which is what two decimals say.
 fn lat_lon(east: f64, north: f64) -> (f64, f64) {
-    let lat = PIT.2 + (north - PIT.1) / 110_570.0;
-    let lon = PIT.3 + (east - PIT.0) / (111_320.0 * PIT.2.to_radians().cos());
+    let lat = MINE.2 + (north - MINE.1) / 110_570.0;
+    let lon = MINE.3 + (east - MINE.0) / (111_320.0 * MINE.2.to_radians().cos());
     (lat, lon)
 }
 
@@ -244,7 +244,7 @@ pub fn page() -> Markup {
         .max_by(|a, b| a.1.au.total_cmp(&b.1.au));
     let mean = |f: fn(&Hole) -> f64| all.iter().map(f).sum::<f64>() / all.len() as f64;
     let (lat, lon) = lat_lon(mean(|h| h.east), mean(|h| h.north));
-    let km_north = |h: &Hole| (h.north - PIT.1) / 1000.0;
+    let km_north = |h: &Hole| (h.north - MINE.1) / 1000.0;
     let near = all.iter().map(km_north).fold(f64::MAX, f64::min);
     let far = all.iter().map(km_north).fold(0.0, f64::max);
     let moved = all.iter().filter(|h| h.moved).count();
@@ -280,7 +280,7 @@ pub fn page() -> Markup {
                 a href="/exploration/replay" { "Has our engine been tested? →" }
                 a href="/exploration?practice=1" { "Practice with an invented deposit →" }
             }
-            p.small.muted { "Buffalo Reef, Selinsing gold mine, " (states::at(lon, lat).unwrap_or("Pahang")) " · about " (format!("{lat:.2}°N {lon:.2}°E, {near:.1} to {far:.1} km north of the Selinsing pit")) }
+            p.small.muted { "Buffalo Reef, Selinsing gold mine, " (states::at(lon, lat).unwrap_or("Pahang")) " · about " (format!("{lat:.2}°N {lon:.2}°E, {near:.1} to {far:.1} km north of the listed Selinsing mine point")) }
             h1 { (all.len()) " holes drilled here in 2025 and 2026" }
             p.ans {
                 (gold.len()) " of them report gold, from " (format!("{metres:.0}")) " m of drilling."
@@ -397,7 +397,9 @@ mod tests {
         let at = |e, n| ground(e, n).map(f64::round);
         assert_eq!(at(420_150.0, 473_000.0), Some(318.0));
         assert_eq!(at(421_650.0, 470_050.0), Some(64.0));
-        assert!(ground(PIT.0, PIT.1).is_some());
+        assert!(ground(MINE.0, MINE.1).is_some());
+        // That point stands on a rise in the heights, so it is not called a pit.
+        assert_eq!(json()["labels"][0]["text"], "Selinsing mine");
         assert!(ground(0.0, 0.0).is_none());
         assert!(json()["ground"]["z"]
             .as_array()
@@ -413,7 +415,7 @@ mod tests {
             "28 of them report gold",
             "Buffalo Reef",
             "Pahang",
-            "north of the Selinsing pit",
+            "north of the listed Selinsing mine point",
             "no total of ounces",
             "12 holes",
             "hole MBRRC578 differ by 134 m",

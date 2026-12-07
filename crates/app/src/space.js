@@ -1081,7 +1081,7 @@ o=vec4(min(c,1.)*al,al);}`));
     const mid = lerp(D.scale.from, D.scale.to, 0.5);
     pins(D.labels.map((l) => ({ at: up(l.at), text: l.text, bg: l.text === 'North' ? '#ffffff' : '#10203a', fg: l.text === 'North' ? '#10203a' : '#ffffff' }))
       .concat({ at: add(up(mid), [0, 0, 30]), text: D.scale.text, bg: '#ffffff', fg: '#10203a' }));
-    home({ yaw: 1.15, pitch: 0.7, dist: 4100, t: [0, -660, 180] });
+    home({ yaw: 1.15, pitch: 0.7, dist: 4100, t: [0, -690, 250] });
     paint();
   }
 
