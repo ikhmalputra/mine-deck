@@ -90,6 +90,17 @@ The other tabs:
   (EPSG:3379, Cassini–Soldner) with E4, adding `pg_east` and `pg_north`.
 - Import CSV (upload or paste; new table, replace or append) and export any table.
 - Every change goes into a SHA-256 hash-chained log, the E1 construction, verified on screen.
+- Save the project to one file and open it again (E11 block store, under Import and export): every
+  table, the change log, planned holes, and the kriged and inverse-distance block models, one
+  column per quantity (grade, kriging variance, search pass), with E9's 500 realisations at the
+  default cut-off and density. A file is refused if its SHA-256 checksum, its change-log chain or
+  a table's row widths do not hold. On opening, the block models are estimated again from the
+  tables; if they differ from the saved ones (the engines have changed), the screen says so.
+  Limits: the checksum catches damage and casual edits, not a forger, who can recompute it;
+  realisations at your own settings are not stored (they follow from the model and a fixed seed);
+  a block model that no longer matches is not shown, and the next save replaces it; no
+  sub-blocks, chunks, partial updates or domain, geomet and class columns; no simulated block
+  grades (E10 does not make them yet); files up to 200 MB.
 
 ### Exploration centre (`/exploration`)
 
@@ -226,8 +237,8 @@ Every result carries a badge:
   E10's 3-D rotation and variogram fitting are tested on their properties; a GSLIB `kt3d` run
   is still to be added.
 - **rule check**: a standard method applied exactly and tested on its defining properties, whose
-  full published regression is still to be added (E3 QA/QC, E17 plant balance, E18 front-end
-  balance).
+  full published regression is still to be added (E3 QA/QC, E11 project file, E17 plant balance,
+  E18 front-end balance).
 - **screening**: a method that ranks and sizes but is not a design (E5 overlay, E7 rule, E9,
   E17 route recoveries, E19 SX with assumed β for most pairs and constant acidity along the
   battery).
@@ -272,12 +283,12 @@ Every screen shows a "Demo data" banner. No number from the demo is a real measu
 - All calculation is in `crates/engines`; the app only reads tables, calls engines and draws.
 - Run it with `cargo run -p mine-deck-app --release` and open <http://127.0.0.1:7878>
   (`MINE_DECK_PORT` and `MINE_DECK_HOST` change the address).
-- Data lives in memory for the session. Saving projects to disk (and later the server's store) is
-  the next step.
+- Data lives in memory for the session; save the project to a file before closing the app (E11).
+  The server's Postgres store comes later.
 
 ## Next
 
-1. Save and open projects (a project file now; the Postgres store later).
+1. E11: the Postgres store, signed files, and block columns for domain, geomet and class.
 2. E4: the inverse projection, the other state grids and RSO, and datum shifts from Kertau.
 3. E10: a GSLIB `kt3d` regression on the 3-D rotation; then E12 classification.
 4. E19: acidity that changes along the battery; measured D for P507 from PMC's lab. E18: the REE

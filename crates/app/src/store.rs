@@ -5,11 +5,11 @@
 //! columns they need as numbers and say which rows they could not read.
 
 use mine_deck_platform::canonical_json;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
 /// One table.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Table {
     pub name: String,
     pub about: String,
@@ -159,7 +159,7 @@ pub fn parse_csv(text: &str) -> Result<(Vec<String>, Vec<Vec<String>>), String> 
 }
 
 /// One change to the data, as recorded in the log.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
     pub seq: u64,
     pub at: String,
@@ -170,7 +170,7 @@ pub struct Change {
     pub rows: usize,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct LogEntry {
     pub change: Change,
     pub prev: String,
@@ -188,7 +188,7 @@ fn hash_of(prev: &str, c: &Change) -> String {
 
 /// Append-only, SHA-256 chained log of every change, the same construction as
 /// the E1 custody ledger.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ChangeLog {
     entries: Vec<LogEntry>,
 }

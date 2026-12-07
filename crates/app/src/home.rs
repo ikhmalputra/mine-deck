@@ -27,7 +27,7 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
         "Exploration",
         "ref",
     ),
-    ("E11", "Block store", "Data", "planned"),
+    ("E11", "Block store", "Data", "rule"),
     ("E12", "Resource classification", "Exploration", "planned"),
     (
         "E13",

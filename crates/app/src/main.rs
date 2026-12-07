@@ -20,6 +20,7 @@ mod live;
 mod peninsula;
 mod processing;
 mod project;
+mod project_file;
 mod ree_page;
 mod replay_page;
 mod route_page;
@@ -31,7 +32,7 @@ mod sx_proof_page;
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use axum::extract::{Multipart, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
@@ -276,6 +277,45 @@ async fn data_reset(State(s): State<Shared>) -> Redirect {
     Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
 }
 
+async fn project_save(State(s): State<Shared>) -> Response {
+    let body = project_file::save(&s.read().expect("lock"));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"project.minedeck\"",
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Largest project file Open accepts, bytes.
+const MAX_PROJECT: usize = 200 * 1024 * 1024;
+
+async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
+    let text = match mp.next_field().await {
+        Ok(Some(f)) => f.text().await.ok(),
+        _ => None,
+    };
+    let opened = text
+        .ok_or_else(|| "The file could not be read (200 MB at most).".to_string())
+        .and_then(|t| project_file::open(&t));
+    match opened {
+        Ok((p, same_model)) => {
+            let mut msg = format!("Opened {}.", p.name);
+            if !same_model {
+                msg.push_str(" Its block model was saved by a different version of the engines and has been estimated again: check the numbers before relying on them.");
+            }
+            *s.write().expect("lock") = p;
+            Redirect::to(&format!("/data?msg={}", data::enc(&msg)))
+        }
+        Err(e) => Redirect::to(&format!("/data?tab=import&err={}", data::enc(&e))),
+    }
+}
+
 async fn field_csv(State(s): State<Shared>, Query(q): Q) -> Response {
     field_file(&s.read().expect("lock"), &q, "csv")
 }
@@ -398,6 +438,11 @@ async fn main() {
         .route("/data/op", post(data_op))
         .route("/data/import", post(data_import))
         .route("/data/reset", post(data_reset))
+        .route("/project/save", get(project_save))
+        .route(
+            "/project/open",
+            post(project_open).layer(DefaultBodyLimit::max(MAX_PROJECT)),
+        )
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
