@@ -727,8 +727,8 @@ o=vec4(min(c,1.)*al,al);}`));
   }
 
   function deposit() {
-    const form = $('#exf'), when = $('#when');
-    let D = null, mid = [0, 0, 0], m = {}, timer = 0, loading = 0, first = true, shown = [], dragging = false, sent = 0;
+    const form = $('#exf');
+    let D = null, mid = [0, 0, 0], m = {}, loading = 0, first = true, shown = [], dragging = false, sent = 0;
     // Where the dive from the tenement came down, if it did.
     const query = new URLSearchParams(location.search), under = (query.get('at') || '').split(',').map(Number), from = query.get('from') || 'the spot';
     const arrived = under.length === 2 && under.every(Number.isFinite);
@@ -738,95 +738,55 @@ o=vec4(min(c,1.)*al,al);}`));
     const tell = (el, now) => { if (now || performance.now() - sent > 200) { sent = performance.now(); el.dispatchEvent(new Event('input', { bubbles: true })); } };
     const predicting = () => { const p = $('#ex-pred'); if (p) cardBody(p.innerHTML); };
     new MutationObserver(() => { if (!card.hidden) predicting(); }).observe($('.space .panel'), { childList: true, subtree: true });
-    const mining = () => form.querySelector('input[name=mode]:checked').value === 'mine';
     const wanted = (k) => form.querySelector(`[data-show=${k}]`).checked;
     const local = (p) => [p[0] - mid[0], p[1] - mid[1], p[2] - mid[2]];
     const column = (c) => { const g = D.grid; return [g.x0 + (c % g.nx + 0.5) * g.dx, g.y0 + (Math.floor(c / g.nx) + 0.5) * g.dy, D.ground[c]]; };
     const centre = (n) => { const g = D.grid; return [g.x0 + (n % g.nx + 0.5) * g.dx, g.y0 + (Math.floor(n / g.nx) % g.ny + 0.5) * g.dy, g.z0 + (Math.floor(n / (g.nx * g.ny)) + 0.5) * g.dz]; };
     const drop = (...keys) => keys.forEach((k) => { free(m[k]); m[k] = null; });
 
-    // The gold, the holes and the ground as they stand at this step.
+    // The gold, the holes and the ground.
     function rebuild(up) {
-      const g = D.grid, b = D.blocks, step = +when.value, mine = mining();
-      const drilled = mine ? D.holes.length : step, years = mine ? step : 0;
-      const grade = new Float32Array(g.nx * g.ny * g.nz), floor = new Float32Array(g.nx * g.ny).fill(Infinity);
+      const g = D.grid, b = D.blocks, grade = new Float32Array(g.nx * g.ny * g.nz);
       shown = [];
       for (let i = 0; i < b.idx.length; i++) {
-        const n = b.idx[i];
-        if (b.year[i] !== null && b.year[i] < years) {
-          const c = n % (g.nx * g.ny), z = g.z0 + Math.floor(n / (g.nx * g.ny)) * g.dz;
-          floor[c] = Math.min(floor[c], z);
-          continue;
-        }
         if (b.grade[i] === null) continue;
-        if (drilled < D.holes.length && (b.stage[i] === null || b.stage[i] >= drilled)) continue;
-        grade[n] = b.grade[i];
+        grade[b.idx[i]] = b.grade[i];
         if (b.grade[i] >= D.cutoff) shown.push(i);
       }
-      drop('outer', 'middle', 'core', 'holes', 'surface', 'grid', 'pit');
+      drop('outer', 'middle', 'core', 'holes', 'surface', 'grid');
       const f = field(g, grade, up), shell = (level, col, o) => mesh(iso(g, f, level, hex(col), mid), o);
       m.core = D.cutoff < 2 ? shell(2, '#ff2d78', {}) : null;
       m.middle = D.cutoff < 1.5 ? shell(1.5, '#ff6a00', { a: 0.26, glass: 1 }) : null;
       m.outer = shell(D.cutoff, D.cutoff >= 2 ? '#ff2d78' : D.cutoff >= 1.5 ? '#ff6a00' : '#ffc21a', { a: D.cutoff >= 1.5 ? 0.4 : 0.17, glass: 1 });
 
-      // The pit floor under each column, smoothed from the mined blocks.
-      const depth = new Float32Array(g.nx * g.ny);
-      for (let c = 0; c < depth.length; c++) depth[c] = floor[c] === Infinity ? 0 : Math.max(0, D.ground[c] - floor[c]);
-      for (let pass = 0; pass < 2; pass++) {
-        const was = depth.slice();
-        for (let j = 1; j < g.ny - 1; j++) for (let i = 1; i < g.nx - 1; i++) {
-          const c = j * g.nx + i;
-          depth[c] = (was[c] * 4 + 2 * (was[c - 1] + was[c + 1] + was[c - g.nx] + was[c + g.nx]) + was[c - g.nx - 1] + was[c - g.nx + 1] + was[c + g.nx - 1] + was[c + g.nx + 1]) / 16;
-        }
-      }
-      // Ground and depth at any point, in column units.
+      // Ground at any point, in column units.
       const bilinear = (A, u, v) => {
         const i = clamp(Math.floor(u), 0, g.nx - 2), j = clamp(Math.floor(v), 0, g.ny - 2), a = clamp(u - i, 0, 1), b = clamp(v - j, 0, 1), c = j * g.nx + i;
         return (A[c] * (1 - a) + A[c + 1] * a) * (1 - b) + (A[c + g.nx] * (1 - a) + A[c + g.nx + 1] * a) * b;
       };
-      const air = (p) => p[2] > bilinear(D.ground, (p[0] - g.x0) / g.dx - 0.5, (p[1] - g.y0) / g.dy - 0.5) - bilinear(depth, (p[0] - g.x0) / g.dx - 0.5, (p[1] - g.y0) / g.dy - 0.5) + 2;
 
       const h = T();
       for (const hole of D.holes) {
-        if (hole.order >= drilled) continue;
-        const latest = !mine && hole.order === drilled - 1 && drilled < D.holes.length;
-        // Rock that has been dug takes its piece of the hole with it.
-        const gone = (p) => years > 0 && air(p);
-        for (let k = 1; k < hole.trace.length; k++) if (!gone(hole.trace[k])) tube(h, local(hole.trace[k - 1]), local(hole.trace[k]), latest ? 2 : 1, hex(latest ? '#ffffff' : '#a9bbee'), 6);
-        for (const a of hole.assays) if (a[6] >= 0.3 && !gone(a.slice(0, 3))) tube(h, local(a.slice(0, 3)), local(a.slice(3, 6)), 2 + Math.min(a[6], 6) * 0.65, ramp(GRADE, a[6]), 10);
-        if (!gone(hole.trace[0])) {
-          const c = local(hole.trace[0]);
-          tube(h, c, add(c, [0, 0, latest ? 40 : 3]), latest ? 2.5 : 3.5, hex('#ffffff'), 14);
-        }
+        for (let k = 1; k < hole.trace.length; k++) tube(h, local(hole.trace[k - 1]), local(hole.trace[k]), 1, hex('#a9bbee'), 6);
+        for (const a of hole.assays) if (a[6] >= 0.3) tube(h, local(a.slice(0, 3)), local(a.slice(3, 6)), 2 + Math.min(a[6], 6) * 0.65, ramp(GRADE, a[6]), 10);
+        const c = local(hole.trace[0]);
+        tube(h, c, add(c, [0, 0, 3]), 3.5, hex('#ffffff'), 14);
       }
       m.holes = mesh(h, {});
 
-      // The ground, three times finer than the blocks so the pit rim is smooth.
-      const F = 3, W = (g.nx - 1) * F + 1, H = (g.ny - 1) * F + 1, Z = new Float32Array(W * H), Dp = new Float32Array(W * H);
-      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
-        Dp[j * W + i] = bilinear(depth, i / F, j / F);
-        Z[j * W + i] = bilinear(D.ground, i / F, j / F) - Dp[j * W + i];
-      }
-      const z = (i, j) => Z[clamp(j, 0, H - 1) * W + clamp(i, 0, W - 1)];
-      const at = (i, j) => local([g.x0 + (i / F + 0.5) * g.dx, g.y0 + (j / F + 0.5) * g.dy, z(i, j)]);
-      const normal = (i, j) => norm([-(z(i + 1, j) - z(i - 1, j)) * F / (2 * g.dx), -(z(i, j + 1) - z(i, j - 1)) * F / (2 * g.dy), 1]);
-      const rock = (d) => { const c = ramp([[0, '#ffd9a0'], [50, '#ff9a4d'], [120, '#c4508a'], [220, '#6b3fa8']], d); return Math.floor(d / 10) % 2 ? scl(c, 0.86) : c; };
-      const surf = T(), pit = T(), lines = T(), up3 = [0, 0, 1];
+      // The ground, three times finer than the blocks so it reads as a surface.
+      const F = 3, W = (g.nx - 1) * F + 1, H = (g.ny - 1) * F + 1, Z = new Float32Array(W * H);
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) Z[j * W + i] = bilinear(D.ground, i / F, j / F);
+      const at = (i, j) => local([g.x0 + (i / F + 0.5) * g.dx, g.y0 + (j / F + 0.5) * g.dy, Z[j * W + i]]);
+      const surf = T(), lines = T(), up3 = [0, 0, 1];
       for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
         const q = [[i, j], [i + 1, j], [i + 1, j + 1], [i, j + 1]];
-        const dug = q.some(([a, b]) => Dp[b * W + a] > 1.5);
-        for (const k of [0, 1, 2, 0, 2, 3]) {
-          const [a, b] = q[k];
-          if (dug) push(pit, at(a, b), normal(a, b), rock(Dp[b * W + a]));
-          else push(surf, at(a, b), up3, hex('#5f86e8'));
-        }
+        for (const k of [0, 1, 2, 0, 2, 3]) push(surf, at(...q[k]), up3, hex('#5f86e8'));
       }
       for (let j = 0; j < H; j += 3 * F) for (let i = 0; i < W - 1; i++) { push(lines, at(i, j), up3, hex('#4a68b8')); push(lines, at(i + 1, j), up3, hex('#4a68b8')); }
       for (let i = 0; i < W; i += 3 * F) for (let j = 0; j < H - 1; j++) { push(lines, at(i, j), up3, hex('#4a68b8')); push(lines, at(i, j + 1), up3, hex('#4a68b8')); }
       m.surface = mesh(surf, { a: 0.07, flat: 1 });
       m.grid = mesh(lines, { lines: true, flat: 1, a: 0.7 });
-      m.pit = pit.p.length ? mesh(pit, { a: 0.62 }) : null;
-      $('#whenout').textContent = mine ? (step ? D.pit.years[step - 1].say : D.pit.say) : D.drilled[step].say;
       show();
     }
 
@@ -858,7 +818,7 @@ o=vec4(min(c,1.)*al,al);}`));
       const body = wanted('body');
       for (const k of ['outer', 'middle', 'core']) if (m[k]) m[k].on = body;
       if (m.holes) m.holes.on = wanted('holes');
-      for (const k of ['surface', 'grid', 'pit']) if (m[k]) m[k].on = wanted('ground');
+      for (const k of ['surface', 'grid']) if (m[k]) m[k].on = wanted('ground');
       if (m.next) m.next.on = wanted('next');
       if (m.ellipsoid) m.ellipsoid.on = wanted('ellipsoid');
       const q = D.section, v = (name) => +form.querySelector(`[name=${name}]`).value;
@@ -881,7 +841,7 @@ o=vec4(min(c,1.)*al,al);}`));
       start(x, y) {
         const s = project(local(D.plan.path[0]));
         slip = s ? [s[0] - x, s[1] - y] : [0, 0];
-        dragging = true; stop(); here = null; predicting();
+        dragging = true; here = null; predicting();
       },
       move(x, y) {
         const c = nearest(Array.from(D.ground.keys()), (c) => local(column(c)), x + slip[0], y + slip[1], 60);
@@ -917,11 +877,7 @@ o=vec4(min(c,1.)*al,al);}`));
       const ask = ++loading;
       getJson('/exploration/scene.json?' + new URLSearchParams(new FormData(form))).then((d) => {
         if (ask !== loading) return;
-        stop();
         D = d;
-        const max = mining() ? D.pit.years.length : D.holes.length;
-        when.max = max;
-        if (+when.value > max) when.value = max;
         if (first) {
           mid = [D.ellipsoid.centre[0], D.ellipsoid.centre[1], D.ellipsoid.centre[2] - 60]; scene = me; first = false;
           if (arrived) {
@@ -935,39 +891,22 @@ o=vec4(min(c,1.)*al,al);}`));
       }).catch(fail);
     }
 
-    function stop() { if (!timer) return; clearInterval(timer); timer = 0; $('#play').textContent = 'Play'; }
-    function play() {
-      if (timer) { stop(); rebuild(3); return; }
-      if (+when.value >= +when.max) when.value = 0;
-      $('#play').textContent = 'Pause';
-      rebuild(2);
-      timer = setInterval(() => {
-        when.value = +when.value + 1;
-        const done = +when.value >= +when.max;
-        if (done) stop();
-        rebuild(done ? 3 : 2);
-      }, mining() ? 900 : 450);
-    }
-
     const me = {
-      meshes: () => [m.core, m.holes, m.next, m.plan, m.programme, m.grid, m.ellipsoid, m.pit, m.middle, m.outer, m.surface],
+      meshes: () => [m.core, m.holes, m.next, m.plan, m.programme, m.grid, m.ellipsoid, m.middle, m.outer, m.surface],
       tip(x, y) {
         if (!D) return null;
         const b = D.blocks, slab = me.slab;
         const inSlab = (p) => !slab || Math.abs(p[0] * slab[0] + p[1] * slab[1] - slab[2]) <= slab[3];
         if (wanted('holes')) {
-          const drilled = mining() ? D.holes.length : +when.value;
-          const samples = D.holes.filter((h) => h.order < drilled).flatMap((h) => h.assays.map((a) => ({ h, g: a[6], p: local([(a[0] + a[3]) / 2, (a[1] + a[4]) / 2, (a[2] + a[5]) / 2]) }))).filter((s) => s.g >= 0.3 && inSlab(s.p));
+          const samples = D.holes.flatMap((h) => h.assays.map((a) => ({ h, g: a[6], p: local([(a[0] + a[3]) / 2, (a[1] + a[4]) / 2, (a[2] + a[5]) / 2]) }))).filter((s) => s.g >= 0.3 && inSlab(s.p));
           const hit = nearest(samples, (s) => s.p, x, y, 7);
-          if (hit) return `<b>Hole ${esc(hit.h.id)}: ${hit.g.toFixed(2)} g/t</b><br>a drilled sample, hole ${hit.h.order + 1} of ${D.holes.length}`;
+          if (hit) return `<b>Hole ${esc(hit.h.id)}: ${hit.g.toFixed(2)} g/t</b><br>a drilled sample`;
         }
         if (!wanted('body')) return null;
         const i = nearest(shown.filter((i) => inSlab(local(centre(b.idx[i])))), (i) => local(centre(b.idx[i])), x, y, 9);
         if (i === null) return null;
         const p = centre(b.idx[i]);
-        return `<b>${b.grade[i].toFixed(2)} g/t estimated</b><br>block at ${Math.round(p[0])} E ${Math.round(p[1])} N, ${Math.round(p[2])} m<br>by ${esc(D.method)}${b.pass[i] ? ', search pass ' + b.pass[i] : ''}<br>` +
-          (b.year[i] === null ? 'outside the pit' : `mined in year ${b.year[i] + 1} (shell at ${Math.round(D.pit.shells[b.shell[i]] * 100)}% of the price)`) +
-          (b.stage[i] === null ? '' : `<br>first reached by hole ${esc(D.holes[b.stage[i]].id)}`);
+        return `<b>${b.grade[i].toFixed(2)} g/t estimated</b><br>block at ${Math.round(p[0])} E ${Math.round(p[1])} N, ${Math.round(p[2])} m<br>by ${esc(D.method)}${b.pass[i] ? ', search pass ' + b.pass[i] : ''}`;
       },
       // A click on the ground moves the planned hole there.
       click(x, y) {
@@ -985,24 +924,14 @@ o=vec4(min(c,1.)*al,al);}`));
     let wait = 0;
     form.addEventListener('input', (e) => {
       const n = e.target.name;
-      if (e.target === when) { e.stopPropagation(); stop(); if (D) rebuild(2); return; }
       if (n === 'offset' || n === 'width') show();
-      else if (!dragging && /^(cutoff|price|pcost|mcost|prec|slope|rate|density|pid|x|y|az|dip|len)$/.test(n || '')) { clearTimeout(wait); wait = setTimeout(load, 250); }
+      else if (!dragging && /^(cutoff|density|pid|x|y|az|dip|len)$/.test(n || '')) { clearTimeout(wait); wait = setTimeout(load, 250); }
     });
     form.addEventListener('change', (e) => {
-      if (e.target === when) { e.stopPropagation(); if (D) rebuild(3); return; }
       if (e.target.dataset.show) {
         e.stopPropagation(); show(); draw();
         // Face the slab square on, and go back when it is taken away.
         if (e.target.dataset.show === 'slice' && D) fly({ yaw: e.target.checked ? Math.atan2(-D.section.sx, D.section.sy) : -0.3, pitch: e.target.checked ? 0.15 : 0.36, dist: cam.dist, t: cam.t });
-      } else if (e.target.name === 'mode') {
-        e.stopPropagation(); stop();
-        if (!D) return;
-        const mine = e.target.value === 'mine';
-        when.max = mine ? D.pit.years.length : D.holes.length;
-        when.value = mine ? 0 : D.holes.length;
-        rebuild(3);
-        fly({ yaw: cam.yaw, pitch: mine ? 0.72 : 0.36, dist: cam.dist, t: cam.t });
       } else if (e.target.name === 'est') load();
     });
     document.addEventListener('click', (e) => {
@@ -1012,7 +941,6 @@ o=vec4(min(c,1.)*al,al);}`));
       cut.value = b.dataset.cut;
       cut.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    $('#play').addEventListener('click', () => D && play());
     load();
   }
 

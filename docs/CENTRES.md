@@ -9,7 +9,7 @@ estimate and the NPV all update.
 | --- | --- | --- | --- |
 | **Discovery** | Where is the gold, how sure are we, and where should the next sample go? | 2 Explore | E5, E6, E7, E8, E32, E33, E34 |
 | **Data** | Can we trust the data, and can we shape it the way we need? | 1 Evidence | E1, E2, E3, E4, E11 |
-| **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose, 5 Extract | E9, E10, E12, E13, E14, E15 |
+| **Exploration** | What do the holes show, how much gold is there, with what range, and where do we drill next? | 3 Prove, 4 Choose | E9, E10, E12, E13 |
 | **Processing** | Which route does the ore call for, how much gold or rare-earth oxide comes out, at what power, reagent, water and waste cost, and is it worth it? | 6 Process, 7 Value | E16–E24 |
 | **Operations** | Is the mine delivering, is the state paid, is the land coming back? | 8 Operate, 9 Collect, 10 Close | E25–E31 |
 
@@ -168,14 +168,6 @@ for the eye only, and hover reads the block's own grade. The tools:
 
 - Choose the lowest grade worth mining (slider or the bars of gold left at each grade) and the
   estimator (kriging or inverse distance).
-- **Drilling, hole by hole**: play the campaign in table order and watch each hole reveal the
-  blocks within the search radius, as a share of the gold in the model. The grades are the final
-  model's, revealed as holes reach them, not re-estimated at each step.
-- **Mining, year by year**: E14 nests floating-cone pit shells at 50–100% of the gold price; E15
-  mines them shell by shell and bench by bench at the chosen tonnes a year, with the pit depth,
-  ounces poured and cash so far. Price, costs, recovery, slope and rate redesign the pit.
-  Screening grade: a floating cone can miss ore that only pays when two cones are taken together
-  (Lerchs–Grossmann or max-flow finds it), and the cash is before capital and tax.
 - Show or hide the gold, holes, ground, the spot to drill next and the kriging search ellipsoid.
 - Cut a slice across strike; drag it in the picture. The cross-section below shows the same slab.
 - Plan a hole: drag its label over the ground, click the ground or type collar, azimuth, dip and length, see what the model says

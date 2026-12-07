@@ -37,13 +37,13 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ),
     (
         "E14",
-        "Pit shells (floating cone, nested by price)",
+        "Pit shells (floating cone, nested by price). No screen now",
         "Exploration",
         "screen",
     ),
     (
         "E15",
-        "Schedule (shell by shell, bench by bench)",
+        "Schedule (shell by shell, bench by bench). No screen now",
         "Exploration",
         "screen",
     ),

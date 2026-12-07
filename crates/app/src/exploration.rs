@@ -365,7 +365,6 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         .map(|r| (r.cutoff - s.cutoff).abs())
         .fold(f64::INFINITY, f64::min);
     let most = gt.first().map_or(0.0, |r| r.metal).max(1e-9);
-    let pit = crate::scene::pit_inputs(q);
     let body = format!("{:.1} g/t and up", s.cutoff);
     html! {
         form.live action="/exploration" #exf {
@@ -398,38 +397,19 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                             label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                         }
                     }))
-                    (tool(2, "Watch it drilled, then mined", "Play the holes in the order they were drilled, or dig the pit year by year.", html! {
-                        div.chips {
-                            label { input type="radio" name="mode" value="drill" checked; span { "Drilling" } }
-                            label { input type="radio" name="mode" value="mine"; span { "Mining" } }
-                            button type="button" #play { "Play" }
-                        }
-                        input #when type="range" min="0" max=(d.holes.len()) value=(d.holes.len()) aria-label="Step in time";
-                        output #whenout {}
-                        details {
-                            summary { "Gold price and pit costs" }
-                            (slider("price", "Gold price", pit.price, 1500.0, 5000.0, 50.0, "US$/oz"))
-                            (slider("pcost", "Processing cost", pit.process_cost, 5.0, 60.0, 0.5, "US$/t ore"))
-                            (slider("mcost", "Mining cost", pit.mine_cost, 1.0, 10.0, 0.1, "US$/t"))
-                            (slider("prec", "Recovery", pit.recovery * 100.0, 50.0, 98.0, 1.0, "%"))
-                            (slider("slope", "Pit slope", pit.slope, 30.0, 60.0, 1.0, "°"))
-                            (slider("rate", "Material moved", pit.mining_rate / 1e6, 1.0, 20.0, 0.5, "Mt/y"))
-                            p.small.muted { "A screening pit (floating cones at 50 to 100% of the price, mined shell by shell). It can miss ore that only pays when two cones are taken together." }
-                        }
-                    }))
-                    (tool(3, "Choose what you see", "Turn parts off to look at one thing at a time.", html! {
+                    (tool(2, "Choose what you see", "Turn parts off to look at one thing at a time.", html! {
                         div.chips {
                             @for (v, label, on) in [("body", "Gold shape", true), ("holes", "Drill holes", true), ("ground", "Ground", true), ("next", "Drill next", true), ("ellipsoid", "Search reach", false)] {
                                 label { input type="checkbox" data-show=(v) checked[on]; span { (label) } }
                             }
                         }
                     }))
-                    (tool(4, "Cut a slice", "Look inside: keep one slab across the deposit. The section further down shows the same slab.", html! {
+                    (tool(3, "Cut a slice", "Look inside: keep one slab across the deposit. The section further down shows the same slab.", html! {
                         div.chips { label { input type="checkbox" data-show="slice"; span { "Show only the slice" } } }
                         (slider("offset", "Position along the deposit", s.offset, -600.0, 600.0, 20.0, "m"))
                         (slider("width", "Thickness", s.width, 20.0, 200.0, 10.0, "m"))
                     }))
-                    (tool(5, "Plan the next hole", "Drag the white ✥ label in the picture, or click the ground, to try a spot. The blue marker is where one hole teaches the most.", html! {
+                    (tool(4, "Plan the next hole", "Drag the white ✥ label in the picture, or click the ground, to try a spot. The blue marker is where one hole teaches the most.", html! {
                         div.out #ex-next {
                             @if let Some(b) = spots.first() {
                                 p.small { b { (format!("Blue marker: {:.0} E, {:.0} N. ", b.x, b.y)) } (format!("The ground there has a {:.0}% chance of beating the cut-off, the closest call with the most gold at stake.", b.p * 100.0)) }
@@ -461,7 +441,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 key: html! {
                     div.out #ex-key {
                         (key("Gold in the rock", &[("#ffc21a", body.as_str()), ("#ff6a00", "1.5 g/t and up"), ("#ff2d78", "2 g/t and up, richest")]))
-                        div style="margin-top:6px" { (key("Marks", &[("#a9bbee", "Drill hole"), ("#35e0ff", "Drill here next"), ("#ffffff", "Your planned hole"), ("#5f86e8", "Ground"), ("#ff9a4d", "The pit, darker with depth")])) }
+                        div style="margin-top:6px" { (key("Marks", &[("#a9bbee", "Drill hole"), ("#35e0ff", "Drill here next"), ("#ffffff", "Your planned hole"), ("#5f86e8", "Ground")])) }
                     }
                 },
                 chart: html! {
@@ -961,28 +941,23 @@ mod tests {
         assert_eq!(h.matches("name=\"offset\"").count(), 1);
     }
 
+    /// The practice view played the finished answer back as if it were being
+    /// drilled and mined. It is gone; the planning tools stay.
     #[test]
-    fn the_scene_steps_add_up_to_the_engines_numbers() {
+    fn the_practice_view_has_no_playback() {
         let p = Project::demo();
+        let h = page(&p, &q(&[])).into_string();
+        for gone in [
+            "Watch it drilled",
+            "id=\"play\"",
+            "id=\"when\"",
+            "name=\"price\"",
+            "The pit, darker",
+        ] {
+            assert!(!h.contains(gone), "{gone}");
+        }
         let v = crate::scene::exploration(&p, &q(&[("cutoff", "1.0")]));
-        let m = p.model_with(Method::from_query(None));
-        let t = m.blocks.volume() * 2.6;
-        let want = estimate::grade_tonnage(&m.grades, t, &[1.0])[0].metal / GRAMS_PER_TROY_OZ;
-        let steps = v["drilled"].as_array().unwrap();
-        assert_eq!(steps.len(), v["holes"].as_array().unwrap().len() + 1);
-        let oz: Vec<f64> = steps.iter().map(|s| s["oz"].as_f64().unwrap()).collect();
-        assert_eq!(oz[0], 0.0);
-        assert!(oz.windows(2).all(|w| w[1] >= w[0]), "{oz:?}");
-        assert!((oz[oz.len() - 1] - want).abs() < 1.0, "{oz:?} {want}");
-        // Said as a share: a second ounce figure would rival the headline's.
-        let said = steps[steps.len() - 1]["say"].as_str().unwrap();
-        assert!(said.contains("100% of the gold"), "{said}");
-        // The pit's running totals are summed here, not in the browser.
-        let years = v["pit"]["years"].as_array().unwrap();
-        let poured: f64 = years.iter().map(|y| y["oz"].as_f64().unwrap()).sum();
-        let last = years.last().unwrap();
-        assert!((last["total_oz"].as_f64().unwrap() - poured).abs() < 1.0);
-        assert!(last["say"].as_str().unwrap().contains("End of year"));
+        assert!(v["pit"].is_null() && v["drilled"].is_null());
         // The spots to drill next are the engine's.
         let spot = &where_next(&p.model(), 1.0, 2.6, 5)[0];
         assert_eq!(v["next"][0]["x"].as_f64().unwrap(), spot.x);

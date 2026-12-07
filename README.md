@@ -24,7 +24,7 @@ The app has four centres, each opening on a live view: **Discovery** (the teneme
 evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
 where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
 controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
-**Exploration** (the deposit in 3-D, the drilling campaign and a pit dug year by year; plan and
+**Exploration** (real drill holes at Selinsing on a satellite picture; for your holes, the deposit in 3-D, plan and
 section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
 plant and the rare-earth SX plant running live; route selection, mass balance, power and
 reagents, cash flow and NPV range).

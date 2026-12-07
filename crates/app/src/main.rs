@@ -892,23 +892,9 @@ mod tests {
             .all(|h| h["trace"].as_array().unwrap().len() >= 2));
         let n = sc["blocks"]["idx"].as_array().unwrap().len();
         assert!(n > 100);
-        for k in ["grade", "year", "shell", "stage", "pass", "ore"] {
+        for k in ["grade", "pass"] {
             assert_eq!(sc["blocks"][k].as_array().unwrap().len(), n, "{k}");
         }
-        let years = sc["pit"]["years"].as_array().unwrap();
-        assert!(!years.is_empty());
-        assert!(years.iter().map(|y| y["oz"].as_f64().unwrap()).sum::<f64>() > 0.0);
-        // A higher price can only make the pit bigger.
-        let rich = scene::exploration(&p, &q(&[("price", "4800")]));
-        let moved = |v: &serde_json::Value| -> f64 {
-            v["pit"]["years"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|y| y["moved"].as_f64().unwrap())
-                .sum()
-        };
-        assert!(moved(&rich) >= moved(&sc));
 
         let sx = ree_page::sx_json(&p, &empty);
         let ne = sx["elements"].as_array().unwrap().len();
