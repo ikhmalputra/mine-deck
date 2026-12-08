@@ -443,19 +443,22 @@ Every result carries a badge:
 
 The sample is a simulated 4 × 3 km licence in local metres with a hidden answer (E45,
 `crates/engines/src/district.rs`). A seed makes the ground, the rocks, two to four mapped shear
-zones, maybe a forest reserve, and, in half of the districts, one to three gold shoots. The deck
-collects the data a company would (`crates/app/src/sample.rs`): soil lines, ground magnetics and
-passive-seismic stations over the licence, then 23 holes on the Discovery page's first target, with
-1 m assays, standards, blanks and duplicates. The lab data has planted problems to catch:
+zones, maybe a forest reserve, and, in half of the districts, one to three gold shoots. Apart from
+the gold, half of the districts hold rare-earth clay in one to three patches on the granite. The
+deck collects the data a company would (`crates/app/src/sample.rs`): soil lines, ground magnetics
+and passive-seismic stations over the licence, then 23 holes on the Discovery page's first target,
+with 1 m assays, standards, blanks and duplicates, and auger holes to fresh rock on a 100 m grid
+over the granite. The lab data has planted problems to catch:
 contaminated blanks, a failed standard and a drifting batch.
 
-The rules are frozen in `crates/app/fixtures/district/preregistration.json`. H8
-(`/engines/district`) scores the deck on 200 districts: whether its first target sits on gold, and
-whether its resource range holds the true gold. The sample button opens district 1, the lowest seed
-that holds gold and whose first target is a hit.
+The rules are frozen in `crates/app/fixtures/district/preregistration.json` (gold) and
+`preregistration_ree.json` (clay). H8 (`/engines/district`) scores the deck on 200 districts:
+whether its first target sits on gold, whether its resource range holds the true gold, and whether
+its clay range holds the true rare-earth oxide. The sample button opens district 2, the lowest seed
+whose gold first target is a hit and where the deck finds clay that the truth holds.
 
-The operator's mine returns and the rare-earth clay are still invented (`crates/app/src/demo.rs`);
-their pages say "Demo, invented". Every sample screen carries the "Sample district" banner, or the
+The operator's mine returns are still invented (`crates/app/src/demo.rs`); their pages say "Demo,
+invented". Every sample screen carries the "Sample district" banner, or the
 label on the scene in Discovery and Exploration. The Deck's one spot and the Selinsing screens use
 public data only.
 

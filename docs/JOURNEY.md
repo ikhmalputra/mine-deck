@@ -348,7 +348,7 @@ commodities in the same slice.
 | Slice | Stages | Work | Needs | Size |
 | --- | --- | --- | --- | --- |
 | S1 | All | New company start, no demo mixing, Selinsing under "How we know", DEMO.md rewritten with every J0–J9 row | Nothing new | S–M |
-| S2 | All | E45 sample district, gold first, then REE. S2a (gold) done: J4 and J6 scored on 200 districts (H8) | S1 | L |
+| S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |

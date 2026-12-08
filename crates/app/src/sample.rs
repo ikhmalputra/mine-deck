@@ -1,9 +1,10 @@
 //! The sample district on screen: the gold data a company would collect on an
 //! E45 district, collected by the deck's own rules. The soil, magnetics and
 //! passive-seismic surveys cover the licence; the holes go where the Discovery
-//! page puts its first target. Every rule is frozen in
-//! `fixtures/district/preregistration.json`, and the score over 200 districts
-//! is in `fixtures/district/result.json`.
+//! page puts its first target; the auger holes cover the granite. Every rule
+//! is frozen in `fixtures/district/preregistration.json` (gold) and
+//! `preregistration_ree.json` (clay), and the scores over 200 districts are in
+//! `result.json` and `result_ree.json` beside them.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -21,13 +22,17 @@ use crate::store::{fmt_cell, Table};
 pub const PREREGISTRATION: &str = include_str!("../fixtures/district/preregistration.json");
 pub const FROZEN_HASH: &str = "79e93eb3b843c582";
 pub const RESULT: &str = include_str!("../fixtures/district/result.json");
+pub const PREREGISTRATION_REE: &str = include_str!("../fixtures/district/preregistration_ree.json");
+pub const FROZEN_HASH_REE: &str = "aaaf3cd1500b35b8";
+pub const RESULT_REE: &str = include_str!("../fixtures/district/result_ree.json");
 
-/// The district the sample button opens: the lowest seed that holds gold and
-/// whose first target is a hit (the pre-registration's `sample_on_screen`).
-pub const SEED: u64 = 1;
+/// The district the sample button opens: the lowest seed whose gold first
+/// target is a hit and where the deck finds clay the truth holds (the clay
+/// pre-registration's `sample_on_screen`).
+pub const SEED: u64 = 2;
 
 /// The tables the district answers; the sample's other tables are invented.
-pub const TABLES: [&str; 7] = [
+pub const TABLES: [&str; 8] = [
     "soil",
     "geophysics",
     "hvsr",
@@ -35,6 +40,7 @@ pub const TABLES: [&str; 7] = [
     "surveys",
     "assays",
     "qaqc",
+    "ree_auger",
 ];
 
 /// A measurement stream for one kind of request, so one survey's noise does
@@ -134,6 +140,59 @@ fn hvsr(d: &District) -> Table {
 /// The surveys a company runs before it drills.
 fn surveys(d: &District) -> Vec<Table> {
     vec![soil(d), magnetics(d), hvsr(d)]
+}
+
+/// Auger holes on a 100 m grid over the mapped granite, outside the reserve,
+/// each metre to refusal at fresh rock.
+fn auger(d: &District) -> Table {
+    let mut r = stream(d, 5);
+    let mut cols: Vec<String> = ["hole_id", "x", "y", "from", "to"]
+        .iter()
+        .map(|c| c.to_string())
+        .collect();
+    cols.extend(crate::demo::ree_columns());
+    cols.push("leach_pct".into());
+    cols.push("th_ppm".into());
+    let refs: Vec<&str> = cols.iter().map(String::as_str).collect();
+    let mut t = Table::new(
+        "ree_auger",
+        "Clay auger samples: rare earths as oxide (ppm), ammonium-sulfate leachable share, thorium",
+        &refs,
+    );
+    let mut n = 0;
+    for (x, y) in auger_grid(d) {
+        n += 1;
+        let id = format!("AG{n:03}");
+        for m in 0..d.regolith_depth(x, y) as u32 {
+            let a = d.auger(x, y, f64::from(m) + 0.5, &mut r);
+            let mut row = vec![
+                id.clone(),
+                fmt_cell(x),
+                fmt_cell(y),
+                m.to_string(),
+                (m + 1).to_string(),
+            ];
+            row.extend(a.reo_ppm.iter().map(|v| format!("{v:.1}")));
+            row.push(format!("{:.1}", a.leach_pct));
+            row.push(format!("{:.1}", a.th_ppm));
+            t.push(row);
+        }
+    }
+    t
+}
+
+/// The pre-registered auger grid: 100 m cells on the mapped granite, outside the reserve.
+pub fn auger_grid(d: &District) -> Vec<(f64, f64)> {
+    let (nx, ny) = (
+        (mine_deck_engines::district::WIDTH / 100.0) as u32,
+        (mine_deck_engines::district::HEIGHT / 100.0) as u32,
+    );
+    (0..ny)
+        .flat_map(|j| {
+            (0..nx).map(move |i| (50.0 + 100.0 * f64::from(i), 50.0 + 100.0 * f64::from(j)))
+        })
+        .filter(|&(x, y)| d.lithology(x, y) == "Granite" && !d.in_reserve(x, y))
+        .collect()
 }
 
 /// The Discovery page's first target at its default settings: the target
@@ -380,6 +439,7 @@ pub fn project(seed: u64) -> (Project, Option<(f64, f64)>) {
     if let Some(t) = t1 {
         p.tables.extend(drill(&d, t));
     }
+    p.tables.push(auger(&d));
     (p, t1)
 }
 
@@ -493,6 +553,118 @@ pub mod score {
         }
     }
 
+    /// One district's clay score.
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct ScoredRee {
+        pub seed: u64,
+        pub clay: bool,
+        pub holes: usize,
+        /// Whether the REE page reports clay above cut-off.
+        pub reports: bool,
+        /// P10, P50 and P90 of contained TREO above cut-off, t.
+        pub range: [f64; 3],
+        /// True TREO above cut-off in the augered cells, t.
+        pub truth: f64,
+    }
+
+    /// True TREO above cut-off in each hole's 100 m cell: 1 m slices, each
+    /// the mean of 4 × 4 points.
+    fn true_treo(d: &District, cutoff: f64, density: f64) -> f64 {
+        let mut t = 0.0;
+        for (x, y) in auger_grid(d) {
+            for m in 0..d.regolith_depth(x, y) as u32 {
+                let mid = f64::from(m) + 0.5;
+                let mut sum = 0.0;
+                for j in 0..4 {
+                    for i in 0..4 {
+                        let px = x - 50.0 + 25.0 * (f64::from(i) + 0.5);
+                        let py = y - 50.0 + 25.0 * (f64::from(j) + 0.5);
+                        sum += d.treo(px, py, mid);
+                    }
+                }
+                let g = sum / 16.0;
+                if g >= cutoff {
+                    t += g / 1e6 * 100.0 * 100.0 * density;
+                }
+            }
+        }
+        t
+    }
+
+    pub fn score_ree(seed: u64) -> ScoredRee {
+        let d = District::new(seed);
+        let mut p = Project::from_parts(
+            format!("Sample district {seed}"),
+            true,
+            vec![auger(&d)],
+            Default::default(),
+            Vec::new(),
+        );
+        p.district = Some(d.clone());
+        let o = crate::ree_page::outlook(&p, &HashMap::new());
+        let treo = |c: &mine_deck_engines::ree::Clay| c.tonnes * c.treo_ppm / 1e6;
+        let (range, cutoff) = match &o {
+            Some(o) => {
+                let mut v: Vec<f64> = o.reals.iter().map(treo).collect();
+                v.sort_by(f64::total_cmp);
+                let q = |f: f64| economics::percentile(&v, f);
+                ([q(0.1), q(0.5), q(0.9)], o.cutoff)
+            }
+            None => ([0.0; 3], 500.0),
+        };
+        ScoredRee {
+            seed,
+            clay: d.holds_clay(),
+            holes: auger_grid(&d).len(),
+            reports: o.is_some(),
+            range,
+            truth: true_treo(&d, cutoff, 1.6),
+        }
+    }
+
+    /// The clay report the version 2 pre-registration asks for. `gold_hits`
+    /// are the seeds whose gold first target is a hit (version 1's result).
+    pub fn result_ree_json(rows: &[ScoredRee], gold_hits: &[u64]) -> Value {
+        let found_rows: Vec<&ScoredRee> = rows.iter().filter(|r| r.truth > 0.0).collect();
+        let found = found_rows.iter().filter(|r| r.reports).count();
+        let empty: Vec<&ScoredRee> = rows
+            .iter()
+            .filter(|r| r.truth <= 0.0 && r.holes > 0)
+            .collect();
+        let found_both: Vec<&&ScoredRee> = found_rows.iter().filter(|r| r.reports).collect();
+        let covered = found_both
+            .iter()
+            .filter(|r| r.range[0] <= r.truth && r.truth <= r.range[2])
+            .count();
+        let mut ratio: Vec<f64> = found_both.iter().map(|r| r.range[1] / r.truth).collect();
+        ratio.sort_by(f64::total_cmp);
+        let sample = rows
+            .iter()
+            .find(|r| r.reports && r.truth > 0.0 && gold_hits.contains(&r.seed))
+            .map(|r| r.seed);
+        json!({
+            "preregistration_hash": FROZEN_HASH_REE,
+            "districts": rows.len(),
+            "clay_districts": rows.iter().filter(|r| r.clay).count(),
+            "found": band(found, found_rows.len()),
+            "false_alarm": band(empty.iter().filter(|r| r.reports).count(), empty.len()),
+            "range_coverage": band(covered, found_both.len()),
+            "bias_median": if ratio.is_empty() { Value::Null } else { json!(round(economics::percentile(&ratio, 0.5), 3)) },
+            "no_holes": rows.iter().filter(|r| r.holes == 0).count(),
+            "sample_seed": sample,
+            "rows": rows.iter().map(|r| json!({
+                "seed": r.seed,
+                "clay": r.clay,
+                "holes": r.holes,
+                "reports": r.reports,
+                "p10_t": round(r.range[0], 1),
+                "p50_t": round(r.range[1], 1),
+                "p90_t": round(r.range[2], 1),
+                "true_t": round(r.truth, 1),
+            })).collect::<Vec<_>>(),
+        })
+    }
+
     fn band(k: usize, n: usize) -> Value {
         let b = twins::wilson(k, n);
         json!({ "k": k, "n": n, "lo": round(b.lo, 3), "hi": round(b.hi, 3) })
@@ -546,6 +718,11 @@ pub fn result() -> Value {
     serde_json::from_str(RESULT).expect("the pinned result parses")
 }
 
+/// The pinned clay result.
+pub fn result_ree() -> Value {
+    serde_json::from_str(RESULT_REE).expect("the pinned clay result parses")
+}
+
 fn share(v: &Value) -> String {
     format!(
         "{:.0}% ({} of {}; 95% {:.0}–{:.0}%)",
@@ -559,15 +736,23 @@ fn share(v: &Value) -> String {
 
 /// How we know (H8): the sample district's score over 200 districts.
 pub fn page() -> Markup {
-    let r = result();
-    let pre: Value = serde_json::from_str(PREREGISTRATION).expect("parses");
-    let shared: Vec<&str> = pre["shared_with_the_deck"]
-        .as_array()
-        .map(|a| a.iter().filter_map(Value::as_str).collect())
-        .unwrap_or_default();
+    let (r, c) = (result(), result_ree());
+    let shared_of = |text: &str| -> Vec<String> {
+        let pre: Value = serde_json::from_str(text).expect("parses");
+        pre["shared_with_the_deck"]
+            .as_array()
+            .map(|a| {
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .map(String::from)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let (shared, shared_ree) = (shared_of(PREREGISTRATION), shared_of(PREREGISTRATION_REE));
     html! {
         h1 { "The sample district scores the deck " (badge("synthetic")) }
-        p.lede { "Two hundred simulated licences, each with a hidden answer. Half hold gold; half are barren. The deck ran its own steps on each one, and the answer was opened only after. The rules were frozen first (hash " code { (FROZEN_HASH) } ")." }
+        p.lede { "Two hundred simulated licences, each with a hidden answer. About half hold gold, and, apart from that, about half hold rare-earth clay on their granite. The deck ran its own steps on each one, and the answer was opened only after. The rules were frozen first (gold: hash " code { (FROZEN_HASH) } "; clay: hash " code { (FROZEN_HASH_REE) } ")." }
         div {
             div.card {
                 h2 { "Step 4: does the first target sit on gold?" }
@@ -587,11 +772,21 @@ pub fn page() -> Markup {
                 } }
                 p.small.muted { "A fair 80% range holds the truth 80% of the time. The range comes from the Exploration page's realisations of density, volume and mean grade." }
             }
+            div.card style="margin-top:14px" {
+                h2 { "Rare earths, step 6: does the auger find the clay, and does the range hold it?" }
+                table.t { tbody {
+                    tr { td { "Districts with clay above cut-off where the deck reports it" } td.n { b { (share(&c["found"])) } } }
+                    tr { td { "P10–P90 of contained rare-earth oxide holds the truth" } td.n { b { (share(&c["range_coverage"])) } } }
+                    tr { td { "Median P50 ÷ true oxide" } td.n { (c["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) } }
+                    tr { td { "Districts with no clay above cut-off where the deck still reports some" } td.n { b { (share(&c["false_alarm"])) } } }
+                } }
+                p.small.muted { "The auger goes on a 100 m grid over the mapped granite, to fresh rock. The range comes from the REE page's resampling of the holes. Still open: any one metre above the 500 ppm cut-off counts as clay, so on barren granite the background with lab noise crosses it, and the deck reports clay that is not there." }
+            }
         }
         div.card style="margin-top:14px" {
             h2 { "What the district shares with the deck" }
-            ul { @for s in &shared { li { (s) } } }
-            p.small.muted { "The sample button opens district " (SEED) ": the lowest seed that holds gold and whose first target is a hit, so the later steps have something to show. The score above covers all 200." }
+            ul { @for s in shared.iter().chain(&shared_ree) { li { (s) } } }
+            p.small.muted { "The sample button opens district " (SEED) ": the lowest seed whose gold first target is a hit and where the deck finds clay that the truth holds, so the later steps have something to show. The scores above cover all 200." }
             p.small.muted { "Run history: the first run found that E10 fitted the vein plane through background (77° dip against a true 63°). After that fix (commit 4ffbdfc) the range held the truth in 77 of 87 hits, against 82 before; the first-target results do not use kriging and did not change. The second run found that E10 looked for pairs across the vein only within 22.5° of its normal. The holes cross the vein further off the normal than that, so no short pairs were found, the range across the vein took the full range, and on the sample kriging lost to inverse distance (correlation 0.54 against 0.61). It now looks within 45°: the range holds the truth in 82 of 87 hits, and on the sample kriging beats inverse distance (0.84 against 0.61). This page shows the run after both fixes." }
         }
     }
@@ -609,6 +804,11 @@ mod tests {
             FROZEN_HASH
         );
         assert_eq!(result()["preregistration_hash"], FROZEN_HASH);
+        assert_eq!(
+            mine_deck_engines::replay::preregistration_hash(PREREGISTRATION_REE),
+            FROZEN_HASH_REE
+        );
+        assert_eq!(result_ree()["preregistration_hash"], FROZEN_HASH_REE);
     }
 
     #[test]
@@ -630,15 +830,52 @@ mod tests {
     }
 
     #[test]
-    fn the_sample_seed_is_the_lowest_gold_hit() {
-        let r = result();
-        assert_eq!(r["sample_seed"].as_u64(), Some(SEED));
-        assert_eq!(r["rows"].as_array().map(Vec::len), Some(200));
-        for row in r["rows"].as_array().unwrap() {
-            if row["seed"].as_u64() == Some(SEED) {
+    fn the_auger_grid_covers_the_open_granite_only() {
+        // A district whose reserve covers part of its granite.
+        let d = (1..=200)
+            .map(District::new)
+            .find(|d| {
+                (0..40 * 30).any(|n| {
+                    let (x, y) = (
+                        50.0 + 100.0 * f64::from(n % 40),
+                        50.0 + 100.0 * f64::from(n / 40),
+                    );
+                    d.lithology(x, y) == "Granite" && d.in_reserve(x, y)
+                })
+            })
+            .expect("a reserve over granite");
+        let grid = auger_grid(&d);
+        assert!(!grid.is_empty());
+        assert!(grid
+            .iter()
+            .all(|&(x, y)| d.lithology(x, y) == "Granite" && !d.in_reserve(x, y)));
+        let t = auger(&d);
+        let last = |c: &str| {
+            t.rows.last().unwrap()[t.col(c).unwrap()]
+                .parse::<f64>()
+                .unwrap()
+        };
+        // Each hole stops at the last whole metre above fresh rock.
+        assert!(last("to") <= d.regolith_depth(last("x"), last("y")));
+    }
+
+    #[test]
+    fn the_sample_seed_is_the_lowest_gold_hit_with_found_clay() {
+        let (gold, clay) = (result(), result_ree());
+        assert_eq!(clay["sample_seed"].as_u64(), Some(SEED));
+        let rows = |v: &Value| v["rows"].as_array().unwrap().clone();
+        assert_eq!(rows(&gold).len(), 200);
+        for (g, c) in rows(&gold).iter().zip(rows(&clay)) {
+            assert_eq!(g["seed"], c["seed"]);
+            let both = g["gold"] == true
+                && g["hit"] == true
+                && c["reports"] == true
+                && c["true_t"].as_f64().unwrap_or(0.0) > 0.0;
+            let at = g["seed"].as_u64() == Some(SEED);
+            assert_eq!(both, at, "{g} {c}");
+            if at {
                 break;
             }
-            assert!(!(row["gold"] == true && row["hit"] == true));
         }
     }
 
@@ -653,6 +890,35 @@ mod tests {
             .find(|r| r["seed"].as_u64() == Some(SEED))
             .unwrap();
         assert_eq!(&now["rows"][0], row);
+    }
+
+    /// Slow-ish: `cargo test --release -p mine-deck-app -- --ignored clay_result`.
+    /// With WRITE_RESULT=1 it writes the result instead of checking it.
+    #[test]
+    #[ignore]
+    fn the_saved_clay_result_is_what_the_run_gives() {
+        let hits: Vec<u64> = result()["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .filter(|r| r["gold"] == true && r["hit"] == true)
+            .filter_map(|r| r["seed"].as_u64())
+            .collect();
+        let rows: Vec<_> = SEEDS.map(super::score::score_ree).collect();
+        let now = serde_json::to_string_pretty(&super::score::result_ree_json(&rows, &hits))
+            .expect("serialises");
+        if std::env::var("WRITE_RESULT").is_ok() {
+            std::fs::write(
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/fixtures/district/result_ree.json"
+                ),
+                format!("{now}\n"),
+            )
+            .expect("write");
+            return;
+        }
+        assert_eq!(now, RESULT_REE.trim_end());
     }
 
     /// Slow: `cargo test --release -p mine-deck-app -- --ignored district`.

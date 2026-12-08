@@ -350,7 +350,7 @@ mod tests {
         let mut rows = csv.lines();
         let mut text = vec![rows.next().unwrap().to_string()];
         for (l, st) in rows.zip(&plan.stations) {
-            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            let hot = (st.x - 2600.0).hypot(st.y - 1000.0) < 150.0;
             text.push(format!(
                 "{},{},{}",
                 l.trim_end_matches(','),
@@ -441,7 +441,7 @@ mod tests {
         }
         let first = &plan.stations[0];
         assert!(
-            (first.x - 1400.0).hypot(first.y - 1300.0) < 400.0,
+            (first.x - 2600.0).hypot(first.y - 1000.0) < 400.0,
             "first infill at {} {}",
             first.x,
             first.y

@@ -50,10 +50,10 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J6.4 | Domains, top-cut and density | — | `top-cut` | missing |
 | J7.1 | A new company's Processing says what to test first | `/processing` | `No test work yet` | real |
 | J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | synthetic |
-| J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | demo |
+| J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | synthetic |
 | J7.4 | The test-work planner | — | `test-work plan` | missing |
 | J7.5 | The rare-earth leach method | — | `in-situ` | missing |
-| J8.1 | What moves the rare-earth NPV | `/processing?tab=ree` | `What moves the NPV` | demo |
+| J8.1 | What moves the rare-earth NPV | `/processing?tab=ree` | `What moves the NPV` | synthetic |
 | J8.2 | The pit shell and the schedule | — | `pit shell` | missing |
 | J8.3 | Price decks with ranges | — | `price deck` | missing |
 | J9.1 | The decision pack | — | `decision pack` | missing |
@@ -64,4 +64,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H5 | The quarterly ounce check | `/operations?proof=selinsing` | `9,902 oz` | real |
 | H6 | The SX designer against published batteries | `/engines/sx` | `CETEM` | real |
 | H7 | Claim checks on public figures | `/engines/claims` | `Bukit Ibam` | real |
-| H8 | The sample district scores the first target and the range | `/engines/district` | `Two hundred simulated licences` | real |
+| H8 | The sample district scores the first target, the gold range and the clay range | `/engines/district` | `Two hundred simulated licences` | real |

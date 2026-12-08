@@ -1036,7 +1036,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) }
         @if p.demo {
             h1 { "The sample district" }
-            p.lede { "Step 1 is a real spot. Steps 2 to 5 run on a simulated district that is not at that spot or anywhere else. Its gold is scored; its mine returns and rare-earth clay are invented." }
+            p.lede { "Step 1 is a real spot. Steps 2 to 5 run on a simulated district that is not at that spot or anywhere else. Its gold and rare-earth clay are scored; its mine returns are invented." }
             form.inline method="post" action="/company" {
                 input type="hidden" name="to" value={ "/?c=" (if ree { "ree" } else { "gold" }) };
                 button { "← Back to your company" }
@@ -1132,14 +1132,15 @@ mod tests {
         let s = steps(&p);
         assert_eq!(basis(&p, s[2].inputs), "your data");
         assert_eq!(basis(&p, s[1].inputs), "sample data");
-        assert_eq!(basis(&p, &["ree_auger"]), "demo data");
+        assert_eq!(basis(&p, &["ree_auger"]), "sample data");
+        assert_eq!(basis(&p, &["monthly_returns"]), "demo data");
         assert_eq!(basis(&p, &["assays", "qaqc"]), "partly yours");
         let h = page(&p, &HashMap::new()).into_string();
         assert!(h.contains("yours") && h.contains("not loaded"), "{h}");
-        // The input list: the district's tables are the sample's, the clay is invented.
+        // The input list: every table the journey reads is the district's.
         let list = checklist(&p).into_string();
         assert!(
-            list.contains(">sample<") && list.contains(">invented<"),
+            list.contains(">sample<") && !list.contains(">invented<"),
             "{list}"
         );
     }
@@ -1328,7 +1329,7 @@ mod tests {
         let mut rows = csv.lines();
         let mut text = vec![rows.next().unwrap().to_string()];
         for (l, st) in rows.zip(&plan.stations) {
-            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            let hot = (st.x - 2600.0).hypot(st.y - 1000.0) < 150.0;
             text.push(format!(
                 "{},{},{}",
                 l.trim_end_matches(','),
@@ -1352,13 +1353,13 @@ mod tests {
         // Discovery's own first target is the hotspot, not unsampled ground.
         let first = &r.targets[0];
         assert!(
-            (first.x - 1400.0).hypot(first.y - 1300.0) < 300.0,
+            (first.x - 2600.0).hypot(first.y - 1000.0) < 300.0,
             "first target at {} {}",
             first.x,
             first.y
         );
         assert!(
-            (best.x - 1400.0).hypot(best.y - 1300.0) < 300.0,
+            (best.x - 2600.0).hypot(best.y - 1000.0) < 300.0,
             "best target at {} {}",
             best.x,
             best.y
@@ -1428,15 +1429,17 @@ mod tests {
     #[test]
     fn drilling_is_valued_against_its_cost() {
         let mut p = Project::demo();
-        // The sample's scout holes pay in no run at the default price: no data can change the call.
+        // At US$5,200/oz the sample pays in every run: no data can change the call.
+        let q = HashMap::from([("price".to_string(), "5200".to_string())]);
+        p.save_settings("gold", &q);
         let s = steps(&p);
         assert!(s[4].answer.contains("worth at most"), "{}", s[4].answer);
-        let gs = processing::Settings::from(&HashMap::new());
+        let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
         assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
-        // At US$5,200/oz the call is a coin-flip, so drilling has value.
-        let q = HashMap::from([("price".to_string(), "5200".to_string())]);
+        // At US$2,200/oz the call is a coin-flip, so drilling has value.
+        let q = HashMap::from([("price".to_string(), "2200".to_string())]);
         p.save_settings("gold", &q);
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
@@ -1481,7 +1484,7 @@ mod tests {
         let mut rows = csv.lines();
         let mut text = vec![rows.next().unwrap().to_string()];
         for (l, st) in rows.zip(&plan.stations) {
-            let hot = (st.x - 1400.0).hypot(st.y - 1300.0) < 150.0;
+            let hot = (st.x - 2600.0).hypot(st.y - 1000.0) < 150.0;
             text.push(format!(
                 "{},{},{}",
                 l.trim_end_matches(','),

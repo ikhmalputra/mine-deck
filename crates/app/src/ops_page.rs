@@ -977,10 +977,14 @@ mod tests {
     fn the_verdict_follows_the_range_and_unmodelled_ground_lowers_trust() {
         let p = Project::demo();
         let mut ops = run(&p, &defaults());
-        // The verdict is under test, not the demo's model: the mill loses 15%.
+        // The verdict is under test, not the demo's model: set F3 to 0.85.
+        let f3 = reconcile::factors(&reconcile::total(&ops.periods()))
+            .f3
+            .unwrap()
+            .metal;
         for m in &mut ops.months {
             if let Some(pd) = &mut m.period {
-                pd.mill.metal *= 0.85;
+                pd.mill.metal *= 0.85 / f3;
             }
         }
         let said = delivering_said(&ops, &defaults());

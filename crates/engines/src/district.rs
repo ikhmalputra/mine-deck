@@ -2,12 +2,15 @@
 //!
 //! A seed makes one district: rolling ground, rock units, two to four mapped
 //! shear zones, maybe a forest reserve, and, in half of the districts, one to
-//! three gold shoots on some of the shears. The rest are barren. The district
-//! answers the field requests the deck makes (a soil sample, a magnetic
-//! reading, a passive-seismic station, a metre of drill core) with lab noise,
-//! and keeps its true grade for scoring.
+//! three gold shoots on some of the shears. The rest are barren. Apart from
+//! the gold, half of the districts hold rare-earth clay in one to three
+//! patches on the granite. The district answers the field requests the deck
+//! makes (a soil sample, a magnetic reading, a passive-seismic station, a
+//! metre of drill core, a metre of auger clay) with lab noise, and keeps its
+//! true grade for scoring.
 //!
-//! The model is frozen in `crates/app/fixtures/district/preregistration.json`.
+//! The model is frozen in `crates/app/fixtures/district/preregistration.json`
+//! (gold) and `preregistration_ree.json` (clay).
 //!
 //! What it shares with the deck: every shear is mapped, so the deck's
 //! structure layer reads the true traces, and barren shears are the only
@@ -107,6 +110,35 @@ pub struct Shoot {
     pub bottom: f64,
 }
 
+/// A rare-earth clay patch on the granite: the hidden answer.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Patch {
+    /// Centre, m.
+    pub at: (f64, f64),
+    /// Spread, m.
+    pub sd: f64,
+    /// Peak TREO above background, ppm.
+    pub peak: f64,
+}
+
+/// One metre of auger clay as the lab reports it.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Auger {
+    /// Each rare earth as oxide, ppm, in `ree::ELEMENTS` order.
+    pub reo_ppm: [f64; 15],
+    /// Ammonium-sulfate leachable share, %.
+    pub leach_pct: f64,
+    /// Thorium, ppm.
+    pub th_ppm: f64,
+}
+
+impl Auger {
+    /// Total rare-earth oxide, ppm.
+    pub fn treo(&self) -> f64 {
+        self.reo_ppm.iter().sum()
+    }
+}
+
 /// One simulated licence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct District {
@@ -118,6 +150,11 @@ pub struct District {
     pub shoots: Vec<Shoot>,
     /// The forest reserve, closed to work; empty when there is none.
     pub reserve: Vec<(f64, f64)>,
+    /// Rare-earth clay patches: the hidden answer; empty when there is no clay.
+    pub patches: Vec<Patch>,
+    /// Granite regolith background TREO, ppm, and the profile's peak depth
+    /// as a share of the depth to fresh rock.
+    clay: (f64, f64),
     relief: [f64; 6],
     weathering: [f64; 2],
     granite: (f64, f64, f64),
@@ -262,11 +299,39 @@ impl District {
             Vec::new()
         };
 
+        // The clay has its own stream, so the gold above does not move.
+        let mut c = SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0xC1A7);
+        let clay = (between(&mut c, 150.0, 350.0), between(&mut c, 0.4, 0.7));
+        let mut patches = Vec::new();
+        if c.next_f64() < 0.5 {
+            let u = c.next_f64();
+            let n = if u < 0.5 {
+                1
+            } else if u < 0.85 {
+                2
+            } else {
+                3
+            };
+            for _ in 0..n {
+                let (rr, t) = (
+                    0.7 * granite.2 * c.next_f64().sqrt(),
+                    between(&mut c, 0.0, std::f64::consts::TAU),
+                );
+                patches.push(Patch {
+                    at: (granite.0 + rr * t.sin(), granite.1 + rr * t.cos()),
+                    sd: between(&mut c, 120.0, 300.0),
+                    peak: 1500.0 * (0.4 * c.next_normal()).exp(),
+                });
+            }
+        }
+
         District {
             seed,
             shears,
             shoots,
             reserve,
+            patches,
+            clay,
             relief,
             weathering,
             granite,
@@ -278,6 +343,67 @@ impl District {
     /// Whether any shoot exists.
     pub fn holds_gold(&self) -> bool {
         !self.shoots.is_empty()
+    }
+
+    /// Whether any clay patch exists.
+    pub fn holds_clay(&self) -> bool {
+        !self.patches.is_empty()
+    }
+
+    /// The clay profile's shape at a depth: 1 at its peak.
+    fn shape(&self, x: f64, y: f64, depth: f64) -> f64 {
+        let f = depth / self.regolith_depth(x, y);
+        (-((f - self.clay.1) / 0.22).powi(2)).exp()
+    }
+
+    /// True TREO, ppm, at a point `depth` metres below surface.
+    pub fn treo(&self, x: f64, y: f64, depth: f64) -> f64 {
+        if depth < 0.0 {
+            return 0.0;
+        }
+        if self.lithology(x, y) != "Granite" {
+            return 100.0;
+        }
+        let bg = self.clay.0;
+        if depth >= self.regolith_depth(x, y) {
+            return bg;
+        }
+        let near: f64 = self
+            .patches
+            .iter()
+            .map(|p| {
+                let r2 = (x - p.at.0).powi(2) + (y - p.at.1).powi(2);
+                p.peak * (-r2 / (2.0 * p.sd * p.sd)).exp()
+            })
+            .sum();
+        bg + near * self.shape(x, y, depth)
+    }
+
+    /// True leachable share of the TREO (0–1).
+    pub fn leachable(&self, x: f64, y: f64, depth: f64) -> f64 {
+        0.15 + 0.5 * self.shape(x, y, depth)
+    }
+
+    /// One metre of auger clay centred `depth` metres below (x, y).
+    pub fn auger(&self, x: f64, y: f64, depth: f64, r: &mut SplitMix64) -> Auger {
+        let f = depth / self.regolith_depth(x, y);
+        let treo = self.treo(x, y, depth) * lognormal(r, 0.25);
+        let w: Vec<f64> = crate::ree::DEFAULT_DIST
+            .iter()
+            .enumerate()
+            .map(|(k, b)| b * if k >= 6 { 0.7 + 0.8 * f } else { 1.2 - 0.4 * f })
+            .collect();
+        let sw: f64 = w.iter().sum();
+        let mut reo_ppm = [0.0; 15];
+        for (o, wk) in reo_ppm.iter_mut().zip(&w) {
+            *o = treo * wk / sw;
+        }
+        Auger {
+            reo_ppm,
+            leach_pct: (self.leachable(x, y, depth) * 100.0 + 5.0 * r.next_normal())
+                .clamp(1.0, 95.0),
+            th_ppm: (35.0 - 15.0 * f) * lognormal(r, 0.2),
+        }
     }
 
     /// Ground surface elevation, m.
@@ -560,5 +686,70 @@ mod tests {
         );
         assert!(d.in_reserve(inside.0, inside.1));
         assert!(!d.in_reserve(WIDTH / 2.0, HEIGHT / 2.0));
+    }
+
+    #[test]
+    fn about_half_the_districts_hold_clay_on_their_granite() {
+        let all: Vec<District> = (1..=200).map(District::new).collect();
+        let clay = all.iter().filter(|d| d.holds_clay()).count();
+        assert!((80..=120).contains(&clay), "{clay} of 200");
+        for d in all.iter().filter(|d| d.holds_clay()) {
+            assert!((1..=3).contains(&d.patches.len()));
+            for p in &d.patches {
+                assert_eq!(d.lithology(p.at.0, p.at.1), "Granite");
+                assert!((120.0..=300.0).contains(&p.sd));
+            }
+        }
+    }
+
+    #[test]
+    fn clay_peaks_partway_down_the_weathered_zone_and_is_background_elsewhere() {
+        let d = (1..=200)
+            .map(District::new)
+            .find(|d| d.holds_clay())
+            .expect("a clay district");
+        let p = d.patches[0];
+        let (x, y) = p.at;
+        let h = d.regolith_depth(x, y);
+        let profile: Vec<f64> = (0..h as usize)
+            .map(|m| d.treo(x, y, m as f64 + 0.5))
+            .collect();
+        let peak = profile.iter().copied().fold(0.0, f64::max);
+        assert!(peak > profile[0] && peak > *profile.last().unwrap());
+        assert!(peak >= p.peak, "{peak} vs {}", p.peak);
+        assert!(d.leachable(x, y, h * 0.55) > d.leachable(x, y, 0.5));
+        assert_eq!(d.treo(x, y, -1.0), 0.0);
+        // Fresh rock, and a barren granite, hold only the background.
+        let bg = d.treo(x, y, h + 5.0);
+        assert!((150.0..=350.0).contains(&bg), "{bg}");
+        let barren = (1..=200)
+            .map(District::new)
+            .find(|d| !d.holds_clay())
+            .expect("a district without clay");
+        let (gx, gy, _) = barren.granite;
+        assert!(barren.treo(gx, gy, barren.regolith_depth(gx, gy) * 0.55) <= 350.0);
+    }
+
+    #[test]
+    fn an_auger_interval_reads_the_clay_with_lab_noise() {
+        let d = (1..=200)
+            .map(District::new)
+            .find(|d| d.holds_clay())
+            .expect("a clay district");
+        let (x, y) = d.patches[0].at;
+        let depth = d.regolith_depth(x, y) * 0.55;
+        let mut r = SplitMix64::new(3);
+        let n = 400;
+        let reads: Vec<Auger> = (0..n).map(|_| d.auger(x, y, depth, &mut r)).collect();
+        let mean = reads.iter().map(Auger::treo).sum::<f64>() / f64::from(n);
+        let truth = d.treo(x, y, depth);
+        assert!((mean / truth - 1.0).abs() < 0.05, "{mean} vs {truth}");
+        assert!(reads
+            .iter()
+            .all(|a| (1.0..=95.0).contains(&a.leach_pct) && a.th_ppm > 0.0));
+        // Heavies rise with depth.
+        let heavy = |a: &Auger| a.reo_ppm[6..].iter().sum::<f64>() / a.treo();
+        let top = d.auger(x, y, 0.5, &mut r);
+        assert!(heavy(&reads[0]) > 1.1 * heavy(&top));
     }
 }

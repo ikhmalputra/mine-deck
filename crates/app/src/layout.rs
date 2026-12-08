@@ -46,7 +46,7 @@ pub fn page(nav: Nav, title: &str, project: &str, demo: bool, body: Markup) -> M
                 }
                 @if demo {
                     div.demo {
-                        b { "Sample district." } " Simulated ground with a hidden answer, so you can see the steps before you have data. Its gold data is scored in " a href="/engines/district" { "How we know" } ". The mine returns and the rare-earth clay are invented. "
+                        b { "Sample district." } " Simulated ground with a hidden answer, so you can see the steps before you have data. Its gold and rare-earth clay are scored in " a href="/engines/district" { "How we know" } ". The mine returns are invented. "
                         form.inline method="post" action="/company" { input type="hidden" name="to" value="/"; button { "Back to your company" } }
                     }
                 }
