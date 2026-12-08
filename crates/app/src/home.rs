@@ -167,6 +167,7 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/stream-catchments" { "Proof H11 · Stream catchments →" } " Do stream samples lead to the gold?" }
                         p.small { a href="/engines/scout" { "Proof H12 · Scout drilling →" } " Do four holes on the first target find the gold?" }
                         p.small { a href="/engines/infill" { "Proof H13 · The next five holes →" } " Do the deck's infill holes teach the most?" }
+                        p.small { a href="/engines/vein" { "Proof H14 · The vein domain →" } " Does estimating the vein apart make the ounces more accurate?" }
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }

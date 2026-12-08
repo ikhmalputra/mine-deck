@@ -317,6 +317,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         div.row style="margin-bottom:8px" {
                             label.pick { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriged" } }
                             label.pick { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
+                            label.pick { input type="radio" name="est" value="vein" checked[s.method == Method::Vein]; span { "Vein domain" } }
                         }
                         (slider("cutoff", "Cut-off grade (Exploration feed)", s.cutoff, 0.0, 3.0, 0.1, "g/t"))
                         (slider("mt", "Tonnes (by hand)", s.manual_tonnes / 1e6, 0.1, 50.0, 0.1, "Mt"))

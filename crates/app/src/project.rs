@@ -45,6 +45,10 @@ pub enum Method {
     Idw,
     /// Ordinary block kriging on a fitted spherical variogram (E10).
     Kriging,
+    /// Kriging in a vein domain (E42): the vein's share of each block from
+    /// its own indicator variogram, then the vein and the rock around it
+    /// each from their own composites.
+    Vein,
 }
 
 impl Method {
@@ -52,6 +56,7 @@ impl Method {
     pub fn from_query(v: Option<&String>) -> Method {
         match v.map(String::as_str) {
             Some("idw") => Method::Idw,
+            Some("vein") => Method::Vein,
             _ => Method::Kriging,
         }
     }
@@ -61,6 +66,7 @@ impl Method {
         match self {
             Method::Idw => "inverse distance",
             Method::Kriging => "ordinary kriging",
+            Method::Vein => "kriging in a vein domain",
         }
     }
 }
@@ -105,6 +111,10 @@ pub struct Model {
     pub pass: Vec<u8>,
     /// What supports each kriged block (E12); empty values elsewhere.
     pub support: Vec<Option<Support>>,
+    /// The vein's share of each block (vein domain only).
+    pub share: Vec<Option<f64>>,
+    /// The top-cut on vein composites, g/t, when one applies (vein domain only).
+    pub cap: Option<f64>,
 }
 
 impl Model {
@@ -446,6 +456,37 @@ pub(crate) fn build_model(d: &Drilling, method: Method) -> Model {
 /// The block model, on `fixed` instead of the fitted variogram when given:
 /// how a what-if adds samples without refitting on predicted grades.
 pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Variogram>) -> Model {
+    build(d, method, fixed, true)
+}
+
+/// A composite at or above this grade is vein, g/t: the break-even cut-off
+/// at the Processing defaults (`scout::cutoff`).
+pub const VEIN_G_T: f64 = 0.46;
+
+/// The top-cut: vein composites are capped at this percentile when their
+/// coefficient of variation is above `TOP_CUT_CV` and there are enough of them.
+pub const TOP_CUT_P: f64 = 0.975;
+pub const TOP_CUT_CV: f64 = 1.2;
+pub const TOP_CUT_MIN: usize = 20;
+
+/// The cap for these grades, or None when they are too few or not skewed.
+pub fn top_cut(grades: &[f64]) -> Option<f64> {
+    let n = grades.len();
+    if n < TOP_CUT_MIN {
+        return None;
+    }
+    let mean = grades.iter().sum::<f64>() / n as f64;
+    let sd = (grades.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
+    if mean <= 0.0 || sd / mean <= TOP_CUT_CV {
+        return None;
+    }
+    let mut v = grades.to_vec();
+    v.sort_by(f64::total_cmp);
+    Some(mine_deck_engines::economics::percentile(&v, TOP_CUT_P))
+}
+
+/// The block model; `cap` turns the vein domain's top-cut on (H14 scores it off too).
+pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap: bool) -> Model {
     let mut composites = Vec::new();
     let mut hole_of = Vec::new();
     for (hi, h) in d.holes.iter().enumerate() {
@@ -523,6 +564,7 @@ pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Vario
     let variogram = fixed.unwrap_or(aniso.model);
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
+    let (mut share, mut top) = (vec![None; blocks.len()], None);
     let (grades, variance, pass, support) = match method {
         Method::Idw => (
             idw,
@@ -531,6 +573,20 @@ pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Vario
             vec![None; blocks.len()],
         ),
         Method::Kriging => krige(&blocks, &composites, &hole_of, &variogram, &idw, search),
+        Method::Vein => {
+            let ok = krige(&blocks, &composites, &hole_of, &variogram, &idw, search);
+            let v = vein(
+                &blocks,
+                &composites,
+                &hole_of,
+                &variogram,
+                &ok.0,
+                search,
+                cap,
+            );
+            (share, top) = (v.1, v.2);
+            (v.0, ok.1, ok.2, ok.3)
+        }
     };
     Model {
         method,
@@ -545,7 +601,74 @@ pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Vario
         xval_idw,
         pass,
         support,
+        share,
+        cap: top,
     }
+}
+
+/// The vein domain on kriging's blocks: grade = share × vein grade +
+/// (1 − share) × grade of the rock around it. Blocks kriging left alone stay
+/// so; the search pass, variance and support stay kriging's, so the
+/// classes do not move. Returns grades, shares and the top-cut.
+fn vein(
+    blocks: &Blocks,
+    pts: &[Point],
+    hole_of: &[usize],
+    m: &Variogram,
+    ok: &[Option<f64>],
+    radius: f64,
+    cap: bool,
+) -> (Vec<Option<f64>>, Vec<Option<f64>>, Option<f64>) {
+    let flag = |p: &Point| p.grade >= VEIN_G_T;
+    let ind: Vec<Point> = pts
+        .iter()
+        .map(|p| Point {
+            grade: if flag(p) { 1.0 } else { 0.0 },
+            ..*p
+        })
+        .collect();
+    let mi = kriging::fit_anisotropic(&ind, LAG, N_LAGS).model;
+    let (share, _, sp, _) = krige(blocks, &ind, hole_of, &mi, ok, krige_search(&mi));
+    let part = |inside: bool| -> (Vec<Point>, Vec<usize>) {
+        pts.iter()
+            .zip(hole_of)
+            .filter(|(p, _)| flag(p) == inside)
+            .map(|(p, h)| (*p, *h))
+            .unzip()
+    };
+    let (mut vp, vh) = part(true);
+    let (rp, rh) = part(false);
+    let top = if cap {
+        top_cut(&vp.iter().map(|p| p.grade).collect::<Vec<_>>())
+    } else {
+        None
+    };
+    if let Some(c) = top {
+        vp.iter_mut().for_each(|p| p.grade = p.grade.min(c));
+    }
+    let (gv, _, pv, _) = krige(blocks, &vp, &vh, m, ok, radius);
+    let (gr, _, pr, _) = krige(blocks, &rp, &rh, m, ok, radius);
+    let mut grades = ok.to_vec();
+    let mut shares = vec![None; blocks.len()];
+    for n in 0..blocks.len() {
+        if ok[n].is_none() {
+            continue;
+        }
+        // No vein kriged here: none of it, or none of the rock around it.
+        let s = if sp[n] == 0 || pv[n] == 0 {
+            0.0
+        } else if pr[n] == 0 {
+            1.0
+        } else {
+            share[n].unwrap_or(0.0).clamp(0.0, 1.0)
+        };
+        shares[n] = Some(s);
+        let (v, r) = (gv[n].unwrap_or(0.0), gr[n].unwrap_or(0.0));
+        if s > 0.0 || pr[n] > 0 {
+            grades[n] = Some(s * v + (1.0 - s) * r);
+        }
+    }
+    (grades, shares, top)
 }
 
 /// Kriging search radius in anisotropic distance: the ellipsoid holds the
@@ -961,5 +1084,158 @@ mod desk_tests {
         assert_eq!(d.tables.len(), 1, "no sample table came with it");
         assert!(d.sample.table("soil").is_some_and(|t| t.rows.len() > 1));
         assert!(!d.sample.is_yours("soil"), "the sample is untouched");
+    }
+}
+
+#[cfg(test)]
+mod vein_tests {
+    use super::*;
+
+    #[test]
+    fn the_top_cut_caps_only_many_skewed_grades() {
+        let mut g = vec![1.0; 39];
+        g.push(100.0);
+        let mut s = g.clone();
+        s.sort_by(f64::total_cmp);
+        let p = mine_deck_engines::economics::percentile(&s, TOP_CUT_P);
+        assert_eq!(top_cut(&g), Some(p));
+        assert!(p < 100.0);
+        assert_eq!(top_cut(&g[21..]), None, "too few");
+        let even: Vec<f64> = (1..=40).map(f64::from).collect();
+        assert_eq!(top_cut(&even), None, "not skewed");
+    }
+
+    /// Nine vertical holes 30 m apart through a flat vein 10 m thick.
+    fn flat_vein(vein: f64, rock: f64) -> (Blocks, Vec<Point>, Vec<usize>) {
+        let (mut pts, mut hole) = (Vec::new(), Vec::new());
+        for h in 0..9u32 {
+            for k in 0..50 {
+                let z = 1.0 + 2.0 * f64::from(k);
+                hole.push(h as usize);
+                pts.push(Point {
+                    x: 30.0 * f64::from(h % 3),
+                    y: 30.0 * f64::from(h / 3),
+                    z,
+                    grade: if (40.0..50.0).contains(&z) {
+                        vein
+                    } else {
+                        rock
+                    },
+                });
+            }
+        }
+        let b = Blocks {
+            x0: -20.0,
+            y0: -20.0,
+            z0: 0.0,
+            dx: 20.0,
+            dy: 20.0,
+            dz: 10.0,
+            nx: 5,
+            ny: 5,
+            nz: 10,
+        };
+        (b, pts, hole)
+    }
+
+    fn run(
+        b: &Blocks,
+        pts: &[Point],
+        hole: &[usize],
+        cap: bool,
+    ) -> (Vec<f64>, Vec<f64>, Option<f64>) {
+        let m = kriging::fit_anisotropic(pts, LAG, N_LAGS).model;
+        let ok = vec![Some(0.0); b.len()];
+        let (g, s, top) = vein(b, pts, hole, &m, &ok, krige_search(&m), cap);
+        (
+            g.into_iter().flatten().collect(),
+            s.into_iter().flatten().collect(),
+            top,
+        )
+    }
+
+    #[test]
+    fn the_vein_domain_mixes_vein_and_rock_by_the_vein_s_share() {
+        let (b, pts, hole) = flat_vein(4.0, 0.1);
+        let (g, s, top) = run(&b, &pts, &hole, true);
+        assert_eq!((g.len(), s.len(), top), (b.len(), b.len(), None));
+        // Kriging a constant gives the constant: 4 in the vein, 0.1 around it.
+        for (g, s) in g.iter().zip(&s) {
+            assert!((0.0..=1.0).contains(s));
+            assert!((g - (s * 4.0 + (1.0 - s) * 0.1)).abs() < 1e-9, "{g} {s}");
+        }
+        // The share is the 0/1 vein flags kriged on their own variogram.
+        let ind: Vec<Point> = pts
+            .iter()
+            .map(|p| Point {
+                grade: if p.grade >= VEIN_G_T { 1.0 } else { 0.0 },
+                ..*p
+            })
+            .collect();
+        let mi = kriging::fit_anisotropic(&ind, LAG, N_LAGS).model;
+        let ok = vec![Some(0.0); b.len()];
+        let (want, ..) = krige(&b, &ind, &hole, &mi, &ok, krige_search(&mi));
+        for (s, w) in s.iter().zip(&want) {
+            assert_eq!(*s, w.unwrap().clamp(0.0, 1.0));
+        }
+        let layer = |k: usize| s[k * 25 + 12];
+        assert!(
+            layer(0) < 0.05 && layer(4) > 0.5,
+            "{} {}",
+            layer(0),
+            layer(4)
+        );
+        // All vein, or no vein: one side alone sets every block.
+        let (g, s, _) = run(&b, &flat_vein(4.0, 4.0).1, &hole, true);
+        assert!(s.iter().all(|s| *s == 1.0) && g.iter().all(|g| (g - 4.0).abs() < 1e-9));
+        let (g, s, _) = run(&b, &flat_vein(0.1, 0.1).1, &hole, true);
+        assert!(s.iter().all(|s| *s == 0.0) && g.iter().all(|g| (g - 0.1).abs() < 1e-9));
+    }
+
+    #[test]
+    fn the_top_cut_caps_the_vein_composites_it_estimates_from() {
+        let (b, mut pts, hole) = flat_vein(4.0, 0.1);
+        assert_eq!(pts[22].grade, 4.0);
+        pts[22].grade = 200.0;
+        let (g, _, top) = run(&b, &pts, &hole, true);
+        let cap = top.expect("skewed vein grades are capped");
+        assert!(cap < 200.0 && g.iter().all(|g| *g <= cap * 1.05), "{cap}");
+        let (g, _, top) = run(&b, &pts, &hole, false);
+        assert!(top.is_none() && g.iter().any(|g| *g > cap * 1.05));
+    }
+
+    #[test]
+    fn the_vein_domain_keeps_kriging_s_classes_and_mixes_each_block() {
+        let p = Project::demo();
+        let (ok, v) = (p.model(), p.model_with(Method::Vein));
+        assert_eq!(Method::from_query(Some(&"vein".to_string())), Method::Vein);
+        assert_eq!(
+            (&v.blocks, &v.variance, &v.pass, &v.support, &v.variogram),
+            (
+                &ok.blocks,
+                &ok.variance,
+                &ok.pass,
+                &ok.support,
+                &ok.variogram
+            )
+        );
+        assert!(ok.share.iter().all(Option::is_none) && ok.cap.is_none());
+        assert_eq!(
+            v.share.iter().map(Option::is_some).collect::<Vec<_>>(),
+            ok.grades.iter().map(Option::is_some).collect::<Vec<_>>()
+        );
+        let s: Vec<f64> = v.share.iter().flatten().copied().collect();
+        assert!(s.iter().all(|s| (0.0..=1.0).contains(s)));
+        assert!(s.iter().any(|s| *s > 0.0 && *s < 1.0));
+        // A block with no vein takes the rock around it: below the vein grade.
+        for (g, s) in v.grades.iter().zip(&v.share) {
+            if *s == Some(0.0) {
+                assert!(g.unwrap() < VEIN_G_T, "{g:?}");
+            }
+        }
+        // The vein and the rock bound the mix, so no block beats the richest vein composite.
+        let top = v.composites.iter().map(|c| c.grade).fold(0.0, f64::max);
+        assert!(v.grades.iter().flatten().all(|g| *g <= top));
+        assert_ne!(v.grades, ok.grades);
     }
 }

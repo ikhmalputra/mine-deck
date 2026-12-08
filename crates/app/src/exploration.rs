@@ -396,6 +396,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         div.chips {
                             label title="Ordinary block kriging, which follows the dipping zone" { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriging" } }
                             label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
+                            label title="Kriging that estimates the vein and the rock around it apart (E42)" { input type="radio" name="est" value="vein" checked[s.method == Method::Vein]; span { "Vein domain" } }
                         }
                     }))
                     (tool(2, "Choose what you see", "Turn parts off to look at one thing at a time.", html! {
@@ -515,6 +516,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         tr { td { "Nugget" } td.n { (format!("{:.3}", v.nugget)) } td.n.muted { (format!("{:.0}% of the sill", v.nugget / (v.nugget + v.sill).max(1e-12) * 100.0)) } }
                         tr { td { "Sill (nugget + spherical)" } td.n { (format!("{:.3}", v.nugget + v.sill)) } td.n.muted { (format!("composite variance {:.3}", variance_of(&m.composite_grades))) } }
                     } }
+                    @if m.method == Method::Vein {
+                        p.small { (vein_note(&m)) " " a href="/engines/vein" { "How well it works (H14)" } }
+                    }
                     h3 { "Cross-validation: each hole estimated without itself" }
                     @if let (Some(ok), Some(iw)) = (m.xval_ok, m.xval_idw) {
                         table.t {
@@ -535,7 +539,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         p.small { "Mean kriging variance " b { (format!("{mean_var:.3}")) } " (" (format!("{:.0}%", rel * 100.0)) " of the composite variance): high-variance blocks are where the next holes add most." }
                     }
                     p.small.muted { (ki) }
-                    @if m.method == Method::Kriging {
+                    @if m.method != Method::Idw {
                         @let rows = by_pass(&m, s.cutoff, block_t);
                         h4 { "By search pass" }
                         table.t {
@@ -615,6 +619,21 @@ fn by_pass(m: &Model, cutoff: f64, block_t: f64) -> Vec<(&'static str, usize, f6
             (label, n, t, if t > 0.0 { gt / t } else { 0.0 }, how)
         })
         .collect()
+}
+
+/// What the vein domain did: its threshold, the vein's share and the top-cut.
+fn vein_note(m: &Model) -> String {
+    let s: Vec<f64> = m.share.iter().flatten().copied().collect();
+    let mean = s.iter().sum::<f64>() / (s.len().max(1) as f64);
+    let cap = match m.cap {
+        Some(c) => format!("vein composites are capped at {c:.2} g/t, their 97.5th percentile."),
+        None => "none: the vein composites are too few or not skewed enough to need one.".into(),
+    };
+    format!(
+        "Vein domain (E42): composites at or above {:.2} g/t are vein. The vein fills {:.0}% of the estimated rock; each block mixes the vein's grade and the grade of the rock around it by the vein's share of the block. Top-cut: {cap}",
+        crate::project::VEIN_G_T,
+        mean * 100.0
+    )
 }
 
 fn method_compare(m: &Model, cutoff: f64, block_t: f64) -> (String, Option<(f64, f64)>) {
@@ -922,6 +941,20 @@ mod tests {
             .contains("a discovery. Next"));
         let h = page(&p, &q(&[("bar", "1000000")])).into_string();
         assert!(h.contains("no discovery yet"));
+    }
+
+    #[test]
+    fn the_vein_domain_is_a_third_estimator() {
+        let p = Project::demo();
+        let h = page(&p, &q(&[("est", "vein")])).into_string();
+        assert!(h.contains(r#"value="vein" checked"#));
+        let m = p.model_with(Method::Vein);
+        assert!(h.contains(&vein_note(&m)));
+        assert!(h.contains("Top-cut: none") || h.contains("are capped at"));
+        assert!(h.contains("By search pass"));
+        assert!(!page(&p, &q(&[]))
+            .into_string()
+            .contains("Vein domain (E42)"));
     }
 
     #[test]

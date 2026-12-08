@@ -249,6 +249,14 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   where a 3 to 6 m vein in 20 m blocks spreads new high grades into poorer blocks. The card says
   so. E42 needs a vein domain, and H13 is its yardstick. E11's save and open is in; S6a needs no
   more of the block store.
+- **Vein domain result (H14):** the Exploration page offers a vein domain as a third estimator.
+  A 2 m composite at or above 0.46 g/t is vein; the vein's share of each block is kriged from 0/1
+  flags on their own variogram, and the vein and the rock around it are kriged apart. The classes
+  stay kriging's. On 87 sample districts it beats kriging: median error 7% against 12% with no
+  new holes, 14% against 18% after the deck's five holes, and P50 is 1.04 times the truth against
+  1.12. It fails its pre-registered mark, because the deck's holes still make its estimate worse.
+  The top-cut never applied: no district's vein grades were skewed enough. Kriging stays the
+  default until the owner decides. Density by regolith waits for a density table to test it on.
 
 ### J7 · Metallurgical test work
 
@@ -314,7 +322,7 @@ its tolerance is frozen.
 | E39 | Stream catchments | Upstream catchment of each sample; source size from dilution | Stream samples, Copernicus DEM | Hawkes 1976, *Journal of Geochemical Exploration* 6; D8 flow against a reference tool's output | 90 m DEM under canopy | M |
 | E40 | Drill planner | Collar, azimuth, dip, length and true width; REE auger grid and depth | Target geometry, E6 depth | Exact geometry; Selinsing hole orientations | Assumes a planar target | S |
 | E41 | Discovery test | Intercepts against break-even cut-off and gram-metres; missing disclosure items | E9 intercepts, E24 costs, QA/QC | Break-even cut-off formula; JORC 2012 Table 1 item list | A checklist, not a sign-off | S |
-| E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
+| E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith (later) | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
 | E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; proven on the sample district | Screening only | M |
 | E44 | REE leach method | In-situ, heap or tank leach; groundwater risk flag | Profile, slope, groundwater depth, desorption | Published ion-adsorption clay pilots | Weak public references | M |
 | E45 | Sample district | Simulated licences with hidden truth that answer every field request, at a cost | Seed, deposit model | Pre-registered, like Proofs A–G | See below | L |
@@ -387,7 +395,7 @@ commodities in the same slice.
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
-| S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13) | E11 from the other session | L |
+| S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13); S6b, the vein domain and top-cut (H14). Density waits | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
 

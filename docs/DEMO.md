@@ -48,7 +48,8 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J6.1 | The deposit with its range | `/exploration` | `How wide the range is` | synthetic |
 | J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | synthetic |
 | J6.3 | The next five holes, and when to stop | `/exploration/classes` | `The next five holes` | synthetic |
-| J6.4 | Domains, top-cut and density | — | `top-cut` | missing |
+| J6.4 | A vein domain and a top-cut | `/exploration?est=vein` | `Vein domain (E42)` | synthetic |
+| J6.5 | Density by regolith | — | `density by regolith` | missing |
 | J7.1 | A new company's Processing says what to test first | `/processing` | `No test work yet` | real |
 | J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | synthetic |
 | J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | synthetic |
@@ -71,3 +72,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H11 | E39 stream samples on the 200 sample districts: signal, follow-up and false alarms | `/engines/stream-catchments` | `Stream catchments: do streams lead to the gold` | real |
 | H12 | E40 scout fence and E41 discovery test on the 200 sample districts | `/engines/scout` | `Scout drilling: do four holes find the gold` | real |
 | H13 | The next five holes against five at random on the 200 sample districts | `/engines/infill` | `The next five holes: do they teach the most` | real |
+| H14 | The vein domain against kriging on the 200 sample districts | `/engines/vein` | `The vein domain: does it make the ounces more accurate` | real |

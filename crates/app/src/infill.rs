@@ -155,12 +155,12 @@ pub fn upgraded(before: &Model, after: &Model, cutoff: f64, rules: &[Rule; 3]) -
 }
 
 /// "k of n" from a pinned band.
-fn of(v: &Value) -> String {
+pub(crate) fn of(v: &Value) -> String {
     format!("{} of {}", v["k"], v["n"])
 }
 
 /// A pinned median share as a whole percent.
-fn pct(v: &Value) -> String {
+pub(crate) fn pct(v: &Value) -> String {
     format!("{:.0}%", v.as_f64().unwrap_or(0.0) * 100.0)
 }
 
@@ -280,8 +280,8 @@ pub mod score {
     use mine_deck_platform::SplitMix64;
     use serde_json::{json, Value};
 
-    const CUTOFF: f64 = 0.5;
-    const DENSITY: f64 = 2.6;
+    pub(crate) const CUTOFF: f64 = 0.5;
+    pub(crate) const DENSITY: f64 = 2.6;
 
     pub struct Row {
         /// The district has holes and true gold in the base model's blocks.
@@ -292,7 +292,7 @@ pub mod score {
         pub up: [f64; 2],
     }
 
-    fn p50(m: &Model) -> f64 {
+    pub(crate) fn p50(m: &Model) -> f64 {
         let mut v: Vec<f64> = realisations(m, CUTOFF, DENSITY, 0.08, 0.15)
             .iter()
             .map(|r| r.metal)
@@ -305,13 +305,13 @@ pub mod score {
         }
     }
 
-    fn err(d: &District, m: &Model) -> f64 {
+    pub(crate) fn err(d: &District, m: &Model) -> f64 {
         let truth = crate::sample::score::true_metal(d, m, CUTOFF, DENSITY);
         (p50(m) - truth).abs() / truth
     }
 
     /// Drill the sites from the true ground, as H8's holes are assayed.
-    fn assayed(d: &District, sites: &[Site], r: &mut SplitMix64) -> Vec<HoleData> {
+    pub(crate) fn assayed(d: &District, sites: &[Site], r: &mut SplitMix64) -> Vec<HoleData> {
         sites
             .iter()
             .enumerate()
