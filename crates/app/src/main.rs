@@ -9,6 +9,7 @@
 
 mod claims_page;
 mod data;
+mod deck;
 mod demo;
 mod discovery;
 mod exploration;
@@ -49,6 +50,22 @@ fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String
 async fn home(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
     render(&p, Nav::Deck, "Lipis corridor", journey::page(&p))
+}
+
+/// One step of the journey on the spatial deck.
+async fn step(State(s): State<Shared>, Path(n): Path<usize>) -> Response {
+    let p = s.read().expect("lock");
+    let steps = journey::steps(&p);
+    match n {
+        1 => Html(deck::page(&p, n).into_string()).into_response(),
+        // shortcut: steps 2 to 5 open their old working page until each has its own scene (phase 2).
+        2..=5 => Redirect::to(&deck::tray(&p, n, &steps[n - 1]).href).into_response(),
+        _ => (
+            StatusCode::NOT_FOUND,
+            "There are five steps: /step/1 to /step/5.",
+        )
+            .into_response(),
+    }
 }
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
@@ -347,6 +364,15 @@ async fn main() {
     let state: Shared = Arc::new(RwLock::new(Project::demo()));
     let app = Router::new()
         .route("/", get(home))
+        .route("/step/{n}", get(step))
+        .route(
+            "/scene/corridor.json",
+            get(|| async { json(deck::corridor()) }),
+        )
+        .route(
+            "/assets/deck.js",
+            get(|| async { js(include_str!("deck.js")) }),
+        )
         .route("/engines", get(engines))
         .route("/engines/claims", get(claims))
         .route("/discovery", get(discovery))
@@ -412,6 +438,25 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn steps_one_to_five_exist_and_no_others() {
+        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let ok = step(State(s.clone()), Path(1)).await;
+        assert_eq!(ok.status(), StatusCode::OK);
+        for n in 2..=5 {
+            assert!(step(State(s.clone()), Path(n))
+                .await
+                .status()
+                .is_redirection());
+        }
+        for n in [0, 6, 9] {
+            assert_eq!(
+                step(State(s.clone()), Path(n)).await.status(),
+                StatusCode::NOT_FOUND
+            );
+        }
     }
 
     #[test]

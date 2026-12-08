@@ -30,7 +30,8 @@ Every engine reproduces a published reference to a stated tolerance, runs on rea
 
 ## Operating Context
 
-- Used in client meetings on a laptop or a projected screen, and by the client alone afterwards.
+- Used in client meetings on a laptop or a projected screen, and by the client alone afterwards on a desktop or laptop.
+- Desktop only. There is no mobile or phone layout, and none is planned (decided 8 Dec 2026).
 - One Rust program (axum + maud) serves the whole app at http://127.0.0.1:7878.
 - Malaysia and Southeast Asia, including Sabah and Sarawak. Gold and rare earths first; iron ore, bauxite, tin, sand and silica later.
 - Operating mines (for example Selinsing) are proof that the engines work. They sit under "How we know", never as the default view.

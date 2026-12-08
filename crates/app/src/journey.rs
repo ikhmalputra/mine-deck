@@ -11,8 +11,10 @@ use crate::project::{self, Project};
 use crate::{data, discovery, exploration, peninsula, processing, route_page};
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
-const LON: (f64, f64) = (101.45, 102.05);
-const LAT: (f64, f64) = (4.00, 4.45);
+/// The area the journey opens on.
+pub const AREA: &str = "Lipis corridor, Pahang";
+pub(crate) const LON: (f64, f64) = (101.45, 102.05);
+pub(crate) const LAT: (f64, f64) = (4.00, 4.45);
 /// A target must sit at least this far from any listed site to be new ground.
 const NEW_KM: f64 = 10.0;
 
@@ -552,7 +554,7 @@ fn checklist(p: &Project) -> Markup {
 pub fn page(p: &Project) -> Markup {
     let steps = steps(p);
     html! {
-        h1 { "Lipis corridor, Pahang" }
+        h1 { (AREA) }
         p.lede { "From open data to a decision in five steps. Each step gives an answer, how far to trust it, and the one thing to do next." }
         div.journey {
             @for (i, s) in steps.iter().enumerate() {

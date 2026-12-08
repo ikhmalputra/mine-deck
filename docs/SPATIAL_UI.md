@@ -96,7 +96,7 @@ Every step has a camera, lens and selection, applied the same way from either di
 - `cargo test` and `cargo run -p mine-deck-cli -- check` stay green after every phase.
 - Existing app tests on the journey (10 in `journey.rs`) and routes (12 in `main.rs`) are
   updated, not deleted. A route test proves each old URL redirects to its step.
-- Every phase is opened and looked at in the browser at 1440 x 900 and 390 x 844.
+- Every phase is opened and looked at in the browser at 1440 x 900. There is no mobile layout (decided 8 Dec 2026).
 
 ## Open questions
 
