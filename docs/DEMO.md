@@ -39,7 +39,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J3.4 | HVSR gives the depth to fresh rock | `/discovery?place=tenement` | `passive seismic` | synthetic |
 | J3.5 | Every import chained in the E1 ledger with the hash of its file and table | `/data?tab=log` | `tables match the log` | synthetic |
 | J4.1 | Targets ranked, and where to sample next | `/discovery?place=tenement` | `Ranked targets` | synthetic |
-| J4.2 | The stage gate: the next stage's cost and its chance to pay | — | `stage gate` | missing |
+| J4.2 | The stage gate: the next stage's cost and its chance to pay | `/discovery?place=tenement` | `Stage gate (E37)` | synthetic |
 | J5.1 | A new company's Exploration says what to load first | `/exploration` | `No drill holes yet` | real |
 | J5.2 | The first holes and their intercepts | `/exploration` | `Significant intercepts` | synthetic |
 | J5.3 | The drill planner for the next target | `/discovery?place=tenement` | `Drill plan for T` | synthetic |

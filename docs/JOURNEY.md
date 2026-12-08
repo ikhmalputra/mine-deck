@@ -185,6 +185,10 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **Engines now:** E5 (real on company layers), E7 value of information (real).
 - **New:** E37 stage gates. E37 gives the cost of the next stage and the chance it pays, so the
   company can compare more surface work with first drilling.
+- **E37 result:** the gate sits on the drill plan: the fence's metres times the Processing
+  page's drilling cost (US$150/m), and H12's chance of a discovery, 89% (81–94%) on the sample
+  districts. Costs are in US$; the deck has no exchange rate yet. The Kreuzer decision tree with
+  E7 at each node is not built: step 5 already values more drilling with E7.
 - **Answer on screen:** "Drill target A first: four holes, 600 m, about RM X. The chance of a
   significant intercept is Y%."
 - **How we know:** the rank of the hidden deposit on the sample district. E5 has no published
@@ -374,7 +378,7 @@ commodities in the same slice.
 | S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
-| S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12) | S4 | M |
+| S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |

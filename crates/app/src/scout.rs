@@ -85,7 +85,16 @@ pub fn plan_card(p: &Project, rank: usize, target: (f64, f64)) -> Markup {
                 Some(d) => {
                     @let s = crate::sample::nearest_shear(d, target.0, target.1);
                     @let holes = plan(&s, target);
-                    p.small { (holes.len()) " holes, one on each section 80 m apart across the nearest mapped shear (strike " (format!("{:03.0}", s.strike())) "°, dip " (format!("{:.0}", s.dip_deg)) "°). Each is aimed to cut the shear " (DEPTH) " m below its collar: " (format!("{:.0}", holes.iter().map(|h| h.length).sum::<f64>())) " m in all." }
+                    @let metres: f64 = holes.iter().map(|h| h.length).sum();
+                    @let rate = crate::processing::Settings::for_project(p, &HashMap::new()).drill_usd_m;
+                    @let chance = &r["discovery_named"];
+                    p.ans {
+                        b { "Stage gate (E37): " }
+                        "Drill T" (rank) " first: " (holes.len()) " holes, " (format!("{metres:.0}")) " m, about " (crate::processing::money(metres * rate)) " at US$" (format!("{rate:.0}")) "/m. "
+                        "The chance of a discovery is " (format!("{:.0}%", chance["k"].as_f64().unwrap_or(0.0) / chance["n"].as_f64().unwrap_or(1.0).max(1.0) * 100.0))
+                        " (" (format!("{:.0}–{:.0}%", chance["lo"].as_f64().unwrap_or(0.0) * 100.0, chance["hi"].as_f64().unwrap_or(0.0) * 100.0)) ") on the simulated licences (H12). Real ground has unmapped and barren shears, so expect less."
+                    }
+                    p.small { (holes.len()) " holes, one on each section 80 m apart across the nearest mapped shear (strike " (format!("{:03.0}", s.strike())) "°, dip " (format!("{:.0}", s.dip_deg)) "°). Each is aimed to cut the shear " (DEPTH) " m below its collar: " (format!("{metres:.0}")) " m in all." }
                     table.t {
                         thead { tr { th { "Hole" } th.n { "East" } th.n { "North" } th.n { "Azimuth" } th.n { "Dip" } th.n { "Length" } th.n { "Down the hole to shear" } th.n { "True width" } } }
                         tbody { @for (k, h) in holes.iter().enumerate() {
@@ -437,6 +446,17 @@ mod tests {
         }
         let metres: f64 = holes.iter().map(|h| h.length).sum();
         assert!(h.contains(&format!("{metres:.0} m in all")));
+        // The gate: the fence's cost at the Processing page's rate, and H12's chance.
+        let rate = crate::processing::Settings::from(&HashMap::new()).drill_usd_m;
+        let r = result();
+        let k = r["discovery_named"]["k"].as_f64().unwrap();
+        let n = r["discovery_named"]["n"].as_f64().unwrap();
+        let gate = format!(
+            "Drill T3 first: 4 holes, {metres:.0} m, about {} at US${rate:.0}/m. The chance of a discovery is {:.0}%",
+            crate::processing::money(metres * rate),
+            k / n * 100.0
+        );
+        assert!(h.contains(&gate), "{gate}");
         let none = plan_card(&Project::company(), 1, t).into_string();
         assert!(none.contains("cannot plan holes on your ground") && !none.contains("P1"));
     }
