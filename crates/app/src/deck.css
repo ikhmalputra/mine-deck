@@ -38,50 +38,74 @@ a { color: inherit; text-underline-offset: 3px; }
   text-shadow: 0 1px 2px var(--ink), 0 0 6px var(--ink); padding-left: 10px; margin-top: -9px; }
 .lbl.target { font-family: var(--display); font-size: 17px; letter-spacing: .04em; text-transform: uppercase; color: var(--rust-hi); }
 
-.panel, .title, .lens, .rail, .legend, .cam {
+.lbl.site { font-size: 14px; }
+.lbl.dot { padding: 0; width: 7px; height: 7px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--core); box-shadow: 0 0 0 2px var(--ink); }
+
+.title, .lens, .cam, .strip, .rail, .drawer {
   position: fixed; background: rgba(36, 35, 33, .94); border: 1px solid #5d584f; border-radius: 3px;
   box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
 }
+/* The strip and the rail sit on a shared bottom band; the strip above the rail. */
+:root { --rail-h: 92px; --strip-b: calc(var(--edge) + var(--rail-h) + 10px); }
 
-.title { left: var(--edge); top: var(--edge); padding: 12px 16px; max-width: 360px; }
-.title h1 { font: 700 26px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
-.title p { margin-top: 4px; }
+.title { left: var(--edge); top: var(--edge); padding: 10px 14px; max-width: 360px; }
+.title h1 { font: 700 22px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.title p { margin-top: 3px; color: var(--dim); }
 .tag { display: inline-block; margin-top: 8px; padding: 2px 8px; border: 1px dashed var(--tray); color: var(--dim); font-size: 13px; }
 
-.lens { right: var(--edge); top: var(--edge); display: flex; gap: 4px; padding: 4px; }
+/* Lens and legend: one panel, top right. */
+.lens { right: var(--edge); top: var(--edge); width: 300px; padding: 4px 4px 12px; }
+.pick { display: flex; gap: 4px; margin-bottom: 10px; }
 .lens button, .cam button { font: inherit; font-weight: 600; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 2px; padding: 7px 14px; cursor: pointer; }
+.pick button { flex: 1; }
 .lens button:hover, .cam button:hover { border-color: var(--tray); color: var(--core); }
 .lens button[aria-pressed="true"] { background: var(--core); color: var(--ink); }
+.ramp { height: 12px; margin: 0 10px; border: 1px solid var(--tray); background: linear-gradient(90deg, #2f2e2b, #6e6a62 45%, #c9c2b3 75%, var(--rust)); }
+.ends { display: flex; justify-content: space-between; font-size: 13px; margin: 3px 10px 0; }
+.unsure { display: flex; align-items: center; gap: 8px; margin: 10px 10px 0; font-size: 13px; line-height: 1.35; color: var(--dim); }
+.unsure i { flex: none; width: 30px; height: 12px; border: 1px solid var(--tray); background: #5e5a53; }
+body[data-lens="sure"] .ramp { background: linear-gradient(90deg, #4a4843, var(--tray) 50%, var(--core)); }
+body[data-lens="sure"] .unsure { visibility: hidden; }
 
-/* The answer card: a tray's label card, pale, with a rust head. */
-/* Hung under the lens and kept clear of the legend: a centred card ran into it once the answer grew. */
-.card { position: fixed; right: var(--edge); top: calc(var(--edge) + 60px); max-height: calc(100vh - var(--edge) - 60px - 220px); overflow-y: auto; width: min(400px, calc(100vw - 2 * var(--edge)));
-  background: var(--core); color: var(--ink); border-radius: 3px; box-shadow: 0 10px 32px rgba(0, 0, 0, .5); }
-.card header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--rust); border-radius: 3px 3px 0 0; }
-.card header .num { font-size: 40px; line-height: 1; color: var(--ink); }
-.card h2 { font: 700 22px/1.05 var(--display); letter-spacing: .03em; text-transform: uppercase; }
-.card .basis { margin-left: auto; font-size: 13px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--ink); border-radius: 2px; }
-.card dl { padding: 6px 18px 4px; }
-.card dt { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--label); margin: 12px 0 3px; }
-.card dd { font-size: 15px; }
-.card .ans { font: 700 22px/1.15 var(--display); letter-spacing: .01em; }
-.card .conf b { display: inline-block; background: var(--char); color: var(--core); padding: 0 8px; margin-right: 4px; border-radius: 2px; text-transform: capitalize; }
-.card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 18px; }
-.go { background: var(--rust); color: var(--ink); text-decoration: none; font-weight: 700; font-size: 16px; padding: 10px 18px; border-radius: 2px; }
+.cam { right: var(--edge); top: calc(var(--edge) + 150px); display: flex; gap: 4px; padding: 4px; }
+.cam button { min-width: 36px; padding: 6px 10px; }
+
+/* The answer strip: the step's answer in one line, the rest behind Why. */
+.strip { left: var(--edge); right: var(--edge); bottom: var(--strip-b); display: flex; align-items: center; gap: 16px; padding: 10px 12px 10px 18px; }
+.strip .num { font-size: 34px; line-height: 1; color: var(--rust-hi); }
+.strip .ans { flex: 1; min-width: 0; font: 700 21px/1.2 var(--display); letter-spacing: .01em; }
+.strip .conf { flex: none; font-weight: 700; font-size: 13px; text-transform: uppercase; letter-spacing: .08em; padding: 2px 9px; border-radius: 2px; background: var(--core); color: var(--ink); }
+.why { flex: none; font: inherit; font-weight: 600; color: var(--core); background: none; border: 1px solid var(--tray); border-radius: 2px; padding: 8px 16px; cursor: pointer; }
+.why:hover, .why[aria-expanded="true"] { border-color: var(--core); background: rgba(216, 210, 196, .1); }
+.go { flex: none; background: var(--rust); color: var(--ink); text-decoration: none; font-weight: 700; font-size: 16px; padding: 9px 18px; border-radius: 2px; }
 .go:hover { background: var(--rust-hi); }
-.how { color: var(--blue); font-weight: 600; }
-.card :focus-visible { outline-color: var(--ink); }
 
-/* The rail: five core trays. Done is solid, waiting is dashed. */
-.rail { left: var(--edge); bottom: var(--edge); padding: 10px; max-width: calc(100vw - 2 * var(--edge) - 340px); }
-.rail ol { list-style: none; display: flex; gap: 10px; }
-.tray a { display: block; width: 172px; height: 100%; padding: 6px 8px 8px; border: 1px solid #5d584f; border-radius: 2px; text-decoration: none; color: var(--dim); }
+/* The Why drawer: the whole case, on a pale core card, closed at first. */
+.drawer { right: var(--edge); top: var(--edge); bottom: calc(var(--strip-b) + 74px); width: 420px; overflow-y: auto; background: var(--core); color: var(--ink); border-color: var(--core); z-index: 2; }
+.drawer[hidden] { display: none; }
+.drawer header { position: sticky; top: 0; display: flex; align-items: center; gap: 12px; padding: 10px 10px 10px 18px; background: var(--rust); }
+.drawer h2 { font: 700 20px/1.05 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.drawer .basis { margin-left: auto; font-size: 13px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--ink); border-radius: 2px; }
+.shut { font: 700 22px/1 var(--display); color: var(--ink); background: none; border: 0; width: 32px; height: 32px; cursor: pointer; }
+.drawer dl { padding: 4px 18px; }
+.drawer dt { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--label); margin: 14px 0 3px; }
+.drawer .full { font: 700 19px/1.2 var(--display); }
+.drawer .conf b { display: inline-block; background: var(--char); color: var(--core); padding: 0 8px; margin-right: 4px; border-radius: 2px; text-transform: capitalize; }
+.drawer .src { font-size: 13px; color: var(--label); }
+.how { display: inline-block; margin: 14px 18px 18px; color: var(--blue); font-weight: 600; }
+.drawer :focus-visible { outline-color: var(--ink); }
+
+/* The rail: five core trays across the bottom. Done is solid, waiting is dashed. */
+.rail { left: var(--edge); right: var(--edge); bottom: var(--edge); height: var(--rail-h); padding: 10px; }
+.rail ol { list-style: none; display: flex; gap: 10px; height: 100%; }
+.tray { flex: 1; min-width: 0; }
+.tray a { display: block; height: 100%; padding: 6px 8px 8px; border: 1px solid #5d584f; border-radius: 2px; text-decoration: none; color: var(--dim); }
 .tray a:hover { border-color: var(--tray); color: var(--core); }
 .tray .top { display: flex; align-items: baseline; gap: 7px; }
-.tray .top .num { font-size: 26px; line-height: 1; }
+.tray .top .num { font-size: 24px; line-height: 1; }
 .tray .top span { font-weight: 600; color: var(--core); font-size: 14px; line-height: 1.15; }
-.tray em { display: block; font-style: normal; font-size: 13px; margin: 3px 0 6px; }
-.slot { display: flex; gap: 2px; height: 16px; padding: 2px; border: 2px solid #5d584f; background: var(--shed); border-radius: 2px; }
+.tray em { display: block; font-style: normal; font-size: 13px; margin: 2px 0 5px; }
+.slot { display: flex; gap: 2px; height: 14px; padding: 2px; border: 2px solid #5d584f; background: var(--shed); border-radius: 2px; }
 .slot i { flex: 1; }
 .waiting .slot { border-style: dashed; }
 .preview .top span { color: var(--dim); }
@@ -91,18 +115,6 @@ a { color: inherit; text-underline-offset: 3px; }
 .slot i.on:nth-child(3n+1) { background: var(--rust); }
 .slot i.on:nth-child(3n+2) { background: var(--core); }
 .slot i.on:nth-child(3n) { background: #3b6e8f; }
-
-.legend { right: var(--edge); bottom: calc(var(--edge) + 58px); width: 300px; padding: 12px 14px; }
-.legend h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); margin-bottom: 8px; }
-.ramp { height: 14px; border: 1px solid var(--tray); background: linear-gradient(90deg, #2f2e2b, #6e6a62 45%, #c9c2b3 75%, var(--rust)); }
-.ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 3px; }
-.unsure { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--dim); }
-.unsure i { width: 34px; height: 14px; border: 1px solid var(--tray); background: #5e5a53; }
-body[data-lens="sure"] .ramp { background: linear-gradient(90deg, #4a4843, var(--tray) 50%, var(--core)); }
-body[data-lens="sure"] .unsure { display: none; }
-
-.cam { right: var(--edge); bottom: var(--edge); display: flex; gap: 4px; padding: 4px; }
-.cam button { min-width: 36px; }
 
 .nogl #scene-desc { position: fixed; left: var(--edge); top: 140px; width: auto; height: auto; clip-path: none; white-space: normal; max-width: 420px; }
 

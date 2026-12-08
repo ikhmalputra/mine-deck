@@ -33,22 +33,23 @@ Picked from two rolled hands on the impeccable decision page. Sketch:
 
 ## Screen layout
 
-The sketch decides the composition. The research decides the behaviour. Where they differ, the
-sketch wins on position and the research wins on behaviour.
+Ikhmal picked option A on 8 Dec 2026: the ground fills the screen, and the answer is one strip.
+Phase 1 put a small tile of ground in a dark void with six panels round it. That read as a dashboard
+with a picture in it. Option A replaces it.
 
 | Region | Where | What |
 |---|---|---|
-| Scene | Whole viewport | The ground in 3-D, one lens at a time |
-| Title block | Top left | Mine Deck, project name, a persistent "Demo data" label |
-| Lens switch | Top right | One lens at a time; the step picks the default |
-| Answer card | Floats beside the step's target, never over it | Decision, confidence (words and numbers), next action, "How we know" |
-| Tray rail | Bottom left | Five steps: done, current, ready, waiting on you (names the missing input), preview |
-| Legend | Bottom right, above the drawer tab | Legend for the active lens, with the uncertainty key |
-| Inspector | Right | Closed until you select something; Esc closes |
-| Evidence drawer | Bottom, slides up | How we know (engine proof, Selinsing as proof), Data tables and edits, QA/QC, Change log |
-| Camera buttons | Bottom right | Orbit, zoom, "Fit this step", north, scale (WCAG 2.5.7) |
+| Scene | Whole viewport, edge to edge | All of Malaysia in 3-D. Fine ground near the target, coarse ground elsewhere, in one mesh |
+| Opening shot | Scene | The camera starts on all of Malaysia, then flies to the target. Reduced motion cuts straight to the target |
+| Title block | Top left | Mine Deck, the place, a "Demo data" label when one applies |
+| Lens and legend | Top right, one panel | The lens switch, the ramp for that lens and the grey key |
+| Camera buttons | Right edge, under the legend | Zoom in, zoom out, "Fit this step", "All Malaysia" |
+| Answer strip | Bottom, full width, above the rail | Step number, the short answer, the confidence word, "Why", and the next step |
+| Why drawer | Right, closed at first | The full answer, the confidence reason, the next action, the source, "How we know". Esc closes |
+| Tray rail | Bottom, full width | Five steps: done, current, waiting on you, preview |
 
-At most three panels are open at once: answer card, inspector and drawer.
+The target always sits in the open ground above the strip, until you move the camera.
+At most two panels cover the ground at once: the answer strip and the Why drawer.
 
 ## The five steps
 
