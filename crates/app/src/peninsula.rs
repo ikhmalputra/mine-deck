@@ -699,7 +699,7 @@ mod tests {
         assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
         // A person places the spot by its state, not by its coordinates.
         let say = crate::journey::where_to_test().answer;
-        assert!(say.contains("101.688°E in Pahang,"), "{say}");
+        assert!(say.contains("102.312°E in Negeri Sembilan,"), "{say}");
         assert!(section().into_string().contains("<th>State</th>"));
     }
 

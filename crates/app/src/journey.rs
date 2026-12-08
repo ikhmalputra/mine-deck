@@ -14,9 +14,6 @@ use crate::{
     route_page, space,
 };
 
-/// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
-const LON: (f64, f64) = (101.45, 102.05);
-const LAT: (f64, f64) = (4.00, 4.45);
 /// A target must sit at least this far from any listed site to be new ground.
 const NEW_KM: f64 = 10.0;
 /// Fewest holes for an estimate: the spread of grade must be fitted in two
@@ -42,7 +39,7 @@ pub struct Step {
     pub inputs: &'static [&'static str],
 }
 
-/// The best untested ground in the corridor.
+/// The best untested ground in Malaysia.
 pub struct Target {
     pub lon: f64,
     pub lat: f64,
@@ -51,6 +48,8 @@ pub struct Target {
     pub near_km: f64,
     /// Compass direction from the nearest site to the target.
     pub bearing: &'static str,
+    /// On the peninsula, where the model learned and was tested.
+    pub peninsula: bool,
 }
 
 /// The compass word from one point to another, both in east and north km.
@@ -76,60 +75,69 @@ pub fn target() -> Target {
     target_beyond(NEW_KM)
 }
 
-/// The best-ranked corridor cell at least `min_km` from every listed site.
+/// The best-ranked cell in Malaysia at least `min_km` from every listed
+/// site, among cells where the model applies. Ranks are within each region.
 fn target_beyond(min_km: f64) -> Target {
     let m = peninsula::model();
-    let site_km: Vec<_> = m
-        .sites
-        .iter()
-        .map(|s| peninsula::km(s.lon, s.lat))
-        .collect();
-    m.cells
-        .iter()
-        .zip(&m.rank)
-        .filter(|(c, _)| (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat))
-        .filter_map(|(c, &rank)| {
-            let p = peninsula::km(c.lon, c.lat);
-            let (k, d) = site_km
+    let sites: Vec<_> = m.sites.iter().chain(&m.east_sites).collect();
+    let site_km: Vec<_> = sites.iter().map(|s| peninsula::km(s.lon, s.lat)).collect();
+    let (k, s, d) = pick(&m.cells, &m.rank, &m.inside, &site_km, min_km)
+        .expect("Malaysia has modelled land away from known sites");
+    let c = &m.cells[k];
+    Target {
+        lon: c.lon,
+        lat: c.lat,
+        rank: m.rank[k],
+        near: sites[s].name.clone(),
+        near_km: d,
+        bearing: bearing(site_km[s], peninsula::km(c.lon, c.lat)),
+        peninsula: c.train,
+    }
+}
+
+/// The cell, its nearest site and the distance: the lowest rank among cells
+/// where the model applies and no site is within `min_km`. Equal ranks go to
+/// the peninsula, where the model was tested.
+fn pick(
+    cells: &[peninsula::Cell],
+    rank: &[f64],
+    inside: &[bool],
+    site_km: &[(f64, f64)],
+    min_km: f64,
+) -> Option<(usize, usize, f64)> {
+    (0..cells.len())
+        .filter(|&k| inside[k])
+        .filter_map(|k| {
+            let p = peninsula::km(cells[k].lon, cells[k].lat);
+            let (s, d) = site_km
                 .iter()
                 .map(|q| (q.0 - p.0).hypot(q.1 - p.1))
                 .enumerate()
                 .min_by(|a, b| a.1.total_cmp(&b.1))?;
-            let q = site_km[k];
-            (d >= min_km).then(|| Target {
-                lon: c.lon,
-                lat: c.lat,
-                rank,
-                near: m.sites[k].name.clone(),
-                near_km: d,
-                bearing: bearing(q, p),
-            })
+            (d >= min_km).then_some((k, s, d))
         })
-        .min_by(|a, b| a.rank.total_cmp(&b.rank))
-        .expect("the corridor has land away from known sites")
+        .min_by(|a, b| {
+            rank[a.0]
+                .total_cmp(&rank[b.0])
+                .then(cells[b.0].train.cmp(&cells[a.0].train))
+        })
 }
 
 pub struct ReeTarget {
     pub cell: usize,
     pub lon: f64,
     pub lat: f64,
-    /// Corridor cells scoring 0.5 or more on E36, and all corridor cells.
+    /// Cells scoring 0.5 or more on E36, and all land cells.
     pub fits: usize,
     pub of: usize,
 }
 
-/// The corridor cell with the best E36 score; among equal scores, the least
-/// relief, where weathering is deepest.
+/// The cell in Malaysia with the best E36 score; among equal scores, the
+/// least relief, where weathering is deepest.
 pub fn ree_target() -> Option<ReeTarget> {
     let m = peninsula::model();
     let sc = ree_score::scores();
-    let corridor: Vec<usize> = (0..m.cells.len())
-        .filter(|&k| {
-            let c = &m.cells[k];
-            (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat)
-        })
-        .collect();
-    let best = *corridor.iter().max_by(|&&a, &&b| {
+    let best = (0..m.cells.len()).max_by(|&a, &b| {
         sc[a]
             .total_cmp(&sc[b])
             .then(m.cells[b].x[2].total_cmp(&m.cells[a].x[2]))
@@ -138,11 +146,8 @@ pub fn ree_target() -> Option<ReeTarget> {
         cell: best,
         lon: m.cells[best].lon,
         lat: m.cells[best].lat,
-        fits: corridor
-            .iter()
-            .filter(|&&k| sc[k] >= ree_score::HIGH)
-            .count(),
-        of: corridor.len(),
+        fits: sc.iter().filter(|&&v| v >= ree_score::HIGH).count(),
+        of: m.cells.len(),
     })
 }
 
@@ -156,16 +161,17 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
             Step {
                 title: "Where to test",
                 answer: format!(
-                    "Test the ground at {:.3}°N {:.3}°E. It scores {:.2} of 1 for rare-earth clay: granite with a mean slope of {:.0}° and the most subdued relief among the corridor's best. {} of the corridor's {} cells score 0.5 or more.",
-                    t.lat, t.lon, ree_score::scores()[t.cell], c.x[1], t.fits, t.of
+                    "Test the ground at {:.3}°N {:.3}°E{}. It scores {:.2} of 1 for rare-earth clay: granite with a mean slope of {:.0}° and the most subdued relief of Malaysia's best-scoring ground. {} of Malaysia's {} land cells score 0.5 or more.",
+                    t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), ree_score::scores()[t.cell], c.x[1], t.fits, t.of
                 ),
                 confidence: Confidence {
                     level: "low",
                     reason: format!(
-                        "The score agrees with JMG's state areas (rank correlation {:.2}), but near JMG's six follow-up sites an average {:.0}% of the peninsula scores as high, and {} of the six are in its best 20%. It narrows the region; only the auger finds the spot.",
+                        "The score agrees with JMG's state areas (rank correlation {:.2}), but near JMG's six follow-up sites an average {:.0}% of the peninsula scores as high, and {} of the six are in its best 20%. It narrows the region; only the auger finds the spot.{}",
                         r["spearman"].as_f64().unwrap_or(f64::NAN),
                         r["mean_rank"].as_f64().unwrap_or(f64::NAN) * 100.0,
-                        r["in_top_20"]
+                        r["in_top_20"],
+                        if c.train { "" } else { " No JMG site in Sabah or Sarawak checks the score there." }
                     ),
                 },
                 next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in the Data centre.".into(),
@@ -176,12 +182,12 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
         }
         None => Step {
             title: "Where to test",
-            answer: "No ground in the corridor scores for rare-earth clay.".into(),
+            answer: "No ground in Malaysia scores for rare-earth clay.".into(),
             confidence: Confidence {
                 level: "low",
                 reason: "The score found no ground.".into(),
             },
-            next: "Widen the search beyond the corridor.".into(),
+            next: "Check the geology and terrain data: every land cell scored zero.".into(),
             source: "E36 rare-earth score".into(),
             working: "/discovery",
             inputs: &[],
@@ -407,6 +413,15 @@ fn level(p_guess: f64) -> &'static str {
     }
 }
 
+/// The region a target's rank is counted in.
+pub fn region(t: &Target) -> &'static str {
+    if t.peninsula {
+        "Peninsular Malaysia"
+    } else {
+        "Sabah and Sarawak"
+    }
+}
+
 pub fn where_to_test() -> Step {
     let m = peninsula::model();
     let t = target();
@@ -417,17 +432,24 @@ pub fn where_to_test() -> Step {
     Step {
         title: "Where to test",
         answer: format!(
-            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of Peninsular Malaysia for gold, and no listed site is nearer.",
-            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0)
+            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer.",
+            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0), region(&t)
         ),
-        confidence: Confidence {
-            // Judged at the weakest place the suture line could be.
-            level: level(binomial_tail(low, n, 0.2)),
-            reason: format!(
-                "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; guessing does that well {:.0}% of the time. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
-                pg * 100.0,
-                peninsula::SUTURE_ERROR_KM
-            ),
+        confidence: if t.peninsula {
+            Confidence {
+                // Judged at the weakest place the suture line could be.
+                level: level(binomial_tail(low, n, 0.2)),
+                reason: format!(
+                    "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; guessing does that well {:.0}% of the time. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
+                    pg * 100.0,
+                    peninsula::SUTURE_ERROR_KM
+                ),
+            }
+        } else {
+            Confidence {
+                level: "low",
+                reason: "The model learned on the peninsula and was tested there. No hidden-site test covers Sabah and Sarawak, so the map is a lead, not a find.".into(),
+            }
         },
         next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in the Data centre.".into(),
         source: format!(
@@ -1170,14 +1192,70 @@ mod tests {
     }
 
     #[test]
-    fn the_target_is_new_ground_inside_the_corridor() {
+    fn the_target_is_the_best_new_ground_in_all_of_malaysia() {
+        let m = peninsula::model();
         let t = target();
-        assert!((LON.0..=LON.1).contains(&t.lon) && (LAT.0..=LAT.1).contains(&t.lat));
         assert!(t.near_km >= NEW_KM, "{} km from {}", t.near_km, t.near);
-        assert!(t.rank < 0.5, "rank {}", t.rank);
-        // A wider ring must push the target further out.
-        let far = target_beyond(25.0);
-        assert!(far.near_km >= 25.0, "{} km from {}", far.near_km, far.near);
+        // Every modelled cell counts, Sabah and Sarawak too, but only where the model applies.
+        let all_km: Vec<_> = m
+            .sites
+            .iter()
+            .chain(&m.east_sites)
+            .map(|s| peninsula::km(s.lon, s.lat))
+            .collect();
+        let best = (0..m.cells.len())
+            .filter(|&k| m.inside[k])
+            .filter(|&k| {
+                let p = peninsula::km(m.cells[k].lon, m.cells[k].lat);
+                all_km
+                    .iter()
+                    .all(|q| (q.0 - p.0).hypot(q.1 - p.1) >= NEW_KM)
+            })
+            .map(|k| m.rank[k])
+            .fold(f64::MAX, f64::min);
+        assert_eq!(t.rank, best);
+        // A wider ring must push the target further out, from Borneo's sites too.
+        for ring in [25.0, 150.0] {
+            let far = target_beyond(ring);
+            let p = peninsula::km(far.lon, far.lat);
+            let nearest = all_km
+                .iter()
+                .map(|q| (q.0 - p.0).hypot(q.1 - p.1))
+                .fold(f64::MAX, f64::min);
+            assert!(nearest >= ring, "{nearest} km from a site, ring {ring}");
+            // The site named is the nearest of all, Sabah and Sarawak included.
+            assert!(
+                (nearest - far.near_km).abs() < 1e-9,
+                "{} not nearest",
+                far.near
+            );
+        }
+    }
+
+    #[test]
+    fn the_pick_skips_ground_the_model_does_not_cover_or_a_site_already_holds() {
+        let cell = |lon: f64, lat: f64, train: bool| peninsula::Cell {
+            i: 0,
+            j: 0,
+            lon,
+            lat,
+            x: vec![],
+            mag_missing: false,
+            train,
+        };
+        // 0: best rank, outside the model's area. 1: in Sarawak, 1 km from a site.
+        // 2 and 3: equal rank, Sarawak first, then the peninsula.
+        let cells = [
+            cell(102.0, 4.0, true),
+            cell(110.0, 2.0, false),
+            cell(111.0, 2.5, false),
+            cell(103.0, 4.5, true),
+        ];
+        let rank = [0.0, 0.01, 0.05, 0.05];
+        let inside = [false, true, true, true];
+        let sites = [peninsula::km(110.0, 2.009)];
+        let (k, s, d) = pick(&cells, &rank, &inside, &sites, NEW_KM).unwrap();
+        assert_eq!((k, s), (3, 0), "{d}");
     }
 
     #[test]
@@ -1253,20 +1331,12 @@ mod tests {
         // E36 ranks JMG's sites no better than a third of the peninsula, so step 1 stays low.
         assert_eq!(s[0].confidence.level, "low");
         assert!(s[0].source.contains("E36"), "{}", s[0].source);
-        let t = ree_target().expect("granite on gentle slopes in the corridor");
+        let t = ree_target().expect("gentle granite somewhere in Malaysia");
         let m = peninsula::model();
         let sc = ree_score::scores();
-        let corridor = |k: &usize| {
-            let c = &m.cells[*k];
-            (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat)
-        };
-        let top = (0..m.cells.len())
-            .filter(corridor)
-            .map(|k| sc[k])
-            .fold(f64::MIN, f64::max);
-        assert_eq!(sc[t.cell], top, "not the corridor's best score");
+        let top = sc.iter().copied().fold(f64::MIN, f64::max);
+        assert_eq!(sc[t.cell], top, "not the best score in Malaysia");
         let least = (0..m.cells.len())
-            .filter(corridor)
             .filter(|&k| sc[k] == top)
             .map(|k| m.cells[k].x[2])
             .fold(f64::MAX, f64::min);
@@ -1274,13 +1344,8 @@ mod tests {
             m.cells[t.cell].x[2], least,
             "ties not broken by least relief"
         );
-        assert_eq!(
-            t.fits,
-            (0..m.cells.len())
-                .filter(corridor)
-                .filter(|&k| sc[k] >= ree_score::HIGH)
-                .count()
-        );
+        assert_eq!(t.fits, sc.iter().filter(|&&v| v >= ree_score::HIGH).count());
+        assert_eq!(t.of, m.cells.len());
         assert!(
             s[0].answer
                 .contains(&format!("{:.3}°N {:.3}°E", t.lat, t.lon)),

@@ -157,8 +157,9 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
     } else {
         let t = journey::target();
         let why = format!(
-            "The model puts it in the best {:.0}% of Peninsular Malaysia for gold, and no listed site is nearer than {}.",
+            "The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer than {}.",
             (t.rank * 100.0).max(1.0),
+            journey::region(&t),
             t.near
         );
         (Some((t.lon, t.lat)), why)
@@ -177,7 +178,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                 h1 { "Test this spot first" }
                 @if let Some((lon, lat)) = spot {
                     p.where {
-                        (format!("{lat:.3}°N {lon:.3}°E, {}", states::at(lon, lat).unwrap_or("Pahang")))
+                        (format!("{lat:.3}°N {lon:.3}°E")) @if let Some(s) = states::at(lon, lat) { ", " (s) }
                         @if let Some(n) = &near { " · " (n.2) }
                     }
                 }
@@ -203,7 +204,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                     @if ree {
                         @let rule = |k: usize| (crate::ree_score::scores()[k] >= crate::ree_score::HIGH).then_some("#8fd39a");
                         (locator(&pins, rule))
-                        p.small { "Green: ground scoring 0.5 or more for rare-earth clay (gentle granite). The test spot is the best-scoring ground with the gentlest relief in the corridor." }
+                        p.small { "Green: ground scoring 0.5 or more for rare-earth clay (gentle granite). The test spot is the best-scoring ground with the gentlest relief in Malaysia." }
                     } @else {
                         (locator(&pins, gold))
                         p.small { "Colour: how likely gold is, from plum and red (most) to grey (least)." }
@@ -388,15 +389,15 @@ mod tests {
         let h = crate::journey::page(&Project::company(), &q(&[])).into_string();
         for want in [
             "Test this spot first",
-            "4.213°N 101.688°E, Pahang",
+            "2.487°N 102.312°E, Negeri Sembilan",
             "no samples and no drill holes",
             "Trust: low",
             "/field-plan.csv?c=gold",
             "action=\"/sample\"",
             "<svg",
-            ">Selinsing<",
+            ">Mine in Rompin<",
             ">Test here<",
-            ">PAHANG<",
+            ">NEGERI SEMBILAN<",
         ] {
             assert!(h.contains(want), "no {want}");
         }
@@ -411,8 +412,8 @@ mod tests {
         let h = crate::journey::page(&Project::company(), &q(&[("c", "ree")])).into_string();
         for want in [
             "Test this spot first",
-            " km north-west of Tersang",
-            ">Tersang<",
+            " km west of Mine in Marang",
+            ">Mine in Marang<",
             "scoring 0.5 or more for rare-earth clay",
             "fill=\"#8fd39a\"",
         ] {
