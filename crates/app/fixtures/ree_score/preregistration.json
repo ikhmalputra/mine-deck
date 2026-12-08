@@ -1,0 +1,40 @@
+{
+  "proof": "H9 · E36 rare-earth regional score, version 1: a knowledge-driven score for ion-adsorption clay on every land cell of Malaysia, checked against places the score design did not see (docs/JOURNEY.md, J0, S3a)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "d91e5f6",
+  "seen_before_freeze": "The research notes (ree_training_labels.md, mineral_system_controls.md), so the six test sites' town coordinates, granite names and hill heights, and the NRES state table. The deck's old yes/no rule (granite, slope 5 to 25 degrees, least relief) and its one pick in the Lipis corridor. The distributions of slope and relief over all land cells (deciles), used to set the breakpoints. No score was computed at any test site or state before this freeze.",
+  "pass_mark": "None. The result is reported with its chance level, whatever it is.",
+  "cells": "The Malaysia grid of the gold model (crates/app/data/malaysia.csv): 0.025 degree cells, every land cell with finite elevation, slope, relief and granite distance",
+  "score": {
+    "host": "exp(-g / 3), where g is the distance in km to the nearest mapped intrusion (0 on it), world geology map",
+    "slope": "s in degrees, cell mean (Copernicus GLO-90): 0.5 + 0.5 s / 3 below 3; 1 from 3 to 15; (30 - s) / 15 from 15 to 30; 0 above 30",
+    "relief": "r in m, spread of heights in the cell (Copernicus GLO-90): 1 up to 40; 1 - 0.8 (r - 40) / 110 from 40 to 150; 0.2 above 150",
+    "combined": "host x slope x relief, from 0 to 1",
+    "why": "Ion-adsorption clay forms in the weathered profile of granite and stays where erosion is low: gentle slopes and subdued relief (mineral_system_controls.md). Rainfall is left out: the peninsula is uniformly wet. Radiometrics are not public."
+  },
+  "tests": {
+    "sites": {
+      "what": "The six JMG follow-up areas of Fauzi et al. 2023 and 2026, at the town coordinates in ree_training_labels.md (good to about 10 km)",
+      "list": [
+        ["Bukit Enggang, Sik, Kedah", 5.81, 100.74],
+        ["Kampung Bandar, Baling, Kedah", 5.68, 100.92],
+        ["Tibang, Slim River, Perak", 3.83, 101.40],
+        ["Kerling, Hulu Selangor", 3.62, 101.62],
+        ["Kampung Purun, Kuala Pilah, Negeri Sembilan", 2.74, 102.25],
+        ["Ladang Pagoh, Muar, Johor", 2.05, 102.57]
+      ],
+      "statistic": "For each site, the best score among cells whose centre is within 10 km. Its rank: the share of peninsula cells (west of 105 degrees E) whose own best-within-10-km score is at least as high (0 = best). Reported: each rank, the mean rank (chance 0.5), and how many of the six fall in the best 20% (chance 1.2), with the binomial chance of at least that many",
+      "note": "Muar is a weak site (soil average 196 ppm TREE); it stays in the list as frozen"
+    },
+    "states": {
+      "what": "JMG's inferred potential area per state, NRES business model Table 4.2: Terengganu 5750, Kelantan 2050, Perak 1350, Kedah 1005, Pahang 1000, Selangor 600, Negeri Sembilan 550, Johor 450, Sarawak 100, Melaka 100 km2",
+      "statistic": "For each of the ten states, the area in km2 of cells scoring at least 0.5. Spearman rank correlation with the JMG areas (average ranks for ties), and the share of 10,000 random orderings of the JMG areas whose correlation is at least as high (seed 36)"
+    }
+  },
+  "on_screen": "Step 1 for rare earths picks the highest-scoring cell in the Lipis corridor (ties: least relief). The map colours cells scoring at least 0.5.",
+  "shared_with_the_tests": [
+    "The site coordinates are town centroids, not deposit positions, so a 10 km window is used",
+    "The JMG state areas are uniform-density extrapolations (1,250 t per km2 in every row), so only their ranking is used",
+    "The world geology map is coarse; a granite stock smaller than a few km may not appear"
+  ]
+}
