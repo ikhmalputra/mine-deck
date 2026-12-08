@@ -201,9 +201,9 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                     @let mine = near.as_ref().map(|n| (n.0, n.1, n.3.as_str(), "#10203a"));
                     @let pins: Vec<_> = std::iter::once((lon, lat, "Test here", "#1757ff")).chain(mine).collect();
                     @if ree {
-                        @let rule = |k: usize| journey::ree_fits(&peninsula::model().cells[k]).then_some("#8fd39a");
+                        @let rule = |k: usize| (crate::ree_score::scores()[k] >= crate::ree_score::HIGH).then_some("#8fd39a");
                         (locator(&pins, rule))
-                        p.small { "Green: granite on the right slope for rare-earth clay. The test spot is the green ground with the gentlest relief in the corridor." }
+                        p.small { "Green: ground scoring 0.5 or more for rare-earth clay (gentle granite). The test spot is the best-scoring ground with the gentlest relief in the corridor." }
                     } @else {
                         (locator(&pins, gold))
                         p.small { "Colour: how likely gold is, from plum and red (most) to grey (least)." }
@@ -411,9 +411,9 @@ mod tests {
         let h = crate::journey::page(&Project::company(), &q(&[("c", "ree")])).into_string();
         for want in [
             "Test this spot first",
-            " km south of Penjom Mine",
-            ">Penjom Mine<",
-            "granite on the right slope",
+            " km north-west of Tersang",
+            ">Tersang<",
+            "scoring 0.5 or more for rare-earth clay",
             "fill=\"#8fd39a\"",
         ] {
             assert!(h.contains(want), "no {want}");

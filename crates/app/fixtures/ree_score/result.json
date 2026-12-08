@@ -1,0 +1,104 @@
+{
+  "chance_of_at_least": 1.0,
+  "in_top_20": 0,
+  "mean_rank": 0.3981,
+  "permutation_p": 0.0309,
+  "preregistration_hash": "7c9806808770dfa3",
+  "sites": [
+    {
+      "best_score": 1.0,
+      "lat": 5.81,
+      "lon": 100.74,
+      "name": "Bukit Enggang, Sik, Kedah",
+      "rank": 0.3541
+    },
+    {
+      "best_score": 1.0,
+      "lat": 5.68,
+      "lon": 100.92,
+      "name": "Kampung Bandar, Baling, Kedah",
+      "rank": 0.3541
+    },
+    {
+      "best_score": 1.0,
+      "lat": 3.83,
+      "lon": 101.4,
+      "name": "Tibang, Slim River, Perak",
+      "rank": 0.3541
+    },
+    {
+      "best_score": 1.0,
+      "lat": 3.62,
+      "lon": 101.62,
+      "name": "Kerling, Hulu Selangor",
+      "rank": 0.3541
+    },
+    {
+      "best_score": 1.0,
+      "lat": 2.74,
+      "lon": 102.25,
+      "name": "Kampung Purun, Kuala Pilah, Negeri Sembilan",
+      "rank": 0.3541
+    },
+    {
+      "best_score": 0.025,
+      "lat": 2.05,
+      "lon": 102.57,
+      "name": "Ladang Pagoh, Muar, Johor",
+      "rank": 0.6177
+    }
+  ],
+  "spearman": 0.62,
+  "states": [
+    {
+      "high_km2": 5557.0,
+      "jmg_km2": 5750.0,
+      "state": "Terengganu"
+    },
+    {
+      "high_km2": 4420.0,
+      "jmg_km2": 2050.0,
+      "state": "Kelantan"
+    },
+    {
+      "high_km2": 6399.0,
+      "jmg_km2": 1350.0,
+      "state": "Perak"
+    },
+    {
+      "high_km2": 5089.0,
+      "jmg_km2": 1005.0,
+      "state": "Kedah"
+    },
+    {
+      "high_km2": 6585.0,
+      "jmg_km2": 1000.0,
+      "state": "Pahang"
+    },
+    {
+      "high_km2": 192.0,
+      "jmg_km2": 600.0,
+      "state": "Selangor"
+    },
+    {
+      "high_km2": 2643.0,
+      "jmg_km2": 550.0,
+      "state": "Negeri Sembilan"
+    },
+    {
+      "high_km2": 138.0,
+      "jmg_km2": 450.0,
+      "state": "Johor"
+    },
+    {
+      "high_km2": 5084.0,
+      "jmg_km2": 100.0,
+      "state": "Sarawak"
+    },
+    {
+      "high_km2": 92.0,
+      "jmg_km2": 100.0,
+      "state": "Melaka"
+    }
+  ]
+}

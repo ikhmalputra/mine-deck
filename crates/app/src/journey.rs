@@ -10,8 +10,8 @@ use mine_deck_platform::Realisation;
 use crate::project::{self, Project};
 use crate::store::num;
 use crate::{
-    choose_page, data, discovery, exploration, peninsula, place, processing, ree_page, route_page,
-    space,
+    choose_page, data, discovery, exploration, peninsula, place, processing, ree_page, ree_score,
+    route_page, space,
 };
 
 /// The Lipis corridor on the Bentong–Raub suture: longitude and latitude.
@@ -109,49 +109,39 @@ fn target_beyond(min_km: f64) -> Target {
         .expect("the corridor has land away from known sites")
 }
 
-/// The rare-earth rule, fixed before any check because there is no REE
-/// deposit list to learn from: Mesozoic granite, the source of the rare
-/// earths, on slopes of 5 to 25 degrees. Steeper ground sheds its clay;
-/// flatter ground is mostly alluvium. Assumed from South China practice.
-pub const REE_SLOPE: (f64, f64) = (5.0, 25.0);
-
 pub struct ReeTarget {
     pub cell: usize,
     pub lon: f64,
     pub lat: f64,
-    /// Corridor cells that meet the rule, and all corridor cells.
+    /// Corridor cells scoring 0.5 or more on E36, and all corridor cells.
     pub fits: usize,
     pub of: usize,
 }
 
-/// Whether a cell of the model meets the rare-earth rule.
-pub fn ree_fits(c: &peninsula::Cell) -> bool {
-    c.x[5] == 1.0 && (REE_SLOPE.0..=REE_SLOPE.1).contains(&c.x[1])
-}
-
-/// Among the corridor cells that meet the rule, the one with the least
-/// relief: weathering is deepest under subdued ground.
+/// The corridor cell with the best E36 score; among equal scores, the least
+/// relief, where weathering is deepest.
 pub fn ree_target() -> Option<ReeTarget> {
     let m = peninsula::model();
+    let sc = ree_score::scores();
     let corridor: Vec<usize> = (0..m.cells.len())
         .filter(|&k| {
             let c = &m.cells[k];
             (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat)
         })
         .collect();
-    let fits: Vec<usize> = corridor
-        .iter()
-        .copied()
-        .filter(|&k| ree_fits(&m.cells[k]))
-        .collect();
-    let best = *fits
-        .iter()
-        .min_by(|&&a, &&b| m.cells[a].x[2].total_cmp(&m.cells[b].x[2]))?;
-    Some(ReeTarget {
+    let best = *corridor.iter().max_by(|&&a, &&b| {
+        sc[a]
+            .total_cmp(&sc[b])
+            .then(m.cells[b].x[2].total_cmp(&m.cells[a].x[2]))
+    })?;
+    (sc[best] > 0.0).then(|| ReeTarget {
         cell: best,
         lon: m.cells[best].lon,
         lat: m.cells[best].lat,
-        fits: fits.len(),
+        fits: corridor
+            .iter()
+            .filter(|&&k| sc[k] >= ree_score::HIGH)
+            .count(),
         of: corridor.len(),
     })
 }
@@ -160,30 +150,39 @@ pub fn ree_target() -> Option<ReeTarget> {
 pub fn ree_steps(p: &Project) -> Vec<Step> {
     let inputs: &'static [&'static str] = &["ree_auger", "settings:ree"];
     let first = match ree_target() {
-        Some(t) => Step {
-            title: "Where to test",
-            answer: format!(
-                "Test the ground at {:.3}°N {:.3}°E. It is granite with a mean slope of {:.0}° and the most subdued relief in the corridor, where rare-earth clay forms and stays. {} of the corridor's {} cells meet the rule.",
-                t.lat, t.lon, peninsula::model().cells[t.cell].x[1], t.fits, t.of
-            ),
-            confidence: Confidence {
-                level: "low",
-                reason: "No list of rare-earth deposits exists to check the rule against, so it is a lead, not a find. JMG's rare-earth potential areas would check it.".into(),
-            },
-            next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in the Data centre.".into(),
-            source: format!(
-                "Expert rule fixed before any check: Mesozoic granite (world geology map) on {:.0} to {:.0} degree slopes (Copernicus GLO-90), least relief first",
-                REE_SLOPE.0, REE_SLOPE.1
-            ),
-            working: "/discovery",
-            inputs: &[],
-        },
+        Some(t) => {
+            let r = ree_score::result();
+            let c = &peninsula::model().cells[t.cell];
+            Step {
+                title: "Where to test",
+                answer: format!(
+                    "Test the ground at {:.3}°N {:.3}°E. It scores {:.2} of 1 for rare-earth clay: granite with a mean slope of {:.0}° and the most subdued relief among the corridor's best. {} of the corridor's {} cells score 0.5 or more.",
+                    t.lat, t.lon, ree_score::scores()[t.cell], c.x[1], t.fits, t.of
+                ),
+                confidence: Confidence {
+                    level: "low",
+                    reason: format!(
+                        "The score agrees with JMG's state areas (rank correlation {:.2}), but near JMG's six follow-up sites an average {:.0}% of the peninsula scores as high, and {} of the six are in its best 20%. It narrows the region; only the auger finds the spot.",
+                        r["spearman"].as_f64().unwrap_or(f64::NAN),
+                        r["mean_rank"].as_f64().unwrap_or(f64::NAN) * 100.0,
+                        r["in_top_20"]
+                    ),
+                },
+                next: "Auger the cell on a grid to fresh rock. Assay every metre for the rare earths, the ammonium-sulfate leachable share and thorium, then load the results as ree_auger in the Data centre.".into(),
+                source: "E36 rare-earth score, frozen before its check (granite from the world geology map, slope and relief from Copernicus GLO-90; tested in How we know, H9)".into(),
+                working: "/discovery",
+                inputs: &[],
+            }
+        }
         None => Step {
             title: "Where to test",
-            answer: "No granite on gentle slopes lies in the corridor, so the rule points nowhere here.".into(),
-            confidence: Confidence { level: "low", reason: "The rule found no ground.".into() },
+            answer: "No ground in the corridor scores for rare-earth clay.".into(),
+            confidence: Confidence {
+                level: "low",
+                reason: "The score found no ground.".into(),
+            },
             next: "Widen the search beyond the corridor.".into(),
-            source: "Expert rule: Mesozoic granite on gentle slopes".into(),
+            source: "E36 rare-earth score".into(),
             working: "/discovery",
             inputs: &[],
         },
@@ -1251,15 +1250,36 @@ mod tests {
             assert!(!st.answer.is_empty() && !st.next.is_empty() && !st.source.is_empty());
             assert!(["low", "fair", "good"].contains(&st.confidence.level));
         }
-        // No REE deposit list exists to check the rule, so step 1 never claims more than low.
+        // E36 ranks JMG's sites no better than a third of the peninsula, so step 1 stays low.
         assert_eq!(s[0].confidence.level, "low");
+        assert!(s[0].source.contains("E36"), "{}", s[0].source);
         let t = ree_target().expect("granite on gentle slopes in the corridor");
-        let c = &peninsula::model().cells[t.cell];
-        assert_eq!(c.x[5], 1.0, "not on Mesozoic granite");
-        assert!(
-            (REE_SLOPE.0..=REE_SLOPE.1).contains(&c.x[1]),
-            "slope {}",
-            c.x[1]
+        let m = peninsula::model();
+        let sc = ree_score::scores();
+        let corridor = |k: &usize| {
+            let c = &m.cells[*k];
+            (LON.0..=LON.1).contains(&c.lon) && (LAT.0..=LAT.1).contains(&c.lat)
+        };
+        let top = (0..m.cells.len())
+            .filter(corridor)
+            .map(|k| sc[k])
+            .fold(f64::MIN, f64::max);
+        assert_eq!(sc[t.cell], top, "not the corridor's best score");
+        let least = (0..m.cells.len())
+            .filter(corridor)
+            .filter(|&k| sc[k] == top)
+            .map(|k| m.cells[k].x[2])
+            .fold(f64::MAX, f64::min);
+        assert_eq!(
+            m.cells[t.cell].x[2], least,
+            "ties not broken by least relief"
+        );
+        assert_eq!(
+            t.fits,
+            (0..m.cells.len())
+                .filter(corridor)
+                .filter(|&k| sc[k] >= ree_score::HIGH)
+                .count()
         );
         assert!(
             s[0].answer

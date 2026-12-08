@@ -39,6 +39,7 @@ pub mod prospectivity;
 pub mod qaqc;
 pub mod reconcile;
 pub mod ree;
+pub mod ree_region;
 pub mod reference;
 pub mod replay;
 pub mod rig;

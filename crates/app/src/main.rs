@@ -32,6 +32,7 @@ mod processing;
 mod project;
 mod project_file;
 mod ree_page;
+mod ree_score;
 mod replay_page;
 mod route_page;
 mod sample;
@@ -140,6 +141,17 @@ async fn district_proof() -> Html<String> {
         "How we know",
         false,
         sample::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn ree_score_proof() -> Html<String> {
+    let page = layout::page(
+        Nav::Engines,
+        "Rare-earth score",
+        "How we know",
+        false,
+        ree_score::page(),
     );
     Html(page.into_string())
 }
@@ -550,6 +562,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/claims", get(claims))
         .route("/engines/sx", get(sx_proof))
         .route("/engines/district", get(district_proof))
+        .route("/engines/ree-score", get(ree_score_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))
