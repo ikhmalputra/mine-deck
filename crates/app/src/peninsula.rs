@@ -36,6 +36,22 @@ pub const L2: f64 = 10.0;
 pub const BOOT: u32 = 40;
 /// How far (km) the traced suture may be wrong.
 pub const SUTURE_ERROR_KM: f64 = 10.0;
+/// Pure-noise runs of the hold-out: `counts[k]` runs caught k hidden sites
+/// in the best 20%. Written by `the_saved_noise_runs_are_what_the_run_gives`.
+const NOISE_RUNS: &str = include_str!("../fixtures/e5_noise/result.json");
+
+/// Share of the noise runs that caught at least `k` hidden sites in the best
+/// 20%: the chance of the real score when the features carry nothing.
+pub fn noise_chance(k: usize) -> f64 {
+    let v: Value = serde_json::from_str(NOISE_RUNS).expect("noise runs parse");
+    let c: Vec<f64> = v["counts"]
+        .as_array()
+        .expect("counts")
+        .iter()
+        .map(|x| x.as_f64().expect("count"))
+        .collect();
+    c[k.min(c.len())..].iter().sum::<f64>() / c.iter().sum::<f64>()
+}
 
 /// What each feature is, as the page names it.
 pub const FEATURES: [(&str, &str); 9] = [
@@ -541,6 +557,7 @@ pub fn section() -> Markup {
     let h = &m.held;
     let n = m.sites.len();
     let found10 = (h.captured(0.10) * n as f64).round();
+    let caught20 = h.rank.iter().filter(|&&r| r < 0.20).count();
     let mag_gap = m.cells.iter().filter(|c| c.mag_missing).count() as f64 / m.cells.len() as f64;
     // Effects: odds multiplier for one standard deviation (continuous) or for
     // being on the unit (geology), from the fit on every site.
@@ -576,7 +593,7 @@ pub fn section() -> Markup {
             }
             div.stats {
                 (stat("Hidden sites in the best 10% of ground", &format!("{found10:.0} of {n}"), &format!("guessing finds about {:.0}", n as f64 * 0.1)))
-                (stat("Hidden sites in the best 20%", &format!("{:.0} of {n}", h.captured(0.20) * n as f64), &format!("guessing finds about {:.0}", n as f64 * 0.2)))
+                (stat("Hidden sites in the best 20%", &format!("{caught20} of {n}"), &format!("guessing finds about {:.0}; on random features the test finds {caught20} or more in {:.0}% of 200 runs", n as f64 * 0.2, noise_chance(caught20) * 100.0)))
                 (stat("Median rank of a hidden site", &pct(h.median()), "guessing gives top 50%"))
                 (stat("New leads", &m.leads.len().to_string(), "best 10% of ground, 20 km from any listed site, at most 2 per degree square"))
             }
@@ -671,6 +688,121 @@ mod tests {
 
     /// Sites closer than this (km) are one centre and one label (`build.py` MERGE_KM).
     const MERGE_KM: f64 = 6.0;
+
+    /// The training problem as `load` builds it, from the model's cells and sites.
+    fn problem(m: &Model) -> Problem {
+        let tr: Vec<usize> = (0..m.cells.len()).filter(|&k| m.cells[k].train).collect();
+        let mut row = vec![usize::MAX; m.cells.len()];
+        for (r, &k) in tr.iter().enumerate() {
+            row[k] = r;
+        }
+        Problem {
+            x: tr.iter().map(|&k| m.cells[k].x.clone()).collect(),
+            xy: tr
+                .iter()
+                .map(|&k| km(m.cells[k].lon, m.cells[k].lat))
+                .collect(),
+            sites: m.sites.iter().map(|s| row[s.cell]).collect(),
+            l2: L2,
+        }
+    }
+
+    /// Noise runs of the hold-out: each replaces every feature with random
+    /// draws, keeps the real sites, and counts the hidden sites caught.
+    fn noise_counts(pb: &Problem, runs: u64) -> Vec<u32> {
+        let mut counts = vec![0u32; pb.sites.len() + 1];
+        for seed in 1..=runs {
+            let mut r = mine_deck_platform::SplitMix64::new(seed);
+            let noise = Problem {
+                x: pb
+                    .x
+                    .iter()
+                    .map(|row| row.iter().map(|_| r.next_normal()).collect())
+                    .collect(),
+                ..pb.clone()
+            };
+            let h = learn::held_out(&noise, LINK_KM, BUFFER_KM).expect("held out");
+            counts[h.rank.iter().filter(|&&r| r < 0.20).count()] += 1;
+        }
+        counts
+    }
+
+    /// The saved noise runs are fair: on average they catch what guessing
+    /// does (20% of the hidden sites), and the chance reads off them.
+    #[test]
+    fn the_noise_runs_catch_what_guessing_does() {
+        let v: Value = serde_json::from_str(NOISE_RUNS).unwrap();
+        let c: Vec<f64> = v["counts"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|x| x.as_f64().unwrap())
+            .collect();
+        let runs: f64 = c.iter().sum();
+        assert_eq!(runs, 200.0);
+        assert_eq!(c.len(), model().sites.len() + 1);
+        let mean = c.iter().enumerate().map(|(k, n)| k as f64 * n).sum::<f64>() / runs;
+        assert!((3.3..=4.7).contains(&mean), "mean catch {mean}");
+        assert_eq!(noise_chance(0), 1.0);
+        assert_eq!(noise_chance(c.len()), 0.0);
+        let k = 8;
+        assert_eq!(noise_chance(k), c[k..].iter().sum::<f64>() / runs);
+    }
+
+    /// Slow: `cargo test --release -p mine-deck-app -- --ignored the_saved_noise`.
+    /// With WRITE_RESULT=1 it writes the result instead of checking it.
+    #[test]
+    #[ignore]
+    fn the_saved_noise_runs_are_what_the_run_gives() {
+        let pb = problem(model());
+        assert_eq!(
+            pb.fit_all().unwrap().weights,
+            model().fit.weights,
+            "the helper rebuilds load's problem"
+        );
+        let now = serde_json::to_string_pretty(&serde_json::json!({
+            "about": "Hold-out runs with every feature replaced by random draws; counts[k] runs caught k of the hidden sites in the best 20% of ground.",
+            "runs": 200,
+            "counts": noise_counts(&pb, 200),
+        }))
+        .unwrap();
+        if std::env::var("WRITE_RESULT").is_ok() {
+            std::fs::write(
+                concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/e5_noise/result.json"),
+                format!("{now}\n"),
+            )
+            .expect("write");
+            return;
+        }
+        assert_eq!(now, NOISE_RUNS.trim_end());
+    }
+
+    /// The yardstick on a planted rule: 20 sites put where a known mix of the
+    /// real features is highest are found by the same test.
+    #[test]
+    fn the_hold_out_finds_a_planted_rule() {
+        let pb = problem(model());
+        // Near the suture, on Palaeozoic sediments, on north-south grain.
+        let rule = |x: &[f64]| -x[7] + x[4] + x[8];
+        let mut order: Vec<usize> = (0..pb.x.len()).collect();
+        order.sort_by(|&a, &b| rule(&pb.x[b]).total_cmp(&rule(&pb.x[a])));
+        // The best-scoring cells more than LINK_KM apart, from the top 10%.
+        let mut sites: Vec<usize> = Vec::new();
+        for &k in &order[..pb.x.len() / 10] {
+            let (x, y) = pb.xy[k];
+            if sites.len() < 20
+                && sites
+                    .iter()
+                    .all(|&s| (pb.xy[s].0 - x).hypot(pb.xy[s].1 - y) > LINK_KM)
+            {
+                sites.push(k);
+            }
+        }
+        assert_eq!(sites.len(), 20, "the top 10% holds 20 spaced sites");
+        let h = learn::held_out(&Problem { sites, ..pb }, LINK_KM, BUFFER_KM).unwrap();
+        let found = h.rank.iter().filter(|&&r| r < 0.20).count();
+        assert!(found >= 16, "{found} of 20");
+    }
 
     /// The 3-D map draws the engine's own numbers, cell for cell.
     #[test]
