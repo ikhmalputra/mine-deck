@@ -106,6 +106,15 @@ fn seg(name: &str, opts: &[(&str, &str)]) -> Markup {
 pub const DRAWS: u32 = 200;
 pub const SEED: u64 = 7;
 
+/// The mapped rock unit at a point: the sample's map, or none for a company.
+pub fn rock_at(p: &Project, x: f64, y: f64) -> &'static str {
+    if p.demo {
+        demo::lithology(x, y)
+    } else {
+        "Unmapped"
+    }
+}
+
 pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
     let s = discovery::Settings::from(q);
     let Some(r) = discovery::run(p, &s) else {
@@ -115,14 +124,25 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
     let terrain: Vec<f64> = (0..cells)
         .map(|c| {
             let (x, y) = GRID.centre(c);
-            (demo::surface(x, y) * 10.0).round() / 10.0
+            // A company's ground has no surface or map until it loads one.
+            if p.demo {
+                (demo::surface(x, y) * 10.0).round() / 10.0
+            } else {
+                0.0
+            }
         })
         .collect();
-    let rocks = ["Metasediment", "Volcanics", "Alluvium", "Granite"];
+    let rocks = [
+        "Metasediment",
+        "Volcanics",
+        "Alluvium",
+        "Granite",
+        "Unmapped",
+    ];
     let rock: Vec<usize> = (0..cells)
         .map(|c| {
             let (x, y) = GRID.centre(c);
-            let u = demo::lithology(x, y);
+            let u = rock_at(p, x, y);
             rocks.iter().position(|r| *r == u).unwrap_or(0)
         })
         .collect();
@@ -145,7 +165,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .iter()
         .map(|t| {
             json!({ "rank": t.rank, "cell": t.cell, "x": t.x, "y": t.y, "score": r3(t.score), "sd": r3(t.sd),
-                    "p_top": r3(t.p_top), "tested": discovery::tested(&collars, t.x, t.y), "rock": demo::lithology(t.x, t.y) })
+                    "p_top": r3(t.p_top), "tested": discovery::tested(&collars, t.x, t.y), "rock": rock_at(p, t.x, t.y) })
         })
         .collect();
     let next: Vec<Value> = r
@@ -155,6 +175,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .collect();
     let shears: Vec<Value> = demo::shears()
         .iter()
+        .filter(|_| p.demo)
         .map(|s| json!({ "name": s.name, "a": [s.a.0, s.a.1], "b": [s.b.0, s.b.1] }))
         .collect();
     json!({
@@ -175,7 +196,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         "soil": r.ev.soil_points.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "collars": collars.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "shears": shears,
-        "nogo": if s.nogo { demo::NO_GO.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>() } else { Vec::new() },
+        "nogo": if s.nogo && p.demo { demo::NO_GO.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>() } else { Vec::new() },
     })
 }
 

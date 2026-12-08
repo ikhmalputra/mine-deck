@@ -1072,6 +1072,31 @@ mod tests {
     }
 
     #[test]
+    fn a_new_company_tenement_scene_draws_no_sample_ground() {
+        let p = Project::company();
+        let d = live::discovery_json(&p, &HashMap::new());
+        assert_eq!(d["shears"].as_array().map(Vec::len), Some(0), "shears");
+        assert_eq!(d["nogo"].as_array().map(Vec::len), Some(0), "reserve");
+        let flat = |k: &str| {
+            let v = d[k].as_array().unwrap();
+            v.iter().all(|x| x == &v[0])
+        };
+        assert!(flat("terrain") && flat("rock"), "terrain and rocks");
+        assert!(d["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["rock"] == "Unmapped"));
+        let card = spot::tenement(&p, &HashMap::new(), 300.0, 2700.0)
+            .expect("a card")
+            .into_string();
+        assert!(
+            !card.contains("Keep out") && card.contains("Unmapped"),
+            "{card}"
+        );
+    }
+
+    #[test]
     fn the_discovery_data_and_gold_scenes_have_their_data() {
         let p = Project::demo();
         let empty = HashMap::new();

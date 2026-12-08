@@ -244,7 +244,7 @@ pub fn tenement(p: &Project, q: &HashMap<String, String>, x: f64, y: f64) -> Opt
         })
         .fold(f64::INFINITY, f64::min);
 
-    let reserve = s.nogo && !p.is_yours("soil") && demo::in_polygon(&demo::NO_GO, x, y);
+    let reserve = s.nogo && p.demo && demo::in_polygon(&demo::NO_GO, x, y);
     let sample_here = r.next.iter().any(|n| (n.x - x).hypot(n.y - y) < 100.0);
     let action = if reserve {
         "Keep out: forest reserve. It scores zero while that box is ticked."
@@ -263,7 +263,7 @@ pub fn tenement(p: &Project, q: &HashMap<String, String>, x: f64, y: f64) -> Opt
 
     Some(html! {
         h3 { @if let Some(n) = &name { (n) " · " } (format!("{:.0}% chance of being in the best {:.0}%", p_top * 100.0, s.top_pct)) }
-        p.where { (format!("{x:.0} E, {y:.0} N · {} · score {:.2}", demo::lithology(x, y), r.map.mean[c])) }
+        p.where { (format!("{x:.0} E, {y:.0} N · {} · score {:.2}", crate::live::rock_at(p, x, y), r.map.mean[c])) }
         (reasons("Why: what each clue adds to the score", &rows))
         p.under {
             @if near.is_empty() { "Under here: no hole within 300 m." }
