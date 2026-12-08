@@ -11,6 +11,7 @@ pub mod anomaly;
 mod assure_checks;
 pub mod beneficiation;
 pub mod cascade;
+pub mod catchment;
 pub mod cil;
 pub mod claims;
 pub mod classification;

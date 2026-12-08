@@ -4,9 +4,9 @@
 //! command line (`mine-deck check`), so what CI proves is what the deck prints.
 
 use crate::{
-    beneficiation as bene, cascade, classification, comminution, datums, drillhole, economics,
-    fleet, kriging, liability, metal, method, monazite, mwd, reconcile, ree, rig, route, royalty,
-    study, voi, volumes,
+    beneficiation as bene, cascade, catchment, classification, comminution, datums, drillhole,
+    economics, fleet, kriging, liability, metal, method, monazite, mwd, reconcile, ree, rig, route,
+    royalty, study, voi, volumes,
 };
 
 /// How a result is compared with its reference.
@@ -810,6 +810,13 @@ pub fn checks() -> Vec<Check> {
             tolerance: Tolerance::Abs(2.0 * pit_noisy.sigma),
         },
     ];
+    all.push(Check {
+        engine: catchment::ENGINE,
+        reference: "Esri Flow Direction and Flow Accumulation (Jenson and Domingue 1988 D8), worked 6 × 6 grid: cells that differ",
+        expected: 0.0,
+        got: catchment::esri_misses() as f64,
+        tolerance: Tolerance::Exact,
+    });
     all.extend(mineral_checks());
     all.extend(crate::assure_checks::checks());
     all
