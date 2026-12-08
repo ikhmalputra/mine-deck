@@ -10,15 +10,17 @@ pub enum Nav {
     Data,
     Exploration,
     Processing,
+    Operations,
     Engines,
 }
 
-const LINKS: [(Nav, &str, &str, &str); 6] = [
+const LINKS: [(Nav, &str, &str, &str); 7] = [
     (Nav::Deck, "/", "Deck", "◈"),
     (Nav::Discovery, "/discovery", "Discovery", "◎"),
     (Nav::Data, "/data", "Data", "▦"),
     (Nav::Exploration, "/exploration", "Exploration", "⟂"),
     (Nav::Processing, "/processing", "Processing", "⚙"),
+    (Nav::Operations, "/operations", "Operations", "⛏"),
     (Nav::Engines, "/engines", "Engines", "✓"),
 ];
 
@@ -43,7 +45,10 @@ pub fn page(nav: Nav, title: &str, project: &str, demo: bool, body: Markup) -> M
                     div.proj { (project) }
                 }
                 @if demo {
-                    div.demo { b { "Demo data." } " This tenement and every number on it are invented so the centres have something to work on. Load real data in the Data centre to replace it." }
+                    div.demo {
+                        b { "Sample district." } " Simulated ground with a hidden answer, so you can see the steps before you have data. Its gold and rare-earth clay are scored in " a href="/engines/district" { "How we know" } ". The mine returns are invented. "
+                        form.inline method="post" action="/company" { input type="hidden" name="to" value="/"; button { "Back to your company" } }
+                    }
                 }
                 main #main { (body) }
                 script { (PreEscaped(JS)) }
@@ -203,6 +208,7 @@ header nav a.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2p
 .ic{opacity:.8}
 .proj{margin-left:auto;color:var(--muted);font-size:12px}
 .demo{background:#3a2d12;color:#f1dca4;padding:7px 20px;font-size:13px;border-bottom:1px solid #5a4420}
+.demo a{color:inherit}.demo form{display:inline}.demo button{background:none;border:1px solid #f1dca4;border-radius:99px;color:#f1dca4;font:inherit;font-weight:600;padding:2px 10px;cursor:pointer}
 main{padding:18px 20px 40px;max-width:1500px;margin:0 auto}
 h1{font-size:22px;margin:4px 0 2px}
 h2{font-size:15px;margin:0 0 10px;color:var(--ink)}
@@ -248,7 +254,6 @@ table.t tr:hover td{background:#18233a}
 .small{font-size:12px}
 svg{display:block;width:100%;height:auto}
 svg text{fill:var(--muted);font-size:11px;font-family:inherit}
-.pmap{width:100%;display:block;background:#0b1017;border-radius:8px}.pmap text{font-size:3.4px;fill:#8b97a8}.pmap text.lead{fill:#bfe6e1;font-size:4px;font-weight:600}
 .cap{width:100%;max-width:420px;display:block}.cap text{font-size:9px}
 svg .frame{fill:none;stroke:var(--line)}
 svg .tick{stroke:var(--line)}
@@ -301,7 +306,7 @@ body.busy .out{opacity:.7;transition:opacity .2s}
 
 const JS: &str = r#"
 (function(){
-  function show(e){var o=e.target.nextElementSibling;if(e.target.type==='range'&&o&&o.tagName==='OUTPUT'){o.value=e.target.value;}}
+  function show(e){var o=e.target.nextElementSibling;if(e.target.type==='range'&&o&&o.tagName==='OUTPUT'&&!o.id){o.value=e.target.value;}}
   async function go(f){
     var q=new URLSearchParams(new FormData(f)).toString();
     var url=(f.getAttribute('action')||location.pathname).split('?')[0]+'?'+q;
@@ -316,15 +321,14 @@ const JS: &str = r#"
   function live(e){show(e);var f=e.target.closest('form.live');if(!f)return;clearTimeout(f._t);f._t=setTimeout(function(){go(f)},160);}
   document.addEventListener('input',live);
   document.addEventListener('change',function(e){var f=e.target.closest('form.live');if(f&&e.target.type!=='range'){clearTimeout(f._t);go(f);}});
-  document.addEventListener('click',function(e){
-    var svg=e.target.closest('svg[data-world]');if(!svg)return;
-    var f=document.getElementById(svg.dataset.form);if(!f)return;
-    var w=svg.dataset.world.split(',').map(Number);var r=svg.getBoundingClientRect();
-    var vw=w[4],vh=w[5],pad=w[6];
-    var sx=(e.clientX-r.left)*vw/r.width,sy=(e.clientY-r.top)*vh/r.height;
-    var x=w[0]+(sx-pad)/(vw-2*pad)*(w[1]-w[0]);var y=w[2]+(vh-pad-sy)/(vh-2*pad)*(w[3]-w[2]);
-    f.querySelector('[name=x]').value=Math.round(x);f.querySelector('[name=y]').value=Math.round(y);
-    if(f.classList.contains('live')){go(f);}
-  });
 })();
 "#;
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_slider_sentence_is_not_overwritten_by_its_number() {
+        // An output with an id holds a sentence that its screen's own script writes.
+        assert!(super::JS.contains("o.tagName==='OUTPUT'&&!o.id"));
+    }
+}

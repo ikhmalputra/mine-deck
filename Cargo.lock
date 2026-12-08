@@ -341,6 +341,7 @@ version = "0.1.0"
 dependencies = [
  "mine-deck-engines",
  "mine-deck-platform",
+ "serde_json",
 ]
 
 [[package]]

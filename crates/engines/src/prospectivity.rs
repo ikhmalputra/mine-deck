@@ -109,7 +109,7 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
     }
     let mut sum = vec![0.0; cells];
     let mut sum2 = vec![0.0; cells];
-    let mut top = vec![0u32; cells];
+    let mut top = vec![0.0; cells];
     let mut score = vec![0.0; cells];
     let mut order: Vec<usize> = (0..cells).collect();
     let k_top = ((cells as f64) * top_share).ceil().max(1.0) as usize;
@@ -132,10 +132,22 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
             sum[c] += score[c];
             sum2[c] += score[c] * score[c];
         }
-        // Ties go to the lower cell index, so any re-ranking agrees exactly.
-        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
-        for &c in &order[..k_top.min(cells)] {
-            top[c] += 1;
+        // Cells tied at the cut share the places left, so no cell wins a tie
+        // by its index (an unsampled block would otherwise read "100% sure").
+        order.sort_unstable_by(|&a, &b| score[b].total_cmp(&score[a]));
+        let k = k_top.min(cells);
+        let cut = score[order[k - 1]];
+        let above = order.iter().take_while(|&&c| score[c] > cut).count();
+        let tied = order[above..]
+            .iter()
+            .take_while(|&&c| score[c] == cut)
+            .count();
+        let share = (k - above) as f64 / tied as f64;
+        for &c in &order[..above] {
+            top[c] += 1.0;
+        }
+        for &c in &order[above..above + tied] {
+            top[c] += share;
         }
     }
     if used == 0 {
@@ -148,7 +160,7 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
         .zip(&mean)
         .map(|(s2, m)| (s2 / nf - m * m).max(0.0).sqrt())
         .collect();
-    let p_top = top.iter().map(|&t| f64::from(t) / nf).collect();
+    let p_top = top.iter().map(|t| t / nf).collect();
     Some(Map {
         mean,
         sd,
@@ -156,6 +168,24 @@ pub fn combine(grid: &Grid, layers: &[Layer], n: u32, seed: u64, top_share: f64)
         top_share,
         realisations: used,
     })
+}
+
+/// What each layer adds to the mean score of one cell, over the same draws as
+/// [`combine`], so the parts add up to its mean.
+pub fn contributions(layers: &[Layer], n: u32, seed: u64, cell: usize) -> Vec<f64> {
+    let mut sum = vec![0.0; layers.len()];
+    let mut used = 0.0;
+    for w in draws(layers, n, seed) {
+        let total: f64 = w.iter().sum();
+        if total <= 0.0 {
+            continue;
+        }
+        used += 1.0;
+        for ((s, l), w) in sum.iter_mut().zip(layers).zip(&w) {
+            *s += l.values.get(cell).copied().unwrap_or(0.0) * w / total;
+        }
+    }
+    sum.iter().map(|s| s / f64::max(used, 1.0)).collect()
 }
 
 /// A ranked target.
@@ -296,6 +326,30 @@ mod tests {
     }
 
     #[test]
+    fn contributions_add_up_to_the_mean_score() {
+        let g = grid();
+        let vals: Vec<f64> = (0..100).map(|k| f64::from(k) / 100.0).collect();
+        let l = [
+            ("a", vals.clone()),
+            ("b", vals.iter().rev().copied().collect()),
+        ]
+        .map(|(name, values)| Layer {
+            name: name.into(),
+            values,
+            weight: 1.0,
+            weight_sd: 0.8,
+        });
+        let m = combine(&g, &l, 200, 9, 0.1).unwrap();
+        for c in [0, 37, 99] {
+            let parts = contributions(&l, 200, 9, c);
+            assert_eq!(parts.len(), 2);
+            assert!((parts.iter().sum::<f64>() - m.mean[c]).abs() < 1e-12);
+        }
+        // A layer that is empty at a cell adds nothing there.
+        assert_eq!(contributions(&l, 200, 9, 0)[0], 0.0);
+    }
+
+    #[test]
     fn same_seed_same_map() {
         let g = grid();
         let vals: Vec<f64> = (0..100).map(|k| f64::from(k) / 100.0).collect();
@@ -314,6 +368,29 @@ mod tests {
             },
         ];
         assert_eq!(combine(&g, &l, 50, 9, 0.1), combine(&g, &l, 50, 9, 0.1));
+    }
+
+    #[test]
+    fn tied_cells_share_the_last_top_places() {
+        // One clear peak, then 99 equal cells for the 9 places left.
+        let mut vals = vec![0.25; 100];
+        vals[60] = 1.0;
+        let l = [Layer {
+            name: "a".into(),
+            values: vals,
+            weight: 1.0,
+            weight_sd: 0.0,
+        }];
+        let m = combine(&grid(), &l, 5, 1, 0.1).unwrap();
+        assert_eq!(m.p_top[60], 1.0);
+        for c in (0..100).filter(|&c| c != 60) {
+            assert!(
+                (m.p_top[c] - 9.0 / 99.0).abs() < 1e-12,
+                "cell {c}: {}",
+                m.p_top[c]
+            );
+        }
+        assert_eq!(targets(&grid(), &m, 1, 0.0)[0].cell, 60);
     }
 
     #[test]

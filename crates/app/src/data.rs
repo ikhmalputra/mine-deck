@@ -9,7 +9,7 @@ use mine_deck_engines::qaqc::{self, Limits, Verdict};
 
 use crate::layout::{badge, number, stat};
 use crate::project::Project;
-use crate::store::{fmt_cell, num, parse_csv, Table};
+use crate::store::{fmt_cell, num, parse_csv, sha256_hex, Table};
 use crate::svg::{self, Frame};
 
 const PAGE: usize = 100;
@@ -78,7 +78,7 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
         if p.tables.len() == before {
             return Err(format!("There is no table called {table}."));
         }
-        p.log.record(&table, "drop table", String::new(), 0);
+        p.record(&table, "drop table", String::new(), 0);
         p.touch();
         return Ok(format!("Table {table} removed."));
     }
@@ -280,7 +280,7 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
         }
         _ => return Err(format!("Unknown change \"{op}\".")),
     };
-    p.log.record(&table, action, detail.clone(), n);
+    p.record(&table, action, detail.clone(), n);
     p.touch();
     Ok(format!("{action}: {detail} ({n} rows)"))
 }
@@ -344,7 +344,7 @@ fn join(p: &mut Project, f: &HashMap<String, String>) -> Result<String, String> 
     }
     let n = t.rows.len();
     p.tables.push(t);
-    p.log.record(
+    p.record(
         &name,
         "join",
         format!("{lt} ⟕ {rt}: {matched} of {n} rows matched"),
@@ -352,6 +352,103 @@ fn join(p: &mut Project, f: &HashMap<String, String>) -> Result<String, String> 
     );
     p.touch();
     Ok(format!("New table {name}: {matched} of {n} rows matched."))
+}
+
+/// Lab results onto rows already in `name` (the field plan's stations),
+/// matched on the file's first column. Blank lab cells keep the old value;
+/// columns the table lacks are added.
+fn fill(
+    p: &mut Project,
+    name: &str,
+    header: &[String],
+    rows: &[Vec<String>],
+    file: String,
+) -> Result<String, String> {
+    let t = p.table_mut(name).ok_or_else(|| {
+        format!("There is no table called {name} to fill. Import the field plan first.")
+    })?;
+    let key = t.col(&header[0]).ok_or_else(|| {
+        format!(
+            "{name} has no column \"{}\" to match the file's first column on.",
+            header[0]
+        )
+    })?;
+    let index: HashMap<String, usize> = t
+        .rows
+        .iter()
+        .enumerate()
+        .map(|(i, r)| (r[key].trim().to_string(), i))
+        .collect();
+    let (hits, unknown): (Vec<&Vec<String>>, Vec<&Vec<String>>) =
+        rows.iter().partition(|r| index.contains_key(r[0].trim()));
+    if hits.is_empty() {
+        return Err(format!(
+            "None of the file's {} IDs match a row of {name}.",
+            rows.len()
+        ));
+    }
+    let cols: Vec<usize> = header[1..]
+        .iter()
+        .map(|h| {
+            t.col(h).unwrap_or_else(|| {
+                t.columns.push(h.clone());
+                t.rows.iter_mut().for_each(|r| r.push(String::new()));
+                t.columns.len() - 1
+            })
+        })
+        .collect();
+    let mut filled = std::collections::HashSet::new();
+    let mut replaced = 0;
+    for r in &hits {
+        let i = index[r[0].trim()];
+        filled.insert(i);
+        for (v, &k) in r[1..].iter().map(|v| v.trim()).zip(&cols) {
+            let old = &mut t.rows[i][k];
+            if v.is_empty() {
+                continue;
+            }
+            if !old.trim().is_empty() && old.trim() != v {
+                replaced += 1;
+            }
+            *old = v.to_string();
+        }
+    }
+    let mut msg = format!(
+        "Filled {} of {} stations in {name} from {} lab rows",
+        filled.len(),
+        t.rows.len(),
+        rows.len()
+    );
+    if replaced > 0 {
+        let s = if replaced == 1 { "" } else { "s" };
+        let _ = write!(msg, "; {replaced} earlier value{s} replaced");
+    }
+    if !unknown.is_empty() {
+        let ids: Vec<&str> = unknown.iter().take(5).map(|r| r[0].trim()).collect();
+        let more = if unknown.len() > 5 { ", …" } else { "" };
+        let _ = write!(
+            msg,
+            "; {} no station: {}{more}",
+            if unknown.len() == 1 {
+                "1 lab ID matches".to_string()
+            } else {
+                format!("{} lab IDs match", unknown.len())
+            },
+            ids.join(", ")
+        );
+    }
+    msg.push('.');
+    let sha = p.table(name).map(Table::sha256);
+    p.log.record(
+        name,
+        "import (fill)",
+        msg.clone(),
+        hits.len(),
+        sha,
+        Some(file),
+    );
+    p.touch();
+    Ok(msg)
 }
 
 /// Import CSV text as a new table, a replacement, or extra rows.
@@ -371,6 +468,10 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
         return Err("Name the table.".into());
     }
     let (header, rows) = parse_csv(text)?;
+    let file = sha256_hex(text.as_bytes());
+    if mode == "fill" {
+        return fill(p, &name, &header, &rows, file);
+    }
     let n = rows.len();
     match (p.table_mut(&name), mode) {
         (Some(t), "append") => {
@@ -401,19 +502,14 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
             p.tables.push(t);
         }
     }
-    if p.demo {
-        p.name = "Project with imported data".into();
-    }
-    p.log.record(
-        &name,
-        if mode == "append" {
-            "import (append)"
-        } else {
-            "import"
-        },
-        String::new(),
-        n,
-    );
+    let action = if mode == "append" {
+        "import (append)"
+    } else {
+        "import"
+    };
+    let sha = p.table(&name).map(Table::sha256);
+    p.log
+        .record(&name, action, String::new(), n, sha, Some(file));
     p.touch();
     Ok(format!("Imported {n} rows into {name}."))
 }
@@ -1071,6 +1167,7 @@ fn blank_chart(b: &[(String, String, f64, f64, Verdict)], lim: &Limits) -> Strin
 
 fn log(p: &Project) -> Markup {
     let ok = p.log.verify();
+    let off = p.unlogged();
     html! {
         div.card {
             div.row {
@@ -1080,13 +1177,18 @@ fn log(p: &Project) -> Markup {
                     Err(i) => span.pill.fail { "entry " (i + 1) " does not verify" },
                 }
             }
-            p.small.muted { "Each entry holds the SHA-256 hash of the one before it, so changing any past entry breaks every hash after it. This is the same construction as the E1 custody ledger." }
+            @if off.is_empty() {
+                p { span.pill.pass { "tables match the log: all " (p.tables.len()) } }
+            } @else {
+                p { span.pill.fail { "changed outside the log: " (off.join(", ")) } }
+            }
+            p.small.muted { "The log is the E1 custody ledger: each entry holds the SHA-256 hash of the one before it, so changing any past entry breaks every hash after it. Each change also records the SHA-256 of its table as exported CSV, and each import the SHA-256 of the file it read, so a lab's file can be matched to the import that loaded it." }
             div.scroll {
                 table.t {
-                    thead { tr { th.n { "#" } th { "When (UTC)" } th { "Table" } th { "Change" } th { "Detail" } th.n { "Rows" } th { "Hash" } } }
+                    thead { tr { th.n { "#" } th { "When (UTC)" } th { "Table" } th { "Change" } th { "Detail" } th.n { "Rows" } th { "Table SHA-256" } th { "File SHA-256" } th { "Entry hash" } } }
                     tbody {
                         @for e in p.log.entries().iter().rev() {
-                            tr { td.n { (e.change.seq) } td { (e.change.at) } td { (e.change.table) } td { (e.change.action) } td style="white-space:normal" { (e.change.detail) } td.n { (e.change.rows) } td.hash { (&e.hash[..16]) "…" } }
+                            tr { td.n { (e.event.seq) } td { (e.event.at) } td { (e.event.table) } td { (e.event.action) } td style="white-space:normal" { (e.event.detail) } td.n { (e.event.rows) } td.hash { (short(&e.event.table_sha256)) } td.hash { (short(&e.event.file_sha256)) } td.hash { (&e.hash[..16]) "…" } }
                         }
                     }
                 }
@@ -1095,8 +1197,14 @@ fn log(p: &Project) -> Markup {
     }
 }
 
+/// The first 16 hex digits of a hash, or a dash.
+fn short(h: &Option<String>) -> String {
+    h.as_ref()
+        .map_or("—".into(), |h| format!("{}…", &h[..16.min(h.len())]))
+}
+
 /// The tables the deck reads: name, the columns it needs, and who uses it.
-pub const INPUTS: [(&str, &str, &str); 9] = [
+pub const INPUTS: [(&str, &str, &str); 11] = [
     ("collars", "hole_id, x, y, z, azimuth, dip, depth (status = planned is skipped)", "Exploration"),
     ("surveys", "hole_id, depth, azimuth, dip", "Exploration"),
     ("assays", "hole_id, from, to, au_ppm, and optionally domain, batch", "Exploration, Processing"),
@@ -1104,8 +1212,10 @@ pub const INPUTS: [(&str, &str, &str); 9] = [
     ("soil", "x, y, au_ppb, as_ppm", "Discovery"),
     ("geophysics", "x, y, kind, value: kind mag is total magnetic intensity (nT), kind ip is chargeability (mV/V). Export the XYZ grid from your survey software.", "Discovery"),
     ("hvsr", "x, y, f0_hz (the station's resonance peak), and depth_m where a hole proved the depth to fresh rock", "Discovery (depth to fresh rock)"),
-    ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant)", "Processing, journey steps 4 and 5"),
+    ("settings", "page, key, value: saved with Save as my settings on a Processing tab (price, costs, plant) or an Exploration page (class rules, method weights)", "Processing, journey steps 3, 4 and 5"),
     ("ore_tests", "sample_id, direct, preg_robbed, carbonate, sulphide, locked (diagnostic leach, % of the gold), and optionally grg (gravity-recoverable gold, %)", "Journey step 4"),
+    ("ree_auger", "hole_id, x, y, from, to, La_ppm … Y_ppm (each rare earth as oxide), leach_pct (ammonium-sulfate leachable share), th_ppm", "Processing (rare earths), rare-earths journey"),
+    ("sx_distribution", "element, d (measured distribution ratio for the SX design)", "Processing (rare earths), rare-earths journey step 4"),
 ];
 
 fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
@@ -1117,7 +1227,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     div.row {
                         label { "Table name" input name="name" list="tnames" placeholder="e.g. assays" value=[qs.get("name")] required; }
                         datalist #tnames { @for t in &p.tables { option value=(t.name) {} } }
-                        label { "If it exists" select name="mode" { option value="replace" { "replace it" } option value="append" { "add the rows" } } }
+                        label { "If it exists" select name="mode" { option value="replace" { "replace it" } option value="append" { "add the rows" } option value="fill" { "fill in lab results by sample ID" } } }
                     }
                     p { input type="file" name="file" accept=".csv,.txt,.tsv"; }
                     p.small.muted { "or paste the CSV here:" }
@@ -1125,6 +1235,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     p { button { "Import" } }
                 }
                 p.small.muted { "Commas, semicolons or tabs. The first row names the columns. Values like “<0.005” are kept as text; the Data centre can turn them into numbers." }
+                p.small.muted { "Lab results: import the field plan as the table first, then load each lab batch with “fill in lab results by sample ID”. The file's first column must be the sample ID; its other columns fill the matching stations." }
             }
             div.card {
                 h2 { "What each centre reads" }
@@ -1136,10 +1247,91 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                 }
                 h3 { "Export" }
                 div.row { @for t in &p.tables { a.btn.sec href={"/data/export/" (enc(&t.name)) ".csv"} { (t.name) ".csv" } } }
+                h3 { "Save and open the project" }
+                p.small.muted { "Data stays in memory: save before you close the app. The file holds every table, the change log, planned holes and the block model. Opening one replaces what is loaded now." }
+                p { a.btn href="/project/save" { "Save project" } }
+                form method="post" action="/project/open" enctype="multipart/form-data" {
+                    div.row {
+                        input type="file" name="file" accept=".minedeck" aria-label="Project file" required;
+                        button.sec { "Open project" }
+                    }
+                }
                 h3 { "Start again" }
-                form method="post" action="/data/reset" { button.sec { "Reload the demo tenement" } }
+                form method="post" action="/data/reset" onsubmit="return confirm('Clear every table of this company? Save the project first to keep it.')" { button.sec { "Start a new company" } }
                 p.small.muted { "Coordinates are local metres. The Malaysian datums engine (E4) that converts RSO and Cassini grids is next on the list." }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn stations() -> Project {
+        let mut p = Project::demo();
+        let csv = "x,sample_id,y,au_ppb,as_ppm\n0,SS1,0,,\n50,SS2,0,,\n100,SS3,0,7,2";
+        import(&mut p, "soil", "replace", csv).unwrap();
+        p
+    }
+
+    fn cell(p: &Project, id: &str, col: &str) -> String {
+        let t = p.table("soil").unwrap();
+        let k = t.col("sample_id").unwrap();
+        let r = t.rows.iter().find(|r| r[k] == id).unwrap();
+        t.col(col).map_or("(no column)".into(), |k| r[k].clone())
+    }
+
+    #[test]
+    fn the_log_tab_names_a_table_changed_outside_the_log() {
+        let q: HashMap<String, String> = [("tab".to_string(), "log".to_string())].into();
+        let mut p = stations();
+        assert!(page(&p, &q).into_string().contains("tables match the log"));
+        p.table_mut("soil").unwrap().rows[0][1] = "9".into();
+        assert!(page(&p, &q)
+            .into_string()
+            .contains("changed outside the log: soil"));
+    }
+
+    #[test]
+    fn lab_results_fill_the_stations_by_sample_id() {
+        let mut p = stations();
+        let lab = "Sample_ID,Au_ppb,Cu_ppm\nSS2,40,12\nSS9,5,1\nSS1,3,";
+        let msg = import(&mut p, "soil", "fill", lab).unwrap();
+        assert_eq!(cell(&p, "SS2", "au_ppb"), "40");
+        assert_eq!(cell(&p, "SS1", "au_ppb"), "3");
+        assert_eq!(cell(&p, "SS2", "x"), "50", "coordinates stay");
+        assert_eq!(cell(&p, "SS2", "cu_ppm"), "12", "a new element is kept");
+        assert_eq!(cell(&p, "SS3", "cu_ppm"), "");
+        assert_eq!(p.table("soil").unwrap().rows.len(), 3, "no rows added");
+        assert!(msg.contains("2 of 3 stations"), "{msg}");
+        assert!(
+            msg.contains("1 lab ID matches no station: SS9"),
+            "an unknown ID is named: {msg}"
+        );
+        assert!(p.is_yours("soil"));
+        // The log holds the lab's file and the table it made.
+        let c = p.log.last("soil").unwrap();
+        assert_eq!(c.file_sha256, Some(sha256_hex(lab.as_bytes())));
+        assert_eq!(c.table_sha256, Some(p.table("soil").unwrap().sha256()));
+    }
+
+    #[test]
+    fn a_reassay_replaces_the_value_and_a_blank_keeps_it() {
+        let mut p = stations();
+        let msg = import(&mut p, "soil", "fill", "sample_id,au_ppb,as_ppm\nSS3,9,").unwrap();
+        assert_eq!(cell(&p, "SS3", "au_ppb"), "9");
+        assert_eq!(cell(&p, "SS3", "as_ppm"), "2");
+        assert!(msg.contains("1 earlier value replaced"), "{msg}");
+    }
+
+    #[test]
+    fn a_file_that_matches_nothing_changes_nothing() {
+        let mut p = stations();
+        let before = p.table("soil").unwrap().rows.clone();
+        assert!(import(&mut p, "soil", "fill", "sample_id,au_ppb\nXX1,4").is_err());
+        assert!(import(&mut p, "soil", "fill", "lab_no,au_ppb\nSS1,4").is_err());
+        assert!(import(&mut p, "nothing", "fill", "sample_id,au_ppb\nSS1,4").is_err());
+        assert_eq!(p.table("soil").unwrap().rows, before);
     }
 }

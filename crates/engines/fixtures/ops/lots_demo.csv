@@ -1,0 +1,21 @@
+lot,step,element,qty,from,at,actor,evidence
+BLK-14,Pit block,Au,3120,,2026-11-02,Pit geologist,grade-control sheet 14
+PCL-07,Ore parcel,Au,3120,BLK-14,2026-11-03,Weighbridge,ticket 5531-5560
+STK-A,Stockpile,Au,3112,PCL-07,2026-11-04,Survey,
+MILL-45,Mill period,Au,3112,STK-A,2026-11-08,Plant metallurgist,belt weigher log wk45
+DORE-45,Dore pour,Au,2860,MILL-45,2026-11-09,Gold room,pour sheet 45
+TAIL-45,Tailings,Au,248,MILL-45,2026-11-09,Plant metallurgist,tails assay wk45
+SHIP-45,Sealed shipment,Au,2860,DORE-45,2026-11-10,Security,seal 004417
+RCPT-45,Refinery receipt,Au,2852,SHIP-45,2026-11-13,Refinery,receipt R-8812
+BAR-0917,Bar,Au,2850,RCPT-45,2026-11-18,Refinery,bar certificate 0917
+CLAY-3,Clay block,Nd,1000,,2026-10-01,Pit geologist,auger log block 3
+CLAY-3,Clay block,Th,40,,2026-10-01,Pit geologist,auger log block 3
+PLS-3,Leach solution,Nd,955,CLAY-3,2026-10-20,Leach operator,PLS assay 3
+PLS-3,Leach solution,Th,40,CLAY-3,2026-10-20,Leach operator,PLS assay 3
+SPENT-3,Spent clay,Nd,45,CLAY-3,2026-10-20,Leach operator,residue assay 3
+SLUDGE-3,Th-U sludge,Nd,15,PLS-3,2026-10-22,Plant chemist,sludge assay 3
+SLUDGE-3,Th-U sludge,Th,39.8,PLS-3,2026-10-22,Plant chemist,sludge assay 3
+DRUM-12,MREC drum,Nd,940,PLS-3,2026-10-25,Plant chemist,drum assay 12
+DRUM-12,MREC drum,Th,0.2,PLS-3,2026-10-25,Plant chemist,drum assay 12
+OXIDE-5,Oxide lot,Nd,938,DRUM-12,2026-11-05,Separation plant,
+OXIDE-5,Oxide lot,Th,0.2,DRUM-12,2026-11-05,Separation plant,

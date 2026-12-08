@@ -1,0 +1,28 @@
+{
+  "proof": "H10 · E38 soil anomalies, version 1: does gold in soil hold a real signal, and where? Scored on the 200 simulated licences of H8 (docs/JOURNEY.md, J3, S4a)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "1fe2f3d",
+  "seen_before_freeze": "The H8 pre-registration and result (the page names a first target in 108 of 108 barren districts). The district's soil formula. The sample soil table's new lithology column, checked against the truth by a test. E38 has not run on any district.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), with the soil table of its field_answers plus a lithology column: the true rock at each station",
+  "rules": {
+    "input": "The soil table's au_ppb. A row without a positive number is left out. The domain is the row's lithology; a table with no lithology column is one domain",
+    "levelling": "For each domain with at least 20 samples: z = (ln au - median) / (1.4826 x MAD) of that domain's ln au. A domain with fewer than 20 samples, or with MAD 0, uses the median and MAD of all samples",
+    "threshold": "A sample is anomalous when z > 2: the median + 2 MAD rule on log data (Reimann, Filzmoser and Garrett 2005)",
+    "anomaly": "Anomalous samples linked within 200 m of each other (single linkage) form one anomaly. Its score is the sum of its members' z. Its peak is the member with the highest z",
+    "significance": "999 shuffles of z within each domain among that domain's stations, SplitMix64 seed 38. An anomaly's p = (1 + shuffles whose strongest anomaly scores at least as high) / 1000. Signal: the strongest anomaly has p <= 0.05",
+    "deck": "With a soil table loaded and no signal, the tenement page names no target and says to stop sampling. With a signal, the targets are the E5 ranking as before. With no soil table, nothing changes"
+  },
+  "report": {
+    "signal_gold": "Gold districts with a signal / gold districts, with a Wilson 95% interval",
+    "located": "Gold districts with a signal whose strongest anomaly's peak lies within 200 m (in plan) of a shoot's footprint, as H8 defines it / gold districts",
+    "false_alarm": "Barren districts with a signal / barren districts. A fair shuffle test gives about 5%",
+    "unlevelled": "signal_gold, located and false_alarm again with all samples as one domain, to show what levelling adds",
+    "h8_rerun": "H8 rerun under its own pre-registration with the deck rule in place, page at its defaults; recorded as run history on the H8 page"
+  },
+  "shared_with_the_deck": [
+    "The lithology column is the true rock at each station",
+    "Background gold is independent lognormal noise at each station with no trend across the licence, so the shuffle is exactly right on barren ground; real soil has trends, and they raise false alarms",
+    "Gold in soil comes only from the shoots: barren shears carry arsenic but no gold"
+  ]
+}

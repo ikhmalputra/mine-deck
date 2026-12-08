@@ -5,12 +5,12 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::hvsr;
 use mine_deck_engines::prospectivity::{self, Grid, Layer, Map, NextSample, Target};
+use mine_deck_engines::{district, hvsr};
 
-use crate::demo;
-use crate::layout::{badge, slider, stat};
+use crate::layout::{badge, slider};
 use crate::project::Project;
+use crate::space::{key, space, tool, trust, Space};
 use crate::store::num;
 use crate::svg::{self, Frame};
 
@@ -29,7 +29,6 @@ pub struct Settings {
     pub view: String,
     pub nogo: bool,
     pub top_pct: f64,
-    pub soil: bool,
 }
 
 pub const LAYERS: [(&str, &str, &str); 6] = [
@@ -56,7 +55,7 @@ pub const LAYERS: [(&str, &str, &str); 6] = [
     (
         "magnetics",
         "Magnetic low",
-        "Demagnetised ground, where fluids altered the rock (your survey from the geophysics table, kind mag, when loaded; otherwise the demo field)",
+        "Demagnetised ground, where fluids altered the rock (geophysics table, kind mag); flat until a survey is loaded",
     ),
     (
         "ip",
@@ -81,8 +80,17 @@ impl Settings {
             view: q.get("view").cloned().unwrap_or_else(|| "ptop".into()),
             nogo: q.get("nogo").is_none_or(|v| v != "off"),
             top_pct: g("top", 5.0).clamp(1.0, 30.0),
-            soil: q.get("soil").is_some_and(|v| v == "on"),
         }
+    }
+}
+
+/// How favourable each rock unit is for orogenic gold, 0–1 (geologist's call).
+pub fn rock_favourability(unit: &str) -> f64 {
+    match unit {
+        "Metasediment" => 0.85,
+        "Volcanics" => 0.65,
+        "Alluvium" => 0.35,
+        _ => 0.15,
     }
 }
 
@@ -148,6 +156,8 @@ pub struct Evidence {
     pub layers: Vec<Layer>,
     pub soil_points: Vec<(f64, f64)>,
     pub coverage: f64,
+    /// Cells with a soil sample within 250 m.
+    pub covered: Vec<bool>,
 }
 
 /// Survey readings of one kind from the `geophysics` table: (x, y, value).
@@ -190,47 +200,51 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
             }
         }
     }
+    // The shears, rock units and reserve come from the sample district's map:
+    // a company's ground never gets them.
+    let map = p.district.as_ref();
+    let flat = || vec![0.5; GRID.len()];
     let au_grid = interpolate(&au);
-    let coverage = au_grid.iter().filter(|v| v.is_some()).count() as f64 / GRID.len() as f64;
+    let covered: Vec<bool> = au_grid.iter().map(Option::is_some).collect();
+    let coverage = covered.iter().filter(|&&c| c).count() as f64 / GRID.len() as f64;
     let mut values: Vec<Vec<f64>> = vec![
         anomaly(&au_grid),
         anomaly(&interpolate(&ars)),
-        (0..GRID.len())
-            .map(|c| {
-                let (x, y) = GRID.centre(c);
-                let d = demo::shears()
-                    .iter()
-                    .map(|s| s.trace_distance(x, y))
-                    .fold(f64::INFINITY, f64::min);
-                (-d / 300.0).exp()
-            })
-            .collect(),
-        (0..GRID.len())
-            .map(|c| {
-                let (x, y) = GRID.centre(c);
-                demo::rock_favourability(demo::lithology(x, y))
-            })
-            .collect(),
-        {
-            let mag = survey(p, "mag");
-            let m: Vec<Option<f64>> = if mag.is_empty() {
-                (0..GRID.len())
-                    .map(|c| {
-                        let (x, y) = GRID.centre(c);
-                        Some(-demo::magnetics(x, y))
-                    })
-                    .collect()
-            } else {
-                idw(&mag).into_iter().map(|v| v.map(|v| -v)).collect()
-            };
-            ranked(&m)
+        match map {
+            Some(d) => (0..GRID.len())
+                .map(|c| {
+                    let (x, y) = GRID.centre(c);
+                    let near = d
+                        .shears
+                        .iter()
+                        .map(|s| s.trace_distance(x, y))
+                        .fold(f64::INFINITY, f64::min);
+                    (-near / 300.0).exp()
+                })
+                .collect(),
+            None => flat(),
         },
+        match map {
+            Some(d) => (0..GRID.len())
+                .map(|c| {
+                    let (x, y) = GRID.centre(c);
+                    rock_favourability(d.lithology(x, y))
+                })
+                .collect(),
+            None => flat(),
+        },
+        ranked(
+            &idw(&survey(p, "mag"))
+                .into_iter()
+                .map(|v| v.map(|v| -v))
+                .collect::<Vec<_>>(),
+        ),
         ranked(&idw(&survey(p, "ip"))),
     ];
-    if s.nogo {
+    if let (true, Some(d)) = (s.nogo, map) {
         for c in 0..GRID.len() {
             let (x, y) = GRID.centre(c);
-            if demo::in_polygon(&demo::NO_GO, x, y) {
+            if d.in_reserve(x, y) {
                 for v in values.iter_mut() {
                     v[c] = 0.0;
                 }
@@ -252,6 +266,7 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
         layers,
         soil_points,
         coverage,
+        covered,
     }
 }
 
@@ -356,23 +371,68 @@ fn regolith_card(p: &Project) -> Markup {
     }
 }
 
+/// Where to drill first: the target with the strongest evidence (highest
+/// mean score), not the one most often in the top share.
+pub fn strongest(targets: &[Target]) -> Option<&Target> {
+    targets.iter().max_by(|a, b| a.score.total_cmp(&b.score))
+}
+
 pub struct Result {
     pub map: Map,
     pub targets: Vec<Target>,
     pub next: Vec<NextSample>,
     pub ev: Evidence,
+    /// E38 on the soil, when a soil table is loaded.
+    pub soil: Option<crate::soil_signal::Found>,
+}
+
+impl Result {
+    /// Soil is loaded and E38 finds no gold signal in it: name no target.
+    pub fn quiet(&self) -> bool {
+        self.soil.as_ref().is_some_and(|f| !f.report.signal())
+    }
 }
 
 pub fn run(p: &Project, s: &Settings) -> Option<Result> {
     let ev = evidence(p, s);
-    let map = prospectivity::combine(&GRID, &ev.layers, 200, 7, s.top_pct / 100.0)?;
+    let map = prospectivity::combine(
+        &GRID,
+        &ev.layers,
+        crate::live::DRAWS,
+        crate::live::SEED,
+        s.top_pct / 100.0,
+    )?;
+    let soil = crate::soil_signal::found(p);
+    if soil.as_ref().is_some_and(|f| !f.report.signal()) {
+        return Some(Result {
+            map,
+            targets: Vec::new(),
+            next: Vec::new(),
+            ev,
+            soil,
+        });
+    }
     let targets = prospectivity::targets(&GRID, &map, 8, 400.0);
-    let next = prospectivity::where_next(&GRID, &map, &ev.soil_points, 120.0, 8);
+    let next = if p.is_yours("soil") {
+        // Off the user's survey every cell scores the same 0.25, so a pick
+        // there is arbitrary: sample inside it, between its lines.
+        let mut inside = map.clone();
+        for (t, &c) in inside.p_top.iter_mut().zip(&ev.covered) {
+            if !c {
+                *t = 0.0;
+            }
+        }
+        // shortcut: 75 m clears 50 m stations and finds the 100 m gap between 200 m lines; derive it from the survey's spacing when other grids arrive.
+        prospectivity::where_next(&GRID, &inside, &ev.soil_points, 75.0, 8)
+    } else {
+        prospectivity::where_next(&GRID, &map, &ev.soil_points, 120.0, 8)
+    };
     Some(Result {
         map,
         targets,
         next,
         ev,
+        soil,
     })
 }
 
@@ -397,257 +457,172 @@ pub fn tested(collars: &[(f64, f64)], x: f64, y: f64) -> bool {
 }
 
 pub fn map_frame(w: f64) -> Frame {
-    Frame::fit(0.0, demo::WIDTH, 0.0, demo::HEIGHT, w, 34.0)
+    Frame::fit(0.0, district::WIDTH, 0.0, district::HEIGHT, w, 34.0)
 }
 
-fn draw_map(
-    p: &Project,
-    s: &Settings,
-    r: &Result,
-    values: &[f64],
-    lo: f64,
-    hi: f64,
-    w: f64,
-    marks: bool,
-) -> String {
-    let f = map_frame(w);
-    let mut out = format!(
-        "<svg class=map viewBox=\"0 0 {:.0} {:.0}\" xmlns=\"http://www.w3.org/2000/svg\">",
-        f.w, f.h
-    );
-    out.push_str(&svg::heat_grid(
-        &f,
-        GRID.nx,
-        GRID.ny,
-        GRID.x0,
-        GRID.y0,
-        GRID.cell,
-        |c| Some(svg::ramp((values[c] - lo) / (hi - lo).max(1e-12))),
-    ));
-    if marks {
-        out.push_str(&f.axes("east, m", "north, m"));
-    }
-    // No-go area.
-    let pts: Vec<String> = demo::NO_GO
-        .iter()
-        .map(|(x, y)| format!("{:.1},{:.1}", f.px(*x), f.py(*y)))
-        .collect();
-    let _ = write!(
-        out,
-        "<polygon points=\"{}\" fill=\"#e0604f\" fill-opacity=\"{}\" stroke=\"#e0604f\" stroke-dasharray=\"5 4\" stroke-width=1.4 />",
-        pts.join(" "),
-        if s.nogo { "0.18" } else { "0.04" }
-    );
-    for sh in demo::shears() {
-        let _ = write!(
-            out,
-            "<line x1=\"{:.1}\" y1=\"{:.1}\" x2=\"{:.1}\" y2=\"{:.1}\" stroke=\"#f2f2f2\" stroke-opacity=.55 stroke-width=1.3 stroke-dasharray=\"10 4\" />",
-            f.px(sh.a.0), f.py(sh.a.1), f.px(sh.b.0), f.py(sh.b.1)
-        );
-        if marks {
-            let _ = write!(
-                out,
-                "<text x=\"{:.1}\" y=\"{:.1}\" fill=\"#ddd\" style=\"fill:#dfe6f0\">{}</text>",
-                f.px(sh.b.0) + 6.0,
-                f.py(sh.b.1) + 18.0,
-                sh.name
-            );
+/// The two places Discovery looks at: real Malaysia, and one tenement.
+fn places(p: &Project, tenement: bool) -> Markup {
+    let name = if p.demo {
+        "Sample district"
+    } else {
+        "Your tenement"
+    };
+    html! {
+        nav.places {
+            a href="/discovery" class=[(!tenement).then_some("on")] { "All Malaysia" }
+            a href="/discovery?place=tenement" class=[tenement.then_some("on")] { (name) }
+            a href="/discovery/fleet" { "Plan crews and rigs →" }
         }
     }
-    if !marks {
-        out.push_str("</svg>");
-        return out;
-    }
-    if s.soil {
-        for (x, y) in &r.ev.soil_points {
-            let _ = write!(
-                out,
-                "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=1.1 fill=\"#cfd8e6\" fill-opacity=.6 />",
-                f.px(*x),
-                f.py(*y)
-            );
-        }
-    }
-    for (x, y) in collars(p) {
-        let (sx, sy) = (f.px(x), f.py(y));
-        let _ = write!(
-            out,
-            "<path d=\"M{:.1} {sy:.1}h6M{sx:.1} {:.1}v6\" stroke=\"#fff\" stroke-width=1.3 />",
-            sx - 3.0,
-            sy - 3.0
-        );
-    }
-    for n in &r.next {
-        let (sx, sy) = (f.px(n.x), f.py(n.y));
-        let _ = write!(
-            out,
-            "<path d=\"M{sx:.1} {:.1}l7 7l-7 7l-7 -7z\" fill=\"#4fb3a9\" stroke=\"#0b111b\" stroke-width=1.2><title>Sample next #{} at {:.0} E, {:.0} N</title></path><text x=\"{sx:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#0b111b;font-size:9px;font-weight:700\">{}</text>",
-            sy - 7.0, n.rank, n.x, n.y, sy + 3.0, n.rank
-        );
-    }
-    for t in &r.targets {
-        let (sx, sy) = (f.px(t.x), f.py(t.y));
-        let _ = write!(
-            out,
-            "<circle cx=\"{sx:.1}\" cy=\"{sy:.1}\" r=11 fill=\"#e2b44a\" stroke=\"#0b111b\" stroke-width=2><title>Target {}: score {:.2} ± {:.2}, P(top) {:.0}%</title></circle><text x=\"{sx:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#1b1405;font-weight:800;font-size:11px\">{}</text>",
-            t.rank, t.score, t.sd, t.p_top * 100.0, sy + 4.0, t.rank
-        );
-    }
-    out.push_str("</svg>");
-    out
+}
+
+/// The screen opens on real Malaysia; the tenement is asked for by name.
+pub fn on_tenement(q: &HashMap<String, String>) -> bool {
+    q.get("place").is_some_and(|v| v == "tenement")
 }
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
+    if !on_tenement(q) {
+        return html! {
+            (crate::peninsula::screen(places(p, false)))
+            div.proofs {
+                h2 { "How we know" }
+                (crate::peninsula::section())
+            }
+        };
+    }
     let s = Settings::from(q);
     let Some(r) = run(p, &s) else {
-        return html! { h1 { "Discovery centre" } p.flash.err { "Set at least one evidence weight above zero." } };
-    };
-    let (values, lo, hi, legend): (Vec<f64>, f64, f64, String) = match s.view.as_str() {
-        "mean" => (
-            r.map.mean.clone(),
-            0.0,
-            1.0,
-            svg::ramp_legend("low score", "high score"),
-        ),
-        "sd" => {
-            let hi = r.map.sd.iter().copied().fold(0.0, f64::max);
-            (
-                r.map.sd.clone(),
-                0.0,
-                hi,
-                svg::ramp_legend("sure", "unsure"),
-            )
-        }
-        "ptop" => (
-            r.map.p_top.clone(),
-            0.0,
-            1.0,
-            svg::ramp_legend("0%", &format!("100% chance of top {:.0}%", s.top_pct)),
-        ),
-        other => match r.ev.layers.iter().find(|l| l.name == other) {
-            Some(l) => (
-                l.values.clone(),
-                0.0,
-                1.0,
-                svg::ramp_legend("unfavourable", "favourable"),
-            ),
-            None => (
-                r.map.p_top.clone(),
-                0.0,
-                1.0,
-                svg::ramp_legend("0%", "100%"),
-            ),
-        },
+        return html! { div.proofs { (places(p, true)) p.flash.err { "Set at least one clue's weight above zero. " a href="/discovery?place=tenement" { "Reset the weights" } } } };
     };
     let collars = collars(p);
-    let untested = r
+    let untested: Vec<&Target> = r
         .targets
         .iter()
         .filter(|t| !tested(&collars, t.x, t.y))
-        .count();
-    let views = [
-        ("ptop", "Chance of a target"),
-        ("mean", "Prospectivity score"),
-        ("sd", "Uncertainty"),
-    ];
+        .collect();
+    let next = untested.iter().max_by(|a, b| a.score.total_cmp(&b.score));
+    let sure = r.targets.iter().filter(|t| t.p_top >= 0.95).count();
+    let source = if p.demo {
+        ("synthetic", "Sample district: simulated, scored")
+    } else {
+        ("yours", "Your data")
+    };
     html! {
-        h1 { "Discovery centre" }
-        (crate::peninsula::section(q.get("pv").map_or("rank", String::as_str)))
-        h2 style="margin-top:28px" { "The demo tenement" }
-        p.lede { "The tenement in 3-D. Watch six kinds of evidence stack up and merge into one map of where gold is likely, then play the " (crate::live::DRAWS) " judgement calls behind it to see how sure each target is. Move a weight and everything redraws." }
-        (crate::live::discovery_hero(q))
-        (regolith_card(p))
-        details.deep {
-        summary { "Behind the map: evidence layers, the flat map, ranked targets and where to sample next" }
-        form.live action="/discovery" {
-            div.grid.side {
-                div {
-                    div.card {
-                        h2 { "Evidence weights" }
-                        @for ((key, label, _), w) in LAYERS.iter().zip(s.weights) {
-                            (slider(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, ""))
+        form.live #discf action="/discovery" {
+            input type="hidden" name="place" value="tenement";
+            (space(Space {
+                view: "tenement",
+                source,
+                panel: html! {
+                    (places(p, true))
+                    div.out #disc-answer {
+                        @match next {
+                            _ if r.quiet() => {
+                                h1 { "No gold signal in the soil" }
+                                p.ans { "No anomaly in the soil stands out from the same values shuffled among the stations. Stop sampling here: drop the licence, or test the ground another way." }
+                            }
+                            Some(t) => {
+                                h1 { (format!("Test T{} next, at {:.0} E, {:.0} N", t.rank, t.x, t.y)) }
+                                p.ans { (format!("The strongest of {} targets that no hole has tested, out of {} ranked. It has a {:.0}% chance of being in the best {:.0}% of the ground.", untested.len(), r.targets.len(), t.p_top * 100.0, s.top_pct)) }
+                            }
+                            None => {
+                                h1 { "Every target has a hole" }
+                                p.ans { (format!("All {} ranked targets are within 300 m of a drill collar.", r.targets.len())) }
+                            }
                         }
-                        (slider("sd", "Doubt in the weights (± share of each weight)", s.sd, 0.0, 1.5, 0.1, ""))
-                        (slider("top", "A target is the top … of the ground", s.top_pct, 1.0, 20.0, 1.0, "%"))
-                        label.row { input type="checkbox" name="nogo" value="on" checked[s.nogo] onchange="this.nextElementSibling.disabled=this.checked"; input type="hidden" name="nogo" value="off" disabled[s.nogo]; "Exclude the forest reserve" }
-                        label.row { input type="checkbox" name="soil" value="on" checked[s.soil]; "Show soil sample sites" }
-                        p.small.muted { "Each of 200 realisations draws the weights afresh, so the map shows how much the ranking depends on judgement." }
+                        @if !r.quiet() {
+                            (trust("screening", &format!("The weights are judgement. {sure} of {} targets stay on top however the weights are redrawn.", r.targets.len())))
+                        }
+                        @if let Some(f) = &r.soil { (crate::soil_signal::card(f)) }
+                        @if let Some(f) = crate::streams::found(p) { (crate::streams::card(&f)) }
+                        @if let (Some(t), false) = (next, r.quiet()) { (crate::scout::plan_card(p, t.rank, (t.x, t.y))) }
                     }
-                    div.card style="margin-top:14px" {
-                        h2 { "Evidence layers" }
-                        div.grid style="grid-template-columns:1fr 1fr;gap:8px" {
-                            @for (l, (_, label, about)) in r.ev.layers.iter().zip(LAYERS) {
-                                label.thumb title=(about) {
-                                    input type="radio" name="view" value=(l.name) checked[s.view == l.name];
-                                    div.small.muted { (label) }
-                                    (PreEscaped(draw_map(p, &s, &r, &l.values, 0.0, 1.0, 132.0, false)))
+                    (tool(1, "Say how much each clue counts", "Move a slider and the map, the targets and the answer change together.", html! {
+                        @for ((key, label, about), w) in LAYERS.iter().zip(s.weights) {
+                            div title=(about) { (slider(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, "")) }
+                        }
+                        (slider("sd", "How unsure you are of these weights", s.sd, 0.0, 1.5, 0.1, "±"))
+                        (slider("top", "Call it a target if in the best", s.top_pct, 1.0, 20.0, 1.0, "%"))
+                        label.row { input type="checkbox" name="nogo" value="on" checked[s.nogo] onchange="this.nextElementSibling.disabled=this.checked"; input type="hidden" name="nogo" value="off" disabled[s.nogo]; "Keep out of the forest reserve" }
+                    }))
+                    (tool(2, "Colour the ground by", "The combined answer, or one clue on its own to see what drives it.", html! {
+                        div.chips {
+                            @for (v, label) in [("ptop", "Chance of a target"), ("mean", "Score"), ("sd", "Doubt")].into_iter().chain(LAYERS.iter().map(|l| (l.0, l.1))) {
+                                label { input type="radio" name="view" value=(v) checked[s.view == v]; span { (label) } }
+                            }
+                        }
+                    }))
+                    (tool(3, "Test your judgement", &format!("Nobody knows the right weights. Play {} draws of them and watch which ground stays on top.", crate::live::DRAWS), html! {
+                        div.chips { button type="button" #play { "Play" } button type="button" #stop { "Back to the answer" } }
+                        input #call type="range" min="0" max=(crate::live::DRAWS) value="0" aria-label="Judgement call";
+                        output #callout {}
+                    }))
+                    (tool(4, "Choose what to show", "Turn marks off to look at one thing at a time.", html! {
+                        div.chips {
+                            @for (v, label, on) in [("targets", "Targets", true), ("next", "Sample next", true), ("collars", "Drill holes", true), ("shears", "Shear zones", true), ("soil", "Soil samples", false)] {
+                                label { input type="checkbox" data-show=(v) checked[on]; span { (label) } }
+                            }
+                        }
+                    }))
+                },
+                key: html! {
+                    (key("Low to high", &[("#c4ecdf", "Low"), ("#55c795", ""), ("#ffd21f", "Middle"), ("#ff8a00", ""), ("#e8283f", ""), ("#8e0063", "High")]))
+                    div style="margin-top:6px" { (key("Pins", &[("#e8283f", "Target, not drilled"), ("#10203a", "Target, drilled"), ("#1757ff", "Sample here next")])) }
+                },
+                chart: html! {
+                    b { "Ranked targets" }
+                    span.small.muted { "Chance of being in the best ground. Click to fly there." }
+                    div.out #disc-bars {
+                        @for (k, t) in r.targets.iter().enumerate() {
+                            button.bar type="button" data-target=(k) {
+                                span { "T" (t.rank) }
+                                i { em style=(format!("width:{:.0}%", t.p_top * 100.0)) class=[tested(&collars, t.x, t.y).then_some("done")] {} }
+                                span { (format!("{:.0}%", t.p_top * 100.0)) }
+                            }
+                        }
+                    }
+                },
+            }))
+        }
+        div.proofs {
+            h2 { "How we know" }
+            p.muted { "E5 weighted overlay" (badge("screen")) " on a 50 m grid; soil covers " (format!("{:.0}%", r.ev.coverage * 100.0)) " of the ground, and cells with no sample within 250 m score 0.25. E7 where to sample next" (badge("screen")) "." }
+            div.grid.g2e #disc-tables {
+                div.card {
+                    h2 { "Ranked targets" }
+                    table.t {
+                        thead { tr { th { "#" } th.n { "East" } th.n { "North" } th.n { "Score" } th.n { "± " } th.n { "P(top)" } th { "Rock" } th { "Status" } } }
+                        tbody {
+                            @for t in &r.targets {
+                                tr {
+                                    td { (t.rank) } td.n { (format!("{:.0}", t.x)) } td.n { (format!("{:.0}", t.y)) }
+                                    td.n { (format!("{:.2}", t.score)) } td.n { (format!("{:.2}", t.sd)) } td.n { (format!("{:.0}%", t.p_top * 100.0)) }
+                                    td { (crate::live::rock_at(p, t.x, t.y)) }
+                                    td { @if tested(&collars, t.x, t.y) { span.pill.pass { "drilled" } } @else { span.pill.warn { "untested" } } }
                                 }
                             }
                         }
-                        p.small.muted { "Click a layer to view it full size. Soil covers " (format!("{:.0}%", r.ev.coverage * 100.0)) " of the ground; cells with no sample within 250 m score 0.25, a little above background." }
                     }
+                    p.small.muted { "Peaks at least 400 m apart. The Exploration centre plans the holes." }
                 }
-                div {
-                    div.out #disc-stats {
-                        div.stats {
-                            (stat("Targets ranked", &r.targets.len().to_string(), &format!("{untested} not yet drilled")))
-                            (stat("Best target", &r.targets.first().map_or("–".into(), |t| format!("{:.0}% sure", t.p_top * 100.0)), "chance it is in the top share"))
-                            (stat("Next samples", &r.next.len().to_string(), "where the call is least certain"))
-                            (stat("Soil samples", &r.ev.soil_points.len().to_string(), "read from the Data centre"))
-                        }
-                    }
-                    div.card {
-                        div.row style="justify-content:space-between" {
-                            div.tabs style="margin:0" {
-                                @for (v, label) in views {
-                                    label.pick { input type="radio" name="view" value=(v) checked[s.view == v]; span { (label) } }
+                div.card {
+                    h2 { "Where to sample next" }
+                    table.t {
+                        thead { tr { th { "#" } th.n { "East" } th.n { "North" } th.n { "Value" } th { "Why" } } }
+                        tbody {
+                            @for n in &r.next {
+                                tr {
+                                    td { (n.rank) } td.n { (format!("{:.0}", n.x)) } td.n { (format!("{:.0}", n.y)) } td.n { (format!("{:.3}", n.value)) }
+                                    td.small.muted { (why(&r.map, n)) }
                                 }
                             }
-                            span.small.muted { "E5 prospectivity" (badge("screen")) " · E7 where next" (badge("screen")) }
-                        }
-                        div.out #disc-map {
-                            (PreEscaped(draw_map(p, &s, &r, &values, lo, hi, 900.0, true)))
-                            (PreEscaped(legend))
-                            div.legend { span { i style="background:#e2b44a;border-radius:50%" {} "ranked target" } span { i style="background:#4fb3a9;transform:rotate(45deg)" {} "sample next" } span { "✚ drill collar" } span { i style="background:#e0604f;opacity:.6" {} "forest reserve (no-go)" } span { "– – shear zone" } }
                         }
                     }
-                    div.grid.g2e.out #disc-tables style="margin-top:14px" {
-                        div.card {
-                            h2 { "Ranked targets" }
-                            table.t {
-                                thead { tr { th { "#" } th.n { "East" } th.n { "North" } th.n { "Score" } th.n { "± " } th.n { "P(top)" } th { "Rock" } th { "Status" } } }
-                                tbody {
-                                    @for t in &r.targets {
-                                        tr {
-                                            td { (t.rank) } td.n { (format!("{:.0}", t.x)) } td.n { (format!("{:.0}", t.y)) }
-                                            td.n { (format!("{:.2}", t.score)) } td.n { (format!("{:.2}", t.sd)) } td.n { (format!("{:.0}%", t.p_top * 100.0)) }
-                                            td { (demo::lithology(t.x, t.y)) }
-                                            td { @if tested(&collars, t.x, t.y) { span.pill.pass { "drilled" } } @else { span.pill.warn { "untested" } } }
-                                        }
-                                    }
-                                }
-                            }
-                            p.small.muted { "Peaks at least 400 m apart. An untested target with a high chance is where to look next; the Exploration centre plans the holes." }
-                        }
-                        div.card {
-                            h2 { "Where to sample next" }
-                            table.t {
-                                thead { tr { th { "#" } th.n { "East" } th.n { "North" } th.n { "Value" } th { "Why" } } }
-                                tbody {
-                                    @for n in &r.next {
-                                        tr {
-                                            td { (n.rank) } td.n { (format!("{:.0}", n.x)) } td.n { (format!("{:.0}", n.y)) } td.n { (format!("{:.3}", n.value)) }
-                                            td.small.muted { (why(&r.map, n)) }
-                                        }
-                                    }
-                                }
-                            }
-                            p.small.muted { "Screening rule: value = P(top) × (1 − P(top)) × score, at least 120 m from any soil sample. It finds ground that is favourable but undecided. The full value-of-information engine (E7) replaces it later." }
-                        }
-                    }
+                    p.small.muted { "Screening rule: value = P(top) × (1 − P(top)) × score, at least 120 m from any soil sample." }
                 }
             }
-        }
+            (regolith_card(p))
         }
     }
 }
@@ -664,6 +639,10 @@ fn why(map: &Map, n: &NextSample) -> String {
 mod tests {
     use super::*;
 
+    fn tenement() -> HashMap<String, String> {
+        HashMap::from([("place".to_string(), "tenement".to_string())])
+    }
+
     fn cell(x: f64, y: f64) -> usize {
         ((y - GRID.y0) / GRID.cell) as usize * GRID.nx + ((x - GRID.x0) / GRID.cell) as usize
     }
@@ -674,6 +653,45 @@ mod tests {
             .find(|l| l.name == name)
             .expect(name)
             .values
+    }
+
+    /// The shears, rock units, fallback magnetics and no-go zone are the sample
+    /// tenement's. A company's ground, even with the same soil, never gets them.
+    #[test]
+    fn demo_geology_stays_out_of_the_users_ground() {
+        let sample = Project::demo();
+        let flat = |v: &[f64]| v.iter().all(|x| (x - v[0]).abs() < 1e-12);
+        let e = evidence(&sample, &Settings::from(&HashMap::new()));
+        assert!(
+            !flat(&e.layers[2].values) && !flat(&e.layers[3].values) && !flat(&e.layers[4].values)
+        );
+        let none = evidence(&Project::company(), &Settings::from(&HashMap::new()));
+        for k in [2, 3, 4] {
+            assert!(
+                flat(&none.layers[k].values),
+                "{} on empty ground",
+                none.layers[k].name
+            );
+        }
+        let csv = sample.table("soil").unwrap().to_csv();
+        let mut p = Project::company();
+        crate::data::import(&mut p, "soil", "replace", &csv).unwrap();
+        let e = evidence(&p, &Settings::from(&HashMap::new()));
+        for k in [2, 3, 4] {
+            assert!(
+                flat(&e.layers[k].values),
+                "{} still varies",
+                e.layers[k].name
+            );
+        }
+        // The demo no-go zone no longer zeroes any layer.
+        let off = evidence(
+            &p,
+            &Settings::from(&HashMap::from([("nogo".to_string(), "off".to_string())])),
+        );
+        for (a, b) in e.layers.iter().zip(&off.layers) {
+            assert_eq!(a.values, b.values, "{}", a.name);
+        }
     }
 
     #[test]
@@ -704,6 +722,63 @@ mod tests {
     }
 
     #[test]
+    fn the_tenement_screen_leads_with_the_best_untested_target() {
+        let p = Project::demo();
+        let r = run(&p, &Settings::from(&tenement())).unwrap();
+        let drilled = collars(&p);
+        let best = r
+            .targets
+            .iter()
+            .filter(|t| !tested(&drilled, t.x, t.y))
+            .max_by(|a, b| a.score.total_cmp(&b.score))
+            .expect("the demo has an untested target");
+        let h = page(&p, &tenement()).into_string();
+        assert!(h.contains("data-view=\"tenement\"") && h.contains("Sample district: simulated"));
+        // The headline names the same pin the map shows.
+        let want = format!(
+            "Test T{} next, at {:.0} E, {:.0} N",
+            best.rank, best.x, best.y
+        );
+        assert!(h.contains(&want), "{want}");
+        // The streams sit under the answer. In the sample they show no gold,
+        // as in most gold districts of H11.
+        assert!(h.contains("Stream catchments (E39)"), "no card");
+        assert!(h.contains("No stream sample is above the threshold"));
+        // The drill plan is for the target the headline names.
+        assert!(h.contains(&format!("Drill plan for T{} (E40)", best.rank)));
+    }
+
+    /// H8 found the page names a target on every barren licence; E38 lets it stop.
+    #[test]
+    fn a_licence_with_no_soil_signal_gets_no_target_and_is_told_to_stop() {
+        use mine_deck_engines::district::District;
+        let quiet = |s: u64| {
+            let d = District::new(s);
+            let soil = crate::sample::soil(&d);
+            !d.holds_gold()
+                && !crate::soil_signal::on_table(&soil, true)
+                    .unwrap()
+                    .report
+                    .signal()
+        };
+        let seed = (1..=200)
+            .find(|&s| quiet(s))
+            .expect("a barren district with no signal");
+        let (p, t1) = crate::sample::project(seed);
+        assert!(t1.is_none());
+        let r = run(&p, &Settings::from(&tenement())).unwrap();
+        assert!(r.quiet() && r.targets.is_empty() && r.next.is_empty());
+        let h = page(&p, &tenement()).into_string();
+        assert!(h.contains("No gold signal in the soil"));
+        assert!(h.contains("Threshold: gold above the median"));
+        let step = &crate::journey::steps(&p)[2];
+        assert!(step.next.contains("stop sampling"), "{}", step.next);
+        // The sample district's gold does show, so its targets stay.
+        let demo = run(&Project::demo(), &Settings::from(&tenement())).unwrap();
+        assert!(!demo.quiet() && !demo.targets.is_empty());
+    }
+
+    #[test]
     fn calibrated_hvsr_recovers_the_demo_depth_better_than_the_published_law() {
         let mut p = Project::demo();
         let r = regolith(&p).expect("demo stations");
@@ -711,7 +786,9 @@ mod tests {
         let err = |law: &mine_deck_engines::hvsr::Law| {
             r.stations
                 .iter()
-                .map(|&(x, y, f)| (law.depth(f) / demo::regolith_depth(x, y) - 1.0).abs())
+                .map(|&(x, y, f)| {
+                    (law.depth(f) / p.district.as_ref().unwrap().regolith_depth(x, y) - 1.0).abs()
+                })
                 .sum::<f64>()
                 / r.stations.len() as f64
         };
@@ -720,7 +797,7 @@ mod tests {
             local < 0.08 && local < 0.5 * published,
             "{local} vs {published}"
         );
-        let h = page(&p, &HashMap::new()).into_string();
+        let h = page(&p, &tenement()).into_string();
         assert!(
             h.contains("Depth to fresh rock") && h.contains("fitted on"),
             "card"
@@ -731,7 +808,7 @@ mod tests {
         // The published law carries NaN for its fit error, so compare its parts.
         let law = regolith(&p).unwrap().law;
         assert!(law.n == 0 && law.a == 96.0, "{law:?}");
-        assert!(page(&p, &HashMap::new())
+        assert!(page(&p, &tenement())
             .into_string()
             .contains("not calibrated"));
     }

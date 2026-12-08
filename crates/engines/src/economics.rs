@@ -8,7 +8,9 @@
 //! - **References:** closed-form NPV and IRR cases (to 1e-9); the published
 //!   study reproductions (NPV within 0.5%, IRR within 0.1 point) wait for the
 //!   studies to be chosen in week 1.
-//! - **Limits:** one tax regime (no capital allowances schedule yet); real
+//! - **Limits:** Malaysian rules only: Schedule 3 capital allowances
+//!   ([`capital_allowances`]) and an investment tax allowance
+//!   ([`after_tax_cash_ita`]) are available, but callers choose them; real
 //!   terms only; royalty rows come from [`crate::royalty`].
 
 /// Engine ID stamped on every output.
@@ -47,19 +49,94 @@ pub struct YearCash {
 
 /// After-tax cash flows, with losses carried forward.
 pub fn after_tax_cash(years: &[Year], tax_rate: f64) -> Vec<YearCash> {
+    after_tax_cash_ita(years, tax_rate, Ita::NONE)
+}
+
+/// An investment tax allowance (such as Malaysia's ECER incentive): each
+/// year's capital adds `share` × capital to the allowance, which is set off
+/// against up to `offset` × statutory income; the rest carries forward.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Ita {
+    /// Allowance as a share of capital spent.
+    pub share: f64,
+    /// Most of a year's statutory income the allowance may set off.
+    pub offset: f64,
+}
+
+impl Ita {
+    /// No allowance.
+    pub const NONE: Ita = Ita {
+        share: 0.0,
+        offset: 0.0,
+    };
+}
+
+/// After-tax cash flows with losses carried forward and an investment tax
+/// allowance set off against statutory income.
+pub fn after_tax_cash_ita(years: &[Year], tax_rate: f64, ita: Ita) -> Vec<YearCash> {
     let mut losses = 0.0;
+    let mut allowance = 0.0;
     years
         .iter()
         .map(|y| {
             let profit = y.revenue - y.royalty - y.opex - y.depreciation;
             let after_losses = profit - losses;
-            let taxable = after_losses.max(0.0);
+            let statutory = after_losses.max(0.0);
             losses = (-after_losses).max(0.0);
+            allowance += ita.share * y.capex;
+            let set_off = allowance.min(ita.offset * statutory);
+            allowance -= set_off;
+            let taxable = statutory - set_off;
             let tax = taxable * tax_rate;
             let cash = y.revenue - y.royalty - y.opex - y.capex - y.closure - tax;
             YearCash { taxable, tax, cash }
         })
         .collect()
+}
+
+/// Malaysian general plant and machinery allowances (Income Tax Act 1967,
+/// Schedule 3): initial and annual rate.
+pub const MY_PLANT_ALLOWANCES: (f64, f64) = (0.20, 0.14);
+
+/// The ECER investment tax allowance (Kelantan, Terengganu, Pahang and
+/// Mersing): 100% of capital, set off against up to 100% of statutory income.
+pub const ECER_ITA: Ita = Ita {
+    share: 1.0,
+    offset: 1.0,
+};
+
+/// After-tax cash for a project in Malaysia's ECER: plant allowances replace
+/// each year's depreciation line, and the ECER allowance applies.
+pub fn after_tax_cash_ecer(years: &[Year]) -> Vec<YearCash> {
+    let capex: Vec<f64> = years.iter().map(|y| y.capex).collect();
+    let (initial, annual) = MY_PLANT_ALLOWANCES;
+    let ys: Vec<Year> = years
+        .iter()
+        .zip(capital_allowances(&capex, initial, annual))
+        .map(|(y, depreciation)| Year { depreciation, ..*y })
+        .collect();
+    after_tax_cash_ita(&ys, MY_CORPORATE_TAX, ECER_ITA)
+}
+
+/// Capital allowances per year (Malaysia, Income Tax Act 1967, Schedule 3):
+/// each year's capital earns `initial` + `annual` in the year it is spent,
+/// then `annual` each later year, until all of it is claimed.
+pub fn capital_allowances(capex: &[f64], initial: f64, annual: f64) -> Vec<f64> {
+    let mut out = vec![0.0; capex.len()];
+    for (spent_in, &c) in capex.iter().enumerate() {
+        let mut left = c;
+        for (k, a) in out.iter_mut().enumerate().skip(spent_in) {
+            let rate = if k == spent_in {
+                initial + annual
+            } else {
+                annual
+            };
+            let claim = (rate * c).min(left);
+            *a += claim;
+            left -= claim;
+        }
+    }
+    out
 }
 
 /// Net present value of `flows` (index = year, year 0 undiscounted).
@@ -225,6 +302,85 @@ mod tests {
         assert!((c[2].tax - 4.8).abs() < 1e-12);
         assert!((c[2].cash - (100.0 - 40.0 - 4.8)).abs() < 1e-12);
         assert_eq!(c[0].cash, -100.0);
+    }
+
+    #[test]
+    fn capital_allowances_write_off_each_spend_at_20_then_14() {
+        let got = capital_allowances(&[100.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0], 0.20, 0.14);
+        let want = [34.0, 14.0, 14.0, 14.0, 14.0, 10.0, 0.0];
+        for (g, w) in got.iter().zip(want) {
+            assert!((g - w).abs() < 1e-9, "{got:?}");
+        }
+        // Two spends each get their own schedule.
+        let got = capital_allowances(&[100.0, 50.0], 0.20, 0.14);
+        assert!((got[0] - 34.0).abs() < 1e-9 && (got[1] - (14.0 + 17.0)).abs() < 1e-9);
+    }
+
+    #[test]
+    fn an_investment_tax_allowance_sets_off_statutory_income() {
+        let y = |capex, depreciation| Year {
+            revenue: 200.0,
+            opex: 50.0,
+            capex,
+            depreciation,
+            ..Year::default()
+        };
+        let years = [y(100.0, 34.0), y(0.0, 14.0)];
+        // Statutory income 116 then 136; the allowance of 100 sets off
+        // 100 of the first, so 16 is taxed, then all 136.
+        let full = after_tax_cash_ita(
+            &years,
+            0.24,
+            Ita {
+                share: 1.0,
+                offset: 1.0,
+            },
+        );
+        assert!((full[0].tax - 0.24 * 16.0).abs() < 1e-9);
+        assert!((full[1].tax - 0.24 * 136.0).abs() < 1e-9);
+        // At a 70% cap, 81.2 is set off first, and the 18.8 left next year.
+        let capped = after_tax_cash_ita(
+            &years,
+            0.24,
+            Ita {
+                share: 1.0,
+                offset: 0.7,
+            },
+        );
+        assert!((capped[0].tax - 0.24 * (116.0 - 81.2)).abs() < 1e-9);
+        assert!((capped[1].tax - 0.24 * (136.0 - 18.8)).abs() < 1e-9);
+        // A half-share allowance sets off 50 of the first year's 116.
+        let half = after_tax_cash_ita(
+            &years,
+            0.24,
+            Ita {
+                share: 0.5,
+                offset: 1.0,
+            },
+        );
+        assert!((half[0].tax - 0.24 * 66.0).abs() < 1e-9);
+        // No allowance is the existing tax.
+        assert_eq!(
+            after_tax_cash_ita(&years, 0.24, Ita::NONE),
+            after_tax_cash(&years, 0.24)
+        );
+    }
+
+    #[test]
+    fn ecer_cash_uses_plant_allowances_and_the_full_ecer_allowance() {
+        let y = |revenue, capex| Year {
+            revenue,
+            opex: if revenue > 0.0 { 50.0 } else { 0.0 },
+            capex,
+            depreciation: 999.0, // replaced by the allowances
+            ..Year::default()
+        };
+        let c = after_tax_cash_ecer(&[y(0.0, 100.0), y(200.0, 0.0), y(200.0, 0.0)]);
+        // Year 0: allowance 34, a loss of 34. Year 1: 150 - 14 - 34 = 102
+        // statutory, 100 set off by the ECER allowance. Year 2: 136.
+        assert_eq!(c[0].tax, 0.0);
+        assert!((c[1].tax - 0.24 * 2.0).abs() < 1e-9);
+        assert!((c[2].tax - 0.24 * 136.0).abs() < 1e-9);
     }
 
     #[test]

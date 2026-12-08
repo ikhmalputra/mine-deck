@@ -1,0 +1,26 @@
+{
+  "chance_located": 0.173,
+  "districts": 200,
+  "false_alarm": {
+    "hi": 0.483,
+    "k": 42,
+    "lo": 0.302,
+    "n": 108
+  },
+  "follow_up_km2": 0.75,
+  "located": {
+    "hi": 0.214,
+    "k": 12,
+    "lo": 0.076,
+    "n": 92
+  },
+  "meaning": "On these districts the streams are no guide to the gold. A shoot's soil halo covers a few hectares, and each stream sample drains half a square kilometre or more, so the gold is diluted to about the size of the background noise. A check after the run: in the median gold district the best sample carries about 1 ppb of shoot gold over a 2 ppb background. With about 12 samples, the z > 2 rule also flags a sample in 39% of barren licences, as often as in gold ones (30%). Where it does flag gold ground, the follow-up sub-catchment holds the shoot in 12 of 28 districts, against 17% for a random pick. A real survey would sample more and smaller creeks, or use bulk-leach gold assays, before it trusts a stream anomaly.",
+  "preregistration_hash": "acc234754e67c867",
+  "signal_gold": {
+    "hi": 0.405,
+    "k": 28,
+    "lo": 0.22,
+    "n": 92
+  },
+  "sites": 12.0
+}

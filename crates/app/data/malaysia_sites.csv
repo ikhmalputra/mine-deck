@@ -1,6 +1,9 @@
 name,commodity,lon,lat,status,source
 Selinsing,gold,101.7853,4.2527,Producer,"Monument Mining, Selinsing NI 43-101 (2019): 421500E 470500N, 4°15'N 101°47'10""E"
 Mamut,gold,116.64942,6.0177,Closed (1999),"USGS MRDS 10134016 (plant), see research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md"
+Jugan (Bau),gold,110.2035,1.4495,Exploration,"Besra, Bau Project Feasibility Study (2013), Figure 24-2, read from the map grid (UTM 49N, within a few hundred metres)"
+Tai Parit (Bau),gold,110.1509,1.413,Closed (1997),"Besra, Bau Project Feasibility Study (2013), Figure 7-2, read from the map grid (UTM 49N, within a few hundred metres)"
+Pejiru (Bau),gold,110.0931,1.366,Exploration,"Besra, Bau Project Feasibility Study (2013), Figure 7-10, read from the map grid (UTM 49N, within a few hundred metres)"
 Pulai,gold,101.9049,4.7004,Exploration,"USGS Indo-Pacific 2024 (Exploration, location E)"
 Tersang,gold,101.8142,3.9854,Inactive,"USGS Indo-Pacific 2024 (Exploration, location E)"
 Mine in Lubok Bongor,gold,101.8955,5.5676,Assumed Active,"USGS Indo-Pacific 2024 (Facilities, location E)"

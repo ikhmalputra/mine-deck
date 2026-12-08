@@ -24,7 +24,7 @@ The app has four centres, each opening on a live view: **Discovery** (the teneme
 evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
 where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
 controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
-**Exploration** (the deposit in 3-D, the drilling campaign and a pit dug year by year; plan and
+**Exploration** (for your holes, the deposit in 3-D, plan and
 section, intercepts, block model, P90/P50/P10 ounces, hole planner) and **Processing** (the gold
 plant and the rare-earth SX plant running live; route selection, mass balance, power and
 reagents, cash flow and NPV range).
@@ -32,8 +32,9 @@ Every live view is drawn by one small WebGL renderer written for the app (`stage
 sky lighting, shadows, haze, forested hills and valleys around every site, a benched pit, an x-ray
 pass for the orebody), with the
 same HUD: caption, KPI tiles, legend, timeline and a slide-in Adjust drawer.
-See [`docs/CENTRES.md`](docs/CENTRES.md). It starts on an invented demo tenement, labelled as
-such on every screen, until you import real data.
+See [`docs/CENTRES.md`](docs/CENTRES.md). It starts as a new company with no data. A sample
+district, simulated with a hidden answer and scored (H8), is one click away. Real mines (Selinsing and others) are proof
+under "How we know". The path it follows is [`docs/JOURNEY.md`](docs/JOURNEY.md).
 
 ## Status
 
@@ -50,10 +51,15 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
   with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
   shells by floating cone and E15 schedule (screening).
-- `cargo run -p mine-deck-cli -- check` runs the 20 reference checks.
+- `crates/engines` holds E28 royalty audit, E29 lot genealogy, E30 closure monitoring from
+  public Sentinel-2 imagery and E31 watch, each with its limits in
+  [`docs/CENTRES.md`](docs/CENTRES.md).
+- `cargo run -p mine-deck-cli -- check` runs the reference checks.
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program.
 
+- [`docs/DEMO.md`](docs/DEMO.md): the PMC demo, step by step, with the gaps still open. `cargo test`
+  runs it, and no new engine lands while a gap is open.
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
   reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,
   the robot fleet, and the phases from the PMC demonstration to a 24-month roadmap.

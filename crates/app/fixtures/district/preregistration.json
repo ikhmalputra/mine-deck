@@ -1,0 +1,47 @@
+{
+  "proof": "H8 · Sample district (E45), version 1: the deck's first drill target (J4) and its resource range (J6) on simulated licences with a hidden answer (docs/JOURNEY.md, S2a)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "09380b9",
+  "seen_before_freeze": "The invented demo tenement and the deck's results on it. The engine's unit tests generated districts to check the model's own rules (gold share, shear geometry, the grade peak, soil contrast). No deck step ran on a district before this freeze.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": {
+    "seeds": "1 to 200",
+    "frame_m": [4000, 3000],
+    "gold_share": 0.5,
+    "shoots_if_gold": "1 (p 0.55), 2 (p 0.30) or 3 (p 0.15), each on a shear picked at random",
+    "shears": "2 to 4 straight traces across the licence, strike 20 to 70 degrees, dip 55 to 75 degrees to the south-east side; every shear is mapped, whether it holds gold or not",
+    "shoot": "Centre uniform in the middle 80% of its trace; along-strike sd 120 to 300 m; peak lognormal, median 4 g/t, sigma 0.5; vein sd across the plane 3 to 6 m; top 0 to 60 m below surface; bottom 150 to 300 m below its top",
+    "grade": "0.01 g/t background plus, for each shoot, peak x exp(-d^2/2w^2) x exp(-(s-c)^2/2sd^2) x a depth envelope (Gaussian taper of 15 m above the top and 25 m below the bottom); d is distance from the shear plane, s the distance along strike. Oxide gold (above the weathering front) is depleted to 0.8 of that.",
+    "rocks": "Metasediment, with volcanics on one side of a random line, a granite stock of radius 400 to 700 m, and an alluvium band of half-width 100 to 180 m in 70% of districts",
+    "reserve": "A forest reserve at one corner in 60% of districts",
+    "surface_and_weathering": "Rolling surface (two sine terms); weathering front 14 to 24 m deep, 6 m deeper near any shear",
+    "magnetics": "42,000 nT, plus 140 nT over granite, minus 110 nT within about 160 m of every shear, minus 80 nT over each shoot's footprint; reading noise sd 3 nT"
+  },
+  "field_answers": {
+    "soil": "East-west lines every 150 m, stations every 50 m, none in the reserve. Gold ppb = 2 x lognormal(sigma 0.5) + sum over shoots of 25 x peak x exp(-(t/70)^2) x along-strike term x cover x exp(-top/30); t is distance from the trace; cover is 0.3 on alluvium. Arsenic ppm = 8 + 40 exp(-(t/140)^2) for every shear + 90 exp(-(t/140)^2) x along x cover x exp(-top/30) for each shoot, times lognormal(sigma 0.35). Reported to 0.1; no detection limit in version 1.",
+    "ground_magnetics": "A 100 m grid over the licence, outside the reserve",
+    "hvsr": "Stations every 250 m; f0 from depth = 70 f0^-1.25 with 4% noise; every 32nd station has an auger depth to refusal with 3% noise",
+    "drilling": "Holes from T1's section pattern (below). Each 1 m interval is the true grade at its midpoint times lognormal(sigma 0.7), reported to 0.001 g/t, with <0.005 below detection. QA/QC controls follow the demo tenement's rules, with its planted lab faults by batch number."
+  },
+  "rules": {
+    "t1": "The Discovery page's tenement ranking on the district's soil, ground magnetics and map, at the page's default settings (reserve masked). T1 is the target with the highest mean score.",
+    "hit": "T1 lies within 200 m (in plan) of a shoot's footprint: the part of its trace within one along-strike sd of its centre",
+    "chance": "For each gold district, the share of grid cells outside the reserve that lie within 200 m of a footprint: the hit rate of a T1 picked at random",
+    "drill_pattern": "Nearest mapped shear to T1. Nine sections across its strike, 40 m apart, centred on T1's projection onto the trace. Collars 45, 110 and 175 m from the trace on the dip side (the 175 m hole only on even sections), drilled at -55 degrees towards the trace, deep enough to cut the plane plus 45 to 55 m",
+    "estimate": "The Exploration page's kriged block model and its 500 realisations at the page's defaults: cut-off 0.5 g/t, density 2.6 +- 0.08 t/m3, volume +- 15%",
+    "truth": "In the same estimated blocks: each block's true grade is the mean of the district's grade at 4 x 4 x 2 points in the block (points above the ground count as 0); metal above cut-off at density 2.6"
+  },
+  "report": {
+    "hit_rate": "Hits / gold districts, with a Wilson 95% interval, beside the mean chance rate",
+    "barren_t1": "Barren districts where the page still names a T1 / barren districts. The map ranks each layer within the licence, so this is expected to be 1; it is the case for absolute thresholds (E38).",
+    "range_coverage": "Districts where P10 <= true metal <= P90, split by T1 hit or not, each with a Wilson 95% interval. A fair 80% range covers 80%.",
+    "bias": "Median of P50 / true metal over hit districts with true metal above zero",
+    "sample_on_screen": "The sample button shows the lowest seed whose district holds gold and whose T1 is a hit, so the screens can show the later steps. The score covers all 200."
+  },
+  "shared_with_the_deck": [
+    "Every shear is mapped, and the deck's structure layer reads those same traces; barren shears are the only decoys",
+    "The rock map is the true geology at surface",
+    "Density is the deck's default, with no error in the truth",
+    "The deck's lognormal nugget is not used by any estimator, but the bootstrap of composites in the range assumes the composites are representative"
+  ]
+}

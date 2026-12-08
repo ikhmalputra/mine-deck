@@ -1,0 +1,159 @@
+{
+  "proof": "C · Synthetic twins, version 2: version 1 with the call reading each kriged cell as a lognormal grade, so kriging's smoothing no longer hides rich cells (docs/PLAN.md, Proof tests)",
+  "frozen_on": "2026-12-07",
+  "frozen_at_commit": "8d99fde",
+  "engines": {
+    "crate": "mine-deck-engines 0.1.0",
+    "estimate": "E10 ordinary kriging (relative variogram), point support at cell centres; each cell read as a lognormal grade",
+    "voi": "E7 where-next score: p(1 - p) x grade, p from the kriged grade and kriging sd",
+    "dcf": "E24 DCF with Malaysian tax (Schedule 3 allowances and the ECER allowance)"
+  },
+  "seen_before_freeze": "Everything version 1 saw, plus its result on all 400 twins: gold 91 of 200 grid calls wrong and 88 of 200 VOI calls wrong, with 91 of 99 economic twins stopped, nearly all at the 9 start holes; REE 14 of 199 and 15 of 196 wrong, with 76% of calls at the start holes; VOI saved -1.1 holes on gold and -4.9 on REE. Version 2 was designed from that failure mode. No twin was drilled with version 2's method before this freeze.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "report": {
+    "wrong": "A go call on a twin whose true NPV is at or below zero, or a stop call on one whose true NPV is above zero",
+    "holes_used": "Holes drilled when the call is made; the cap when no call is made",
+    "per_strategy": "Calls made, wrong calls, no call by the cap, mean holes used, mean holes to a correct call",
+    "wrong_rate": "Wrong calls / calls made, with a Wilson 95% interval",
+    "no_call_rate": "Twins with no call by the cap / all twins, with a Wilson 95% interval",
+    "holes_saved": "Grid holes used minus VOI holes used, paired by twin: mean with a 95% normal interval (1.96 sd / sqrt n), and the share of twins where VOI used fewer",
+    "go_stop_split": "Go calls and wrong go calls; stop calls and wrong stop calls, each with a Wilson 95% interval. A call at P >= 0.8 should be wrong about 20% of the time at most; this is reported, not a pass mark.",
+    "twin_sets": "Two sets per mineral: the same twins as version 1 (seed), paired with its result, and fresh twins (fresh_seed) that no version has seen"
+  },
+  "geometry": {
+    "cells_per_side": 40,
+    "cell_m": 25,
+    "note": "1 km by 1 km in plan. A hole gives one grade for its cell. No depth and no pit shell."
+  },
+  "rules": {
+    "decision": "Go if P(NPV > 0) >= go; stop if P(NPV > 0) <= stop; else drill another batch",
+    "go": 0.8,
+    "stop": 0.2,
+    "go_source": "Proof A's go rule, P(NPV > 0) >= 0.8; stop is its mirror",
+    "batch": 8,
+    "cap": 160,
+    "grid_spacings_cells": [
+      16,
+      8,
+      4,
+      2
+    ],
+    "start": "The first spacing: 9 holes at 400 m. Both strategies start with them.",
+    "grid_order": "Each finer spacing adds its new cells in an order shuffled once with grid_seed",
+    "grid_seed": 20261209,
+    "voi_clearance_cells": 2,
+    "max_data": 16,
+    "npv_quantiles": 41,
+    "decision_method": "lognormal",
+    "ore_read": "Each cell's grade is lognormal with the kriged grade as its mean and the kriging sd as its sd: sigma^2 = ln(1 + sd^2/g^2), mu = ln g - sigma^2/2. Ore share = 1 - Phi((ln c - mu)/sigma); metal above cut-off = g (1 - Phi((ln c - mu - sigma^2)/sigma)). Expected ore tonnes and metal are summed over cells; the NPV grade is metal / tonnes. A cell with sd 0 is ore when g >= c.",
+    "uncertainty": "NPV draws scale every cell's kriged grade and sd by exp(z tau - tau^2/2), tau^2 = ln(1 + (sd/mean)^2) of the area mean, at npv_quantiles normal quantiles. The area mean is block-kriged over the whole square (8 x 8 discretisation). Kriging variances are relative and are scaled by the kriged area mean squared."
+  },
+  "economics_common": {
+    "mine_life": "Taylor's rule: life = 0.2 x tonnes^0.25 years (Taylor 1977)",
+    "capital": "Six-tenths rule: capex = capex_ref x (tpa / tpa_ref)^0.6 (Williams 1947)",
+    "unbuilt": "With no cell above cut-off the project is not built: NPV 0, which counts as uneconomic",
+    "tax": "E24 after_tax_cash_ecer: 24% Malaysian corporate tax, Schedule 3 plant allowances, ECER investment tax allowance"
+  },
+  "minerals": [
+    {
+      "name": "gold",
+      "seed": 20261207,
+      "fresh_seed": 20261217,
+      "twins": 200,
+      "grade_unit": "g/t",
+      "field": {
+        "kernel_cells": 2,
+        "log_nugget_share": 0.3,
+        "log_sd": 1.0,
+        "label": "assumption",
+        "note": "Orogenic gold: short range (about 100 m), high nugget, coefficient of variation about 1.3"
+      },
+      "assay_log_sd": 0.1,
+      "prior": {
+        "mean_log_sd": 0.5,
+        "mean_median": 0.26531,
+        "label": "assumption; the median is calibrated so about half of the twins are uneconomic"
+      },
+      "tonnes_per_cell": {
+        "value": 32500,
+        "note": "625 m2 x 20 m x 2.6 t/m3"
+      },
+      "cutoff": 0.5,
+      "price": {
+        "value": 2500,
+        "unit": "US$/oz",
+        "source": "The deck's gold price default (Processing centre)"
+      },
+      "units_per_grade_tonne": {
+        "value": 0.0321507466,
+        "note": "1 / 31.1035 oz per g"
+      },
+      "recovery": 0.9,
+      "payable": 0.995,
+      "opex_per_t": 32,
+      "capex_ref": 120000000,
+      "tpa_ref": 600000,
+      "closure": 12000000,
+      "royalty": 0.05,
+      "discount": 0.08,
+      "costs_source": "The deck's Processing centre defaults",
+      "variogram": {
+        "nugget": 0.943545,
+        "sill": 0.943545,
+        "range": 112.028,
+        "shape": "spherical, isotropic",
+        "fit": "kriging::fit_spherical on 10 dense twins (assay / twin mean, 16 lags of 25 m); the nugget sits at that fit's 50% limit"
+      }
+    },
+    {
+      "name": "ree",
+      "seed": 20261208,
+      "fresh_seed": 20261218,
+      "twins": 200,
+      "grade_unit": "ppm leachable TREO",
+      "field": {
+        "kernel_cells": 6,
+        "log_nugget_share": 0.1,
+        "log_sd": 0.4,
+        "label": "assumption",
+        "note": "Ion-adsorption clay blanket: longer range (about 300 m), smoother grades"
+      },
+      "assay_log_sd": 0.1,
+      "prior": {
+        "mean_log_sd": 0.3,
+        "mean_median": 1231.7169,
+        "label": "assumption; the median is calibrated so about half of the twins are uneconomic"
+      },
+      "tonnes_per_cell": {
+        "value": 8500,
+        "note": "625 m2 x 8 m x 1.7 t/m3"
+      },
+      "cutoff": 800,
+      "price": {
+        "value": 40,
+        "unit": "US$/kg TREO basket",
+        "source": "The deck's REE basket default (Processing centre)"
+      },
+      "units_per_grade_tonne": {
+        "value": 0.001,
+        "note": "kg of TREO per ppm per tonne"
+      },
+      "recovery": 0.7,
+      "payable": 0.55,
+      "opex_per_t": 11.5,
+      "capex_ref": 70000000,
+      "tpa_ref": 1500000,
+      "closure": 8000000,
+      "royalty": 0.1,
+      "discount": 0.08,
+      "costs_source": "The deck's Processing centre REE defaults; recovery 0.7 is an assumption",
+      "variogram": {
+        "nugget": 0.023921,
+        "sill": 0.167445,
+        "range": 336.084,
+        "shape": "spherical, isotropic",
+        "fit": "kriging::fit_spherical on 10 dense twins (assay / twin mean, 16 lags of 25 m)"
+      }
+    }
+  ]
+}

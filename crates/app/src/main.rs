@@ -7,49 +7,84 @@
 #![allow(missing_docs)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+mod angled;
+mod assure_pages;
+mod choose_page;
 mod claims_page;
 mod data;
 mod deck;
 mod demo;
+#[cfg(test)]
+mod demo_script;
 mod discovery;
 mod exploration;
+mod field;
+mod fleet_page;
+mod holes;
 mod home;
+mod infill;
 mod journey;
 mod layout;
 mod live;
+mod mine;
+mod minerals_page;
+mod ops_page;
 mod peninsula;
+mod permits;
+mod place;
 mod processing;
 mod project;
+mod project_file;
 mod ree_page;
+mod ree_score;
 mod replay_page;
 mod route_page;
+mod sample;
 mod scene;
+mod scout;
+mod soil_signal;
+mod space;
+mod spot;
+mod states;
 mod store;
+mod streams;
 mod svg;
+mod sx_proof_page;
+mod vein;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
 
-use axum::extract::{Multipart, Path, Query, State};
+use axum::extract::{DefaultBodyLimit, Multipart, Path, Query, State};
 use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Redirect, Response};
 use axum::routing::{get, post};
 use axum::{Form, Router};
 
 use layout::Nav;
-use project::{Planned, Project};
+use project::{Desk, Planned, Project};
 use store::{fmt_cell, num, Table};
 
-type Shared = Arc<RwLock<Project>>;
+type Shared = Arc<RwLock<Desk>>;
 type Q = Query<HashMap<String, String>>;
 
 fn render(p: &Project, nav: Nav, title: &str, body: maud::Markup) -> Html<String> {
     Html(layout::page(nav, title, &p.name, p.demo, body).into_string())
 }
 
-async fn home(State(s): State<Shared>) -> Html<String> {
+/// A screen that shows one real place holds public data only: no demo name or banner.
+fn on_place(p: &Project, nav: Nav, title: &str, real: bool, body: maud::Markup) -> Html<String> {
+    let name = if real { "Public data" } else { &p.name };
+    Html(layout::page(nav, title, name, p.demo && !real, body).into_string())
+}
+
+async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Deck, "Lipis corridor", journey::page(&p))
+    // The one-spot front page holds public data only: no demo name or banner there.
+    let front = place::front(&p);
+    let name = if front { "Public data" } else { &p.name };
+    let demo = p.demo && !front;
+    Html(layout::page(Nav::Deck, "Deck", name, demo, journey::page(&p, &q)).into_string())
 }
 
 /// One step of the journey on the spatial deck.
@@ -70,17 +105,20 @@ async fn step(State(s): State<Shared>, Path(n): Path<usize>) -> Response {
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    render(&p, Nav::Engines, "Engines", home::engines())
+    // Published references only: no demo name or banner.
+    on_place(&p, Nav::Engines, "Engines", true, home::engines())
 }
 
 async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
-        &p,
-        Nav::Discovery,
-        "Discovery centre",
-        discovery::page(&p, &q),
-    )
+    let body = discovery::page(&p, &q);
+    // The screen says where its numbers come from, so no banner.
+    let name = if discovery::on_tenement(&q) {
+        &p.name
+    } else {
+        "Public data"
+    };
+    Html(layout::page(Nav::Discovery, "Discovery centre", name, false, body).into_string())
 }
 
 async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -90,26 +128,156 @@ async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
 
 async fn exploration(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
-        &p,
-        Nav::Exploration,
-        "Exploration centre",
-        exploration::page(&p, &q),
-    )
+    // The screen's own source chip says whose data it is: no banner.
+    let body = place::exploration(&p, &q);
+    let name = if place::proof(&q) {
+        "Public data"
+    } else {
+        &p.name
+    };
+    Html(layout::page(Nav::Exploration, "Exploration centre", name, false, body).into_string())
+}
+
+async fn classes(State(s): State<Shared>, Query(mut q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    q.insert("tab".into(), "class".into());
+    let body = choose_page::classes_page(&p, &with_saved(&p, &q));
+    render(&p, Nav::Exploration, "Resource classes", body)
+}
+
+async fn method_choice(State(s): State<Shared>, Query(mut q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    q.insert("tab".into(), "method".into());
+    let body = choose_page::method_page(&p, &with_saved(&p, &q));
+    render(&p, Nav::Exploration, "Method", body)
 }
 
 async fn claims(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    // Real public data: the demo banner does not apply.
-    let body = claims_page::page();
-    Html(layout::page(Nav::Engines, "Claim checks", &p.name, false, body).into_string())
+    on_place(&p, Nav::Engines, "Claim checks", true, claims_page::page())
+}
+
+async fn district_proof() -> Html<String> {
+    // Simulated licences, not public data and not the company's: no banner.
+    let page = layout::page(
+        Nav::Engines,
+        "Sample district",
+        "How we know",
+        false,
+        sample::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn soil_signal_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Soil anomalies",
+        "How we know",
+        false,
+        soil_signal::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn infill_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "The next five holes",
+        "How we know",
+        false,
+        infill::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn angled_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Infill holes across the vein",
+        "How we know",
+        false,
+        angled::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn vein_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "The vein domain",
+        "How we know",
+        false,
+        vein::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn scout_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Scout drilling",
+        "How we know",
+        false,
+        scout::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn streams_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Stream catchments",
+        "How we know",
+        false,
+        streams::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn ree_score_proof() -> Html<String> {
+    let page = layout::page(
+        Nav::Engines,
+        "Rare-earth score",
+        "How we know",
+        false,
+        ree_score::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn sx_proof(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    on_place(
+        &p,
+        Nav::Engines,
+        "SX batteries",
+        true,
+        sx_proof_page::page(),
+    )
 }
 
 async fn replay(State(s): State<Shared>) -> Html<String> {
     let p = s.read().expect("lock");
-    // Real public data: the demo banner does not apply.
-    let body = replay_page::page();
-    Html(layout::page(Nav::Exploration, "Selinsing replay", &p.name, false, body).into_string())
+    on_place(
+        &p,
+        Nav::Exploration,
+        "Selinsing replay",
+        true,
+        replay_page::page(),
+    )
+}
+
+async fn operations(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    let body = place::operations(&p, &q);
+    on_place(&p, Nav::Operations, "Operations", place::proof(&q), body)
 }
 
 async fn scene_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -134,14 +302,6 @@ async fn sx_js() -> Response {
     (
         [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
         include_str!("sxsim.js"),
-    )
-        .into_response()
-}
-
-async fn scene_js() -> Response {
-    (
-        [(header::CONTENT_TYPE, "text/javascript; charset=utf-8")],
-        include_str!("scene3d.js"),
     )
         .into_response()
 }
@@ -207,20 +367,31 @@ fn js(src: &'static str) -> Response {
         .into_response()
 }
 
-async fn peninsula_png(Query(q): Q) -> Response {
-    let v = q.get("v").map_or("rank", String::as_str);
+async fn peninsula_json() -> Response {
+    static MAP: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     (
-        [
-            (header::CONTENT_TYPE, "image/png"),
-            (header::CACHE_CONTROL, "public, max-age=3600"),
-        ],
-        peninsula::png(v),
+        [(header::CONTENT_TYPE, "application/json")],
+        MAP.get_or_init(|| peninsula::json().to_string()).as_str(),
     )
         .into_response()
 }
 
 async fn discovery_json(State(s): State<Shared>, Query(q): Q) -> Response {
     json(live::discovery_json(&s.read().expect("lock"), &q))
+}
+
+/// The card for a spot clicked on a Discovery map.
+async fn discovery_spot(State(s): State<Shared>, Query(q): Q) -> Response {
+    let at = |k: &str| q.get(k).and_then(|v| store::num(v));
+    let card = match (at("lon"), at("lat"), at("x"), at("y")) {
+        (Some(lon), Some(lat), ..) => spot::malaysia(lon, lat),
+        (.., Some(x), Some(y)) => spot::tenement(&s.read().expect("lock"), &q, x, y),
+        _ => None,
+    };
+    match card {
+        Some(c) => Html(c.into_string()).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 async fn data_json(State(s): State<Shared>, Query(q): Q) -> Response {
@@ -233,19 +404,15 @@ async fn gold_json(State(s): State<Shared>, Query(q): Q) -> Response {
 
 async fn processing(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let p = s.read().expect("lock");
-    render(
-        &p,
-        Nav::Processing,
-        "Processing centre",
-        processing::page(&p, &with_saved(&p, &q)),
-    )
+    let q = with_saved(&p, &q);
+    let body = place::processing(&p, &q);
+    // The route tab reads the four mines' public descriptions, not the project.
+    let real = place::proof(&q) || q.get("tab").is_some_and(|t| t == "route");
+    on_place(&p, Nav::Processing, "Processing centre", real, body)
 }
 
 fn back_with(back: Option<&String>, fallback: String, key: &str, msg: &str) -> Redirect {
-    let base = back
-        .filter(|b| b.starts_with('/'))
-        .cloned()
-        .unwrap_or(fallback);
+    let base = back.filter(|b| local(b)).cloned().unwrap_or(fallback);
     let sep = if base.contains('?') { '&' } else { '?' };
     Redirect::to(&format!("{base}{sep}{key}={}", data::enc(msg)))
 }
@@ -270,7 +437,11 @@ async fn save_settings(
     let mut p = s.write().expect("lock");
     let tab = f.get("tab").cloned().unwrap_or_else(|| "gold".into());
     let n = p.save_settings(&tab, &f);
-    let back = format!("/processing?tab={}", data::enc(&tab));
+    let back = match tab.as_str() {
+        "class" => "/exploration/classes".into(),
+        "method" => "/exploration/method".into(),
+        _ => format!("/processing?tab={}", data::enc(&tab)),
+    };
     back_with(
         None,
         back,
@@ -316,8 +487,8 @@ async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
         .get("mode")
         .cloned()
         .unwrap_or_else(|| "replace".into());
-    let mut p = s.write().expect("lock");
-    match data::import(&mut p, &name, &mode, &text) {
+    let mut d = s.write().expect("lock");
+    match data::import(d.company_mut(), &name, &mode, &text) {
         Ok(m) => Redirect::to(&format!(
             "/data?table={}&msg={}",
             data::enc(&name.trim().to_lowercase()),
@@ -328,9 +499,120 @@ async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
 }
 
 async fn data_reset(State(s): State<Shared>) -> Redirect {
-    let mut p = s.write().expect("lock");
-    *p = Project::demo();
-    Redirect::to("/data?msg=Demo%20tenement%20reloaded.")
+    *s.write().expect("lock").company_mut() = Project::company();
+    Redirect::to("/data?msg=New%20company%20started.")
+}
+
+/// A path on this site. `//host` and `/\host` are other sites to a browser.
+fn local(to: &str) -> bool {
+    to.starts_with('/') && !to.starts_with("//") && !to.starts_with("/\\")
+}
+
+/// Where a form may send the browser: a local path, or the front page.
+fn on_site(to: Option<&String>) -> String {
+    to.filter(|t| local(t))
+        .cloned()
+        .unwrap_or_else(|| "/".into())
+}
+
+/// Open the sample district, then go back to the page that asked.
+async fn to_sample(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    s.write().expect("lock").on_sample = true;
+    Redirect::to(&on_site(f.get("to")))
+}
+
+/// Close the sample and open the company's project again.
+async fn to_company(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
+    s.write().expect("lock").on_sample = false;
+    Redirect::to(&on_site(f.get("to")))
+}
+
+async fn project_save(State(s): State<Shared>) -> Response {
+    let body = project_file::save(&s.read().expect("lock"));
+    (
+        [
+            (header::CONTENT_TYPE, "application/octet-stream"),
+            (
+                header::CONTENT_DISPOSITION,
+                "attachment; filename=\"project.minedeck\"",
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+/// Largest file Import and Open accept, bytes (axum stops at 2 MB by default).
+const MAX_UPLOAD: usize = 200 * 1024 * 1024;
+
+async fn project_open(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
+    let text = match mp.next_field().await {
+        Ok(Some(f)) => f.text().await.ok(),
+        _ => None,
+    };
+    let opened = text
+        .ok_or_else(|| "The file could not be read (200 MB at most).".to_string())
+        .and_then(|t| project_file::open(&t));
+    match opened {
+        Ok((p, same_model)) => {
+            let mut msg = format!("Opened {}.", p.name);
+            if !same_model {
+                msg.push_str(" Its block model was saved by a different version of the engines and has been estimated again: check the numbers before relying on them.");
+            }
+            *s.write().expect("lock").company_mut() = p;
+            Redirect::to(&format!("/data?msg={}", data::enc(&msg)))
+        }
+        Err(e) => Redirect::to(&format!("/data?tab=import&err={}", data::enc(&e))),
+    }
+}
+
+async fn fleet(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Discovery, "Field plan", fleet_page::page(&p, &q))
+}
+
+async fn fleet_csv(State(s): State<Shared>, Query(q): Q) -> Response {
+    fleet_file(&s.read().expect("lock"), &q, "csv")
+}
+
+async fn fleet_gpx(State(s): State<Shared>, Query(q): Q) -> Response {
+    fleet_file(&s.read().expect("lock"), &q, "gpx")
+}
+
+fn fleet_file(p: &Project, q: &HashMap<String, String>, kind: &str) -> Response {
+    match fleet_page::file(p, q, kind) {
+        Ok((name, ct, body)) => download(name, ct, body),
+        Err(why) => (StatusCode::FORBIDDEN, why).into_response(),
+    }
+}
+
+async fn field_csv(State(s): State<Shared>, Query(q): Q) -> Response {
+    field_file(&s.read().expect("lock"), &q, "csv")
+}
+
+async fn field_gpx(State(s): State<Shared>, Query(q): Q) -> Response {
+    field_file(&s.read().expect("lock"), &q, "gpx")
+}
+
+fn download(name: String, ct: &str, body: String) -> Response {
+    (
+        [
+            (header::CONTENT_TYPE, ct.to_string()),
+            (
+                header::CONTENT_DISPOSITION,
+                format!("attachment; filename=\"{name}\""),
+            ),
+        ],
+        body,
+    )
+        .into_response()
+}
+
+fn field_file(p: &Project, q: &HashMap<String, String>, kind: &str) -> Response {
+    match field::file(p, q.get("c").map_or("gold", String::as_str), kind) {
+        Some((name, ct, body)) => download(name, ct, body),
+        None => (StatusCode::NOT_FOUND, "no target for a field plan").into_response(),
+    }
 }
 
 async fn export(State(s): State<Shared>, Path(name): Path<String>) -> Response {
@@ -379,17 +661,24 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             ));
         }
         if let Some(t) = p.table_mut("planned_holes") {
-            t.push(vec![
-                id.clone(),
-                fmt_cell(x.round()),
-                fmt_cell(y.round()),
-                fmt_cell(az),
-                fmt_cell(dip),
-                fmt_cell(len),
-            ]);
+            // By column name: the user may have changed this table's columns.
+            let mut row = vec![String::new(); t.columns.len()];
+            for (col, v) in [
+                ("hole_id", id.clone()),
+                ("x", fmt_cell(x.round())),
+                ("y", fmt_cell(y.round())),
+                ("azimuth", fmt_cell(az)),
+                ("dip", fmt_cell(dip)),
+                ("length", fmt_cell(len)),
+            ] {
+                if let Some(k) = t.col(col) {
+                    row[k] = v;
+                }
+            }
+            t.push(row);
         }
         p.planned.push(h);
-        p.log.record(
+        p.record(
             "planned_holes",
             "plan hole",
             format!("{id} at {x:.0} E, {y:.0} N, {az:.0}/{dip:.0}, {len:.0} m"),
@@ -408,10 +697,9 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
     Redirect::to(&format!("/exploration?{}", q.join("&")))
 }
 
-#[tokio::main]
-async fn main() {
-    let state: Shared = Arc::new(RwLock::new(Project::demo()));
-    let app = Router::new()
+/// Every page and asset, on one shared project.
+fn app(state: Shared) -> Router {
+    Router::new()
         .route("/", get(home))
         .route("/step/{n}", get(step))
         .route(
@@ -424,30 +712,70 @@ async fn main() {
         )
         .route("/assets/fonts/{name}", get(font))
         .route("/engines", get(engines))
+        .route("/field-plan.csv", get(field_csv))
+        .route("/field-plan.gpx", get(field_gpx))
         .route("/engines/claims", get(claims))
+        .route("/engines/sx", get(sx_proof))
+        .route("/engines/district", get(district_proof))
+        .route("/engines/ree-score", get(ree_score_proof))
+        .route("/engines/soil-signal", get(soil_signal_proof))
+        .route("/engines/stream-catchments", get(streams_proof))
+        .route("/engines/scout", get(scout_proof))
+        .route("/engines/infill", get(infill_proof))
+        .route("/engines/vein", get(vein_proof))
+        .route("/engines/angled-holes", get(angled_proof))
         .route("/discovery", get(discovery))
+        .route("/discovery/fleet", get(fleet))
+        .route("/discovery/spot", get(discovery_spot))
+        .route("/discovery/fleet.csv", get(fleet_csv))
+        .route("/discovery/fleet.gpx", get(fleet_gpx))
+        .route("/operations", get(operations))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
-        .route("/data/import", post(data_import))
+        .route(
+            "/data/import",
+            post(data_import).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
         .route("/data/reset", post(data_reset))
+        .route("/sample", post(to_sample))
+        .route("/company", post(to_company))
+        .route("/project/save", get(project_save))
+        .route(
+            "/project/open",
+            post(project_open).layer(DefaultBodyLimit::max(MAX_UPLOAD)),
+        )
         .route("/data/export/{name}", get(export))
         .route("/exploration", get(exploration))
         .route("/exploration/plan", post(plan_hole))
         .route("/exploration/replay", get(replay))
+        .route("/exploration/classes", get(classes))
+        .route("/exploration/method", get(method_choice))
         .route("/exploration/scene.json", get(scene_json))
-        .route("/assets/scene3d.js", get(scene_js))
+        .route(
+            "/exploration/ground.png",
+            get(|| async { ([(header::CONTENT_TYPE, "image/png")], holes::PICTURE) }),
+        )
+        .route(
+            "/exploration/holes.json",
+            get(|| async {
+                (
+                    [(header::CONTENT_TYPE, "application/json")],
+                    holes::json().to_string(),
+                )
+            }),
+        )
         .route("/processing/sx.json", get(sx_json))
         .route("/assets/sxsim.js", get(sx_js))
         .route("/processing", get(processing))
         .route("/settings", post(save_settings))
         .route("/discovery/scene.json", get(discovery_json))
-        .route("/discovery/peninsula.png", get(peninsula_png))
+        .route("/discovery/peninsula.json", get(peninsula_json))
+        .route(
+            "/assets/space.js",
+            get(|| async { js(include_str!("space.js")) }),
+        )
         .route("/data/scene.json", get(data_json))
         .route("/processing/gold.json", get(gold_json))
-        .route(
-            "/assets/discover3d.js",
-            get(|| async { js(include_str!("discover3d.js")) }),
-        )
         .route(
             "/assets/data3d.js",
             get(|| async { js(include_str!("data3d.js")) }),
@@ -460,7 +788,13 @@ async fn main() {
             "/assets/goldsim.js",
             get(|| async { js(include_str!("goldsim.js")) }),
         )
-        .with_state(state);
+        .merge(assure_pages::routes())
+        .with_state(state)
+}
+
+#[tokio::main]
+async fn main() {
+    let app = app(Arc::new(RwLock::new(Desk::default())));
     let host = std::env::var("MINE_DECK_HOST").unwrap_or_else(|_| "127.0.0.1".into());
     let port = std::env::var("MINE_DECK_PORT").unwrap_or_else(|_| "7878".into());
     let addr = format!("{host}:{port}");
@@ -492,7 +826,10 @@ mod tests {
 
     #[tokio::test]
     async fn steps_one_to_five_exist_and_no_others() {
-        let s: Shared = Arc::new(RwLock::new(Project::demo()));
+        let s: Shared = Arc::new(RwLock::new(Desk {
+            on_sample: true,
+            ..Desk::default()
+        }));
         let ok = step(State(s.clone()), Path(1)).await;
         assert_eq!(ok.status(), StatusCode::OK);
         for n in 2..=5 {
@@ -558,15 +895,186 @@ mod tests {
             .contains("Save as my settings"));
     }
 
+    fn desk(sample: bool) -> Shared {
+        Arc::new(RwLock::new(Desk {
+            on_sample: sample,
+            ..Desk::default()
+        }))
+    }
+
+    #[tokio::test]
+    async fn a_new_company_sees_no_demo_and_no_selinsing_by_default() {
+        let s = desk(false);
+        let centres = [
+            (
+                "exploration",
+                exploration(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+            (
+                "processing",
+                processing(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+            (
+                "operations",
+                operations(State(s.clone()), Query(q(&[]))).await.0,
+            ),
+        ];
+        for (name, h) in &centres {
+            assert!(!h.contains("<b>Sample district.</b>"), "{name}: banner");
+            assert!(
+                !h.contains("Selinsing gold mine"),
+                "{name}: Selinsing by default"
+            );
+            assert!(h.contains("Not yet"), "{name}: says what is missing");
+            assert!(
+                h.contains(&format!("/{name}?proof=selinsing")),
+                "{name}: How we know"
+            );
+            assert!(
+                h.contains("action=\"/sample\""),
+                "{name}: the sample is one click away"
+            );
+        }
+        let others = [
+            ("deck", home(State(s.clone()), Query(q(&[]))).await.0),
+            (
+                "tenement",
+                discovery(State(s.clone()), Query(q(&[("place", "tenement")])))
+                    .await
+                    .0,
+            ),
+        ];
+        for (name, h) in &others {
+            assert!(!h.contains("<b>Sample district.</b>"), "{name}: banner");
+            assert!(!h.contains("Demo tenement"), "{name}: demo name");
+        }
+    }
+
+    #[tokio::test]
+    async fn selinsing_opens_only_as_proof() {
+        let s = desk(true);
+        let proof = q(&[("proof", "selinsing")]);
+        let pages = [
+            (
+                "Buffalo Reef",
+                exploration(State(s.clone()), Query(proof.clone())).await.0,
+            ),
+            (
+                "Table 22.3",
+                processing(State(s.clone()), Query(proof.clone())).await.0,
+            ),
+            (
+                "9,902 oz",
+                operations(State(s.clone()), Query(proof.clone())).await.0,
+            ),
+        ];
+        for (words, h) in &pages {
+            assert!(h.contains(words), "{words}");
+            assert!(
+                h.contains("Public data") && !h.contains("<b>Sample district.</b>"),
+                "{words}"
+            );
+        }
+    }
+
+    #[test]
+    fn form_redirects_stay_on_the_site() {
+        let to = |r: Redirect| r.into_response().headers()[header::LOCATION].clone();
+        let back = "//elsewhere.example/x".to_string();
+        assert_eq!(
+            to(back_with(Some(&back), "/data".into(), "msg", "ok")),
+            "/data?msg=ok"
+        );
+        let back = "/processing?tab=ree".to_string();
+        let r = back_with(Some(&back), "/data".into(), "msg", "ok");
+        assert_eq!(to(r), "/processing?tab=ree&msg=ok");
+    }
+
+    #[tokio::test]
+    async fn the_sample_is_one_click_away_and_back() {
+        let s = desk(false);
+        let to = |r: Redirect| r.into_response().headers()[header::LOCATION].clone();
+        let r = to_sample(State(s.clone()), Form(q(&[("to", "/processing")]))).await;
+        assert_eq!(to(r), "/processing");
+        assert!(s.read().unwrap().on_sample);
+        let h = processing(State(s.clone()), Query(q(&[]))).await.0;
+        assert!(h.contains("<b>Sample district.</b>") && h.contains("action=\"/company\""));
+        let r = to_company(State(s.clone()), Form(q(&[("to", "//elsewhere.example")]))).await;
+        assert_eq!(to(r), "/", "no redirect off the site");
+        assert!(!s.read().unwrap().on_sample);
+    }
+
+    #[tokio::test]
+    async fn a_new_company_clears_only_the_company() {
+        let s = desk(false);
+        s.write().unwrap().company.name = "Old".into();
+        let _ = data_reset(State(s.clone())).await;
+        let d = s.read().unwrap();
+        assert!(d.company.tables.is_empty() && d.company.name != "Old");
+        assert!(d.sample.demo && !d.sample.tables.is_empty());
+    }
+
+    /// Pages that hold public data only must not call it the demo tenement.
+    #[tokio::test]
+    async fn pages_on_public_data_carry_no_demo_label() {
+        let s = desk(true);
+        let pages = [
+            ("replay", replay(State(s.clone())).await.0),
+            ("claims", claims(State(s.clone())).await.0),
+            ("sx", sx_proof(State(s.clone())).await.0),
+            ("engines", engines(State(s.clone())).await.0),
+            (
+                "route",
+                processing(State(s.clone()), Query(q(&[("tab", "route")])))
+                    .await
+                    .0,
+            ),
+        ];
+        for (name, h) in &pages {
+            assert!(!h.contains("<b>Sample district.</b>"), "{name}: banner");
+            assert!(
+                !h.contains("class=\"proj\">Demo tenement"),
+                "{name}: header"
+            );
+            assert!(h.contains("Public data"), "{name}");
+        }
+    }
+
+    #[tokio::test]
+    async fn planned_hole_rows_follow_the_tables_columns() {
+        let s = desk(false);
+        s.write()
+            .unwrap()
+            .tables
+            .push(Table::new("planned_holes", "", &["note", "y", "hole_id"]));
+        let f = q(&[
+            ("x", "1"),
+            ("y", "2"),
+            ("az", "90"),
+            ("dip", "-60"),
+            ("len", "100"),
+        ]);
+        let _ = plan_hole(State(s.clone()), Form(f)).await;
+        let p = s.read().unwrap();
+        assert_eq!(
+            p.table("planned_holes").unwrap().rows,
+            vec![vec!["".to_string(), "2".into(), "PLAN-1".into()]]
+        );
+    }
+
     #[test]
     fn every_centre_renders_on_the_demo_tenement() {
         let p = Project::demo();
         let empty = HashMap::new();
-        assert!(journey::page(&p).into_string().contains("Where to test"));
+        assert!(journey::page(&p, &q(&[("practice", "1")]))
+            .into_string()
+            .contains("Where to test"));
         assert!(home::engines()
             .into_string()
             .contains("Engine reference checks"));
-        assert!(discovery::page(&p, &empty)
+        let map = discovery::page(&p, &empty).into_string();
+        assert!(map.contains("data-view=\"malaysia\"") && map.contains("Real public data"));
+        assert!(discovery::page(&p, &q(&[("place", "tenement")]))
             .into_string()
             .contains("Ranked targets"));
         for tab in ["tables", "quality", "log", "import"] {
@@ -576,6 +1084,24 @@ mod tests {
         }
         let ex = exploration::page(&p, &empty).into_string();
         assert!(ex.contains("Significant intercepts"), "{ex}");
+        assert!(ex.contains("Resource classes") && ex.contains("/exploration/method"));
+        let cl = choose_page::classes_page(&p, &empty).into_string();
+        assert!(
+            cl.contains("Measured") && cl.contains("Competent Person"),
+            "{cl}"
+        );
+        let me = choose_page::method_page(&p, &empty).into_string();
+        assert!(
+            me.contains("Consistency ratio") && me.contains("is out"),
+            "{me}"
+        );
+        // Judgements that go round in a circle give no ranking.
+        let bad = q(&[("j0", "9"), ("j3", "9"), ("j1", "1/9")]);
+        let me = choose_page::method_page(&p, &bad).into_string();
+        assert!(
+            me.contains("contradict") && !me.contains("Ranks first"),
+            "{me}"
+        );
         let rp = replay_page::page().into_string();
         assert!(
             rp.contains("Batch by batch") && rp.contains("Pass mark") && !rp.contains("US$-"),
@@ -583,6 +1109,12 @@ mod tests {
         );
         let cl = claims_page::page().into_string();
         assert!(cl.contains("Pass mark") && cl.contains("Met"), "{cl}");
+        let sx = sx_proof_page::page().into_string();
+        assert!(
+            sx.contains("Missed") && sx.contains("SX-5") && sx.contains("×4.62"),
+            "{sx}"
+        );
+        assert!(home::engines().into_string().contains("/engines/sx"));
         let pr = processing::page(&p, &empty).into_string();
         assert!(pr.contains("Flowsheet"), "{pr}");
         let ok = exploration::page(&p, &q(&[("est", "ok")])).into_string();
@@ -610,15 +1142,24 @@ mod tests {
     }
 
     #[test]
-    fn the_demo_plane_and_kriging_beat_idw_on_held_out_holes() {
+    fn the_sample_plane_follows_the_drilled_shear() {
         let p = Project::demo();
         let m = p.model_with(project::Method::Kriging);
-        // Shear A strikes from (500, 250) to (3300, 2800) and dips 60°.
-        let strike = 2800f64.atan2(2550.0).to_degrees();
+        // The holes cut the shear nearest the first target: the plane is that shear's.
+        let d = p.district.as_ref().expect("the sample's district");
+        let (tx, ty) = sample::first_target(&p).expect("a first target");
+        let shear = sample::nearest_shear(d, tx, ty);
         let v = m.variogram;
-        let daz = (v.azimuth - strike).rem_euclid(180.0);
+        let daz = (v.azimuth - shear.strike()).rem_euclid(180.0);
         assert!(daz.min(180.0 - daz) < 3.0, "{v:?}");
-        assert!((v.dip - 60.0).abs() < 3.0, "{v:?}");
+        assert!((v.dip - shear.dip_deg).abs() < 3.0, "{v:?} vs {shear:?}");
+    }
+
+    /// The across-plane range comes from down-hole pairs; in a 22.5° cone
+    /// there were none, the range took the full range and kriging lost.
+    #[test]
+    fn the_sample_kriging_beats_idw_on_held_out_holes() {
+        let m = Project::demo().model_with(project::Method::Kriging);
         let (ok, iw) = (m.xval_ok.unwrap(), m.xval_idw.unwrap());
         assert!(
             ok.rmse < iw.rmse && ok.correlation > iw.correlation,
@@ -695,19 +1236,6 @@ mod tests {
     }
 
     #[test]
-    fn the_demo_finds_the_undrilled_shoot_on_shear_b() {
-        let p = Project::demo();
-        let r = discovery::run(&p, &discovery::Settings::from(&HashMap::new())).unwrap();
-        let collars = discovery::collars(&p);
-        let on_b = r
-            .targets
-            .iter()
-            .filter(|t| !discovery::tested(&collars, t.x, t.y))
-            .any(|t| demo::SHEAR_B.trace_distance(t.x, t.y) < 200.0);
-        assert!(on_b, "{:?}", r.targets);
-    }
-
-    #[test]
     fn a_data_change_reaches_the_estimate() {
         let mut p = Project::demo();
         let before = p.model().composites.len();
@@ -718,7 +1246,7 @@ mod tests {
                 ("op", "delete_rows"),
                 ("fcol", "hole_id"),
                 ("fop", "="),
-                ("fval", "MDD001"),
+                ("fval", "SD001"),
             ]),
         );
         assert!(r.is_ok(), "{r:?}");
@@ -748,23 +1276,9 @@ mod tests {
             .all(|h| h["trace"].as_array().unwrap().len() >= 2));
         let n = sc["blocks"]["idx"].as_array().unwrap().len();
         assert!(n > 100);
-        for k in ["grade", "year", "shell", "stage", "pass", "ore"] {
+        for k in ["grade", "pass"] {
             assert_eq!(sc["blocks"][k].as_array().unwrap().len(), n, "{k}");
         }
-        let years = sc["pit"]["years"].as_array().unwrap();
-        assert!(!years.is_empty());
-        assert!(years.iter().map(|y| y["oz"].as_f64().unwrap()).sum::<f64>() > 0.0);
-        // A higher price can only make the pit bigger.
-        let rich = scene::exploration(&p, &q(&[("price", "4800")]));
-        let moved = |v: &serde_json::Value| -> f64 {
-            v["pit"]["years"]
-                .as_array()
-                .unwrap()
-                .iter()
-                .map(|y| y["moved"].as_f64().unwrap())
-                .sum()
-        };
-        assert!(moved(&rich) >= moved(&sc));
 
         let sx = ree_page::sx_json(&p, &empty);
         let ne = sx["elements"].as_array().unwrap().len();
@@ -776,10 +1290,34 @@ mod tests {
         }
 
         let ex = exploration::page(&p, &empty).into_string();
-        assert!(ex.contains("data-view=\"explore\"") && ex.contains("/assets/scene3d.js"));
-        assert!(ex.contains("/assets/stage.js"));
+        assert!(ex.contains("data-view=\"deposit\"") && ex.contains("/assets/space.js"));
         let re = processing::page(&p, &q(&[("tab", "ree")])).into_string();
         assert!(re.contains("data-view=\"sx\"") && re.contains("/assets/sxsim.js"));
+    }
+
+    #[test]
+    fn a_new_company_tenement_scene_draws_no_sample_ground() {
+        let p = Project::company();
+        let d = live::discovery_json(&p, &HashMap::new());
+        assert_eq!(d["shears"].as_array().map(Vec::len), Some(0), "shears");
+        assert_eq!(d["nogo"].as_array().map(Vec::len), Some(0), "reserve");
+        let flat = |k: &str| {
+            let v = d[k].as_array().unwrap();
+            v.iter().all(|x| x == &v[0])
+        };
+        assert!(flat("terrain") && flat("rock"), "terrain and rocks");
+        assert!(d["targets"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|t| t["rock"] == "Unmapped"));
+        let card = spot::tenement(&p, &HashMap::new(), 300.0, 2700.0)
+            .expect("a card")
+            .into_string();
+        assert!(
+            !card.contains("Keep out") && card.contains("Unmapped"),
+            "{card}"
+        );
     }
 
     #[test]
@@ -802,7 +1340,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        let mut count = vec![0u32; n];
+        let mut count = vec![0.0; n];
         let mut used = 0;
         for w in d["draws"].as_array().unwrap() {
             let w: Vec<f64> = w
@@ -819,19 +1357,26 @@ mod tests {
             let score: Vec<f64> = (0..n)
                 .map(|c| vals.iter().zip(&w).map(|(v, w)| v[c] * w).sum::<f64>() / tot)
                 .collect();
-            let mut order: Vec<usize> = (0..n).collect();
-            order.sort_by(|&a, &b| score[b].total_cmp(&score[a]).then(a.cmp(&b)));
-            for &c in &order[..top] {
-                count[c] += 1;
+            // Cells tied at the cut share the places left.
+            let cut = {
+                let mut s = score.clone();
+                s.sort_by(|a, b| b.total_cmp(a));
+                s[top - 1]
+            };
+            let above = score.iter().filter(|&&v| v > cut).count();
+            let tied = score.iter().filter(|&&v| v == cut).count();
+            for c in 0..n {
+                if score[c] > cut {
+                    count[c] += 1.0;
+                } else if score[c] == cut {
+                    count[c] += (top - above) as f64 / tied as f64;
+                }
             }
         }
         let p_top = d["map"]["p_top"].as_array().unwrap();
         for c in 0..n {
             let want = p_top[c].as_f64().unwrap();
-            assert!(
-                (f64::from(count[c]) / f64::from(used) - want).abs() < 1e-3,
-                "cell {c}"
-            );
+            assert!((count[c] / f64::from(used) - want).abs() < 1e-3, "cell {c}");
         }
         assert!(!d["targets"].as_array().unwrap().is_empty());
 
@@ -866,9 +1411,9 @@ mod tests {
         assert!((total - 1.0).abs() < 1e-9);
         assert!(st["recovery"].as_f64().unwrap() > 0.7);
 
-        assert!(discovery::page(&p, &empty)
+        assert!(discovery::page(&p, &q(&[("place", "tenement")]))
             .into_string()
-            .contains("data-view=\"discover\""));
+            .contains("data-view=\"tenement\""));
         assert!(data::page(&p, &empty)
             .into_string()
             .contains("data-view=\"data\""));

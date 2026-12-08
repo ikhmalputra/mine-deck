@@ -240,15 +240,50 @@ pub struct Clay {
     pub thickness: f64,
 }
 
-/// Summarise holes (each a list of intervals) above a TREO cut-off. Each hole
-/// stands for `area` m² of ground (its share of the auger grid).
-pub fn clay(holes: &[&[ClayInterval]], cutoff_ppm: f64, area: f64, density: f64) -> Clay {
+/// The intervals of a hole that lie in runs above a TREO cut-off at least
+/// `min_m` thick. A run is intervals in hole order, each at or above the
+/// cut-off, each starting where the last one ended.
+pub fn runs(hole: &[ClayInterval], cutoff_ppm: f64, min_m: f64) -> Vec<ClayInterval> {
+    let mut out = Vec::new();
+    let mut run: Vec<ClayInterval> = Vec::new();
+    let mut close = |run: &mut Vec<ClayInterval>| {
+        let len: f64 = run.iter().map(|i| (i.to - i.from).max(0.0)).sum();
+        if len >= min_m {
+            out.append(run);
+        }
+        run.clear();
+    };
+    for iv in hole {
+        let joins = run.last().is_some_and(|l| (iv.from - l.to).abs() < 1e-6);
+        if !joins {
+            close(&mut run);
+        }
+        if iv.treo() >= cutoff_ppm {
+            run.push(*iv);
+        } else {
+            close(&mut run);
+        }
+    }
+    close(&mut run);
+    out
+}
+
+/// Summarise holes (each a list of intervals) in runs above a TREO cut-off
+/// at least `min_m` thick. Each hole stands for `area` m² of ground (its
+/// share of the auger grid).
+pub fn clay(
+    holes: &[&[ClayInterval]],
+    cutoff_ppm: f64,
+    min_m: f64,
+    area: f64,
+    density: f64,
+) -> Clay {
     let (mut len, mut treo_l, mut leach_t, mut th_l) = (0.0, 0.0, 0.0, 0.0);
     let mut el = [0.0; 15];
     let mut used = 0;
     for h in holes {
         let mut any = false;
-        for iv in h.iter().filter(|iv| iv.treo() >= cutoff_ppm) {
+        for iv in &runs(h, cutoff_ppm, min_m) {
             let l = (iv.to - iv.from).max(0.0);
             let t = iv.treo();
             len += l;
@@ -286,6 +321,7 @@ pub fn clay(holes: &[&[ClayInterval]], cutoff_ppm: f64, area: f64, density: f64)
 pub fn clay_realisations(
     holes: &[&[ClayInterval]],
     cutoff_ppm: f64,
+    min_m: f64,
     area: f64,
     density: f64,
     n: u32,
@@ -298,7 +334,7 @@ pub fn clay_realisations(
             let pick: Vec<&[ClayInterval]> = (0..k)
                 .map(|_| holes[((rng.next_f64() * k as f64) as usize).min(k.saturating_sub(1))])
                 .collect();
-            clay(&pick, cutoff_ppm, area, density)
+            clay(&pick, cutoff_ppm, min_m, area, density)
         })
         .collect()
 }
@@ -455,25 +491,25 @@ pub const SPLITS: [Split; 6] = [
         pair: "Pr / Ce",
         heavy: "Pr",
         light: "Ce",
-        beta: 2.0,
-        source: "Scenario input: no sourced value",
-        sourced: false,
+        beta: 4.28 / 2.86,
+        source: "P507 K ratio, Turgeon et al. 2023, Minerals 13:714, Table 1",
+        sourced: true,
     },
     Split {
         pair: "Sm / Nd",
         heavy: "Sm",
         light: "Nd",
-        beta: 5.0,
-        source: "Scenario input: no sourced value",
-        sourced: false,
+        beta: 18.1 / 5.33,
+        source: "P507 K ratio, Turgeon et al. 2023, Minerals 13:714, Table 1",
+        sourced: true,
     },
     Split {
         pair: "Dy / Tb",
         heavy: "Dy",
         light: "Tb",
-        beta: 2.0,
-        source: "Scenario input: no sourced value",
-        sourced: false,
+        beta: 3.24 / 1.15,
+        source: "P507 K ratio, Turgeon et al. 2023, Minerals 13:714, Table 1",
+        sourced: true,
     },
     Split {
         pair: "Ho / Y",
@@ -557,11 +593,49 @@ mod tests {
                 th_ppm: 20.0,
             },
         ];
-        let c = clay(&[&h1], 0.0, 100.0, 1.5);
+        let c = clay(&[&h1], 0.0, 0.0, 100.0, 1.5);
         assert!((c.treo_ppm - 550.0).abs() < 1e-9);
         assert!((c.tonnes - 600.0).abs() < 1e-9);
-        let c = clay(&[&h1], 500.0, 100.0, 1.5);
+        let c = clay(&[&h1], 500.0, 0.0, 100.0, 1.5);
         assert!((c.treo_ppm - 1000.0).abs() < 1e-9 && (c.tonnes - 150.0).abs() < 1e-9);
+    }
+
+    /// One noisy metre above cut-off is not clay; three in a row are.
+    #[test]
+    fn clay_counts_only_runs_of_the_minimum_thickness() {
+        let iv = |from: f64, treo: f64| {
+            let mut r = [0.0; 15];
+            r[0] = treo;
+            ClayInterval {
+                from,
+                to: from + 1.0,
+                reo_ppm: r,
+                leachable: 0.5,
+                th_ppm: 20.0,
+            }
+        };
+        // 0–1 m alone, 3–6 m in a run, 8–10 and 11–12 m split by a gap in the hole.
+        let h = [
+            iv(0.0, 900.0),
+            iv(1.0, 300.0),
+            iv(2.0, 300.0),
+            iv(3.0, 800.0),
+            iv(4.0, 800.0),
+            iv(5.0, 800.0),
+            iv(6.0, 300.0),
+            iv(8.0, 700.0),
+            iv(9.0, 700.0),
+            iv(11.0, 700.0),
+        ];
+        let kept = runs(&h, 500.0, 3.0);
+        assert_eq!(
+            kept.iter().map(|i| i.from).collect::<Vec<_>>(),
+            [3.0, 4.0, 5.0]
+        );
+        let c = clay(&[&h], 500.0, 3.0, 100.0, 1.0);
+        assert!((c.tonnes - 300.0).abs() < 1e-9 && (c.treo_ppm - 800.0).abs() < 1e-9);
+        assert_eq!(runs(&h, 500.0, 0.0).len(), 7);
+        assert_eq!(clay(&[&h[..3]], 500.0, 3.0, 100.0, 1.0).holes, 0);
     }
 
     #[test]

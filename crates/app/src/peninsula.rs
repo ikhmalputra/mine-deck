@@ -12,8 +12,10 @@ use std::sync::OnceLock;
 
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::learn::{self, Fit, HeldOut, Problem};
+use serde_json::Value;
 
 use crate::layout::{badge, stat};
+use crate::space::{key, space, tool, trust, Space};
 use crate::store::parse_csv;
 
 /// Grid of the build: west and north edges, cell size (degrees), size.
@@ -32,9 +34,11 @@ pub const BUFFER_KM: f64 = 25.0;
 pub const L2: f64 = 10.0;
 /// Bootstrap refits for the spread.
 pub const BOOT: u32 = 40;
+/// How far (km) the traced suture may be wrong.
+pub const SUTURE_ERROR_KM: f64 = 10.0;
 
 /// What each feature is, as the page names it.
-pub const FEATURES: [(&str, &str); 7] = [
+pub const FEATURES: [(&str, &str); 9] = [
     (
         "Elevation",
         "mean height of the cell, log of metres (Copernicus GLO-90)",
@@ -62,6 +66,14 @@ pub const FEATURES: [(&str, &str); 7] = [
     (
         "Mesozoic sediments",
         "cell on Mesozoic sedimentary rocks (world geology map)",
+    ),
+    (
+        "Distance to the suture",
+        "to the Bentong–Raub suture, log of km (traced from a published map; not used in Borneo)",
+    ),
+    (
+        "North–south grain",
+        "whether ridges and valleys within 4 km run north–south (Copernicus GLO-90)",
     ),
 ];
 const UNITS: [&str; 3] = [
@@ -118,6 +130,8 @@ pub struct Model {
     /// Known sites in Sabah and Sarawak, and each one's rank there.
     pub east_sites: Vec<Site>,
     pub east_rank: Vec<f64>,
+    /// Hidden sites in the best 20% with the suture moved by its error: fewest, most.
+    pub moved: (usize, usize),
 }
 
 pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
@@ -129,6 +143,27 @@ pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
 
 const CELLS_CSV: &str = include_str!("../data/malaysia.csv");
 const SITES_CSV: &str = include_str!("../data/malaysia_sites.csv");
+const SUTURE_CSV: &str = include_str!("../data/suture.csv");
+
+/// Distance (km) from a point to the traced Bentong–Raub suture.
+fn suture_km(lon: f64, lat: f64) -> f64 {
+    static LINE: OnceLock<Vec<(f64, f64)>> = OnceLock::new();
+    let line = LINE.get_or_init(|| {
+        let (_, rows) = parse_csv(SUTURE_CSV).expect("suture.csv");
+        rows.iter()
+            .map(|r| km(r[1].parse().expect("lon"), r[0].parse().expect("lat")))
+            .collect()
+    });
+    let p = km(lon, lat);
+    line.windows(2)
+        .map(|w| {
+            let (ax, ay) = w[0];
+            let (dx, dy) = (w[1].0 - ax, w[1].1 - ay);
+            let t = (((p.0 - ax) * dx + (p.1 - ay) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+            (p.0 - ax - t * dx).hypot(p.1 - ay - t * dy)
+        })
+        .fold(f64::INFINITY, f64::min)
+}
 
 fn load() -> Model {
     let (head, rows) = parse_csv(CELLS_CSV).expect("malaysia.csv");
@@ -143,6 +178,7 @@ fn load() -> Model {
         col("granite_km"),
         col("geology"),
     );
+    let cns = col("ns_grain");
     let f = |s: &str| s.parse::<f64>().unwrap_or(f64::NAN);
     let mut cells = Vec::with_capacity(rows.len());
     for r in &rows {
@@ -159,6 +195,8 @@ fn load() -> Model {
             continue;
         }
         let lon = LON0 + (i as f64 + 0.5) * CELL;
+        x.push(suture_km(lon, LAT1 - (j as f64 + 0.5) * CELL).ln_1p());
+        x.push(f(&r[cns]));
         cells.push(Cell {
             i,
             j,
@@ -168,6 +206,12 @@ fn load() -> Model {
             mag_missing: !f(&r[cm]).is_finite(),
             train: lon < TRAIN_LON,
         });
+    }
+    // The suture is the peninsula's: elsewhere the clue sits at its mean and says nothing.
+    let home: Vec<f64> = cells.iter().filter(|c| c.train).map(|c| c.x[7]).collect();
+    let mean = home.iter().sum::<f64>() / home.len() as f64;
+    for c in cells.iter_mut().filter(|c| !c.train) {
+        c.x[7] = mean;
     }
     let mut at = vec![None; NX * NY];
     for (k, c) in cells.iter().enumerate() {
@@ -229,6 +273,18 @@ fn load() -> Model {
         }
     }
     let east_rank = east_sites.iter().map(|s| rank[s.cell]).collect();
+    // The same test with the suture moved west, then east, by how far it may be wrong.
+    let best = |h: &HeldOut| (h.captured(0.20) * sites.len() as f64).round() as usize;
+    let mut moved = (best(&held), best(&held));
+    for east_km in [-SUTURE_ERROR_KM, SUTURE_ERROR_KM] {
+        let d = east_km / (111.32 * 4.0f64.to_radians().cos());
+        let mut other = pb.clone();
+        for (row, &k) in other.x.iter_mut().zip(&tr) {
+            row[7] = suture_km(cells[k].lon - d, cells[k].lat).ln_1p();
+        }
+        let n = best(&learn::held_out(&other, LINK_KM, BUFFER_KM).expect("held out"));
+        moved = (moved.0.min(n), moved.1.max(n));
+    }
     // Area of applicability; training folds are one-degree squares.
     let east: Vec<usize> = (0..cells.len()).filter(|&k| !cells[k].train).collect();
     let folds: Vec<usize> = tr
@@ -288,6 +344,7 @@ fn load() -> Model {
         inside,
         east_sites,
         east_rank,
+        moved,
     }
 }
 
@@ -297,101 +354,115 @@ pub fn model() -> &'static Model {
     M.get_or_init(load)
 }
 
-/// Ground the model was not trained on and that is unlike any it learned from.
-const OUTSIDE: [u8; 3] = [92, 96, 104];
-
-fn band(rank: f64) -> [u8; 3] {
-    match rank {
-        r if r < 0.02 => [242, 122, 58],
-        r if r < 0.05 => [226, 180, 74],
-        r if r < 0.10 => [140, 178, 86],
-        r if r < 0.20 => [47, 122, 116],
-        r if r < 0.40 => [38, 74, 92],
-        _ => [29, 39, 53],
-    }
-}
-
-/// The map as a PNG, one pixel per cell: `rank` (bands of the best ground)
-/// or `sd` (how much a cell's rank moves when the sites are resampled).
-pub fn png(view: &str) -> Vec<u8> {
+/// The map's data for `space.js`: every cell and site with the engine's own
+/// numbers. `found[k]` is how many hidden sites the best k% of ground holds.
+pub fn json() -> Value {
     let m = model();
-    let hi = m.boot_sd.iter().copied().fold(0.0, f64::max).max(1e-9);
-    let mut px = vec![0u8; NX * NY * 4];
-    for (k, c) in m.cells.iter().enumerate() {
-        let rgb = if !m.inside[k] || (view == "sd" && !c.train) {
-            OUTSIDE
-        } else if view == "sd" {
-            let t = (m.boot_sd[k] / hi).clamp(0.0, 1.0);
-            [
-                (30.0 + 215.0 * t) as u8,
-                (40.0 + 120.0 * t) as u8,
-                (60.0 + 20.0 * (1.0 - t)) as u8,
-            ]
-        } else {
-            band(m.rank[k])
-        };
-        let o = (c.j * NX + c.i) * 4;
-        px[o..o + 3].copy_from_slice(&rgb);
-        px[o + 3] = 255;
-    }
-    encode_png(NX, NY, &px)
+    let n = m.sites.len() as f64;
+    let r4 = |v: f64| (v * 1e4).round() / 1e4;
+    let cells: Vec<Value> = m
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(k, c)| {
+            // [i, j, height m, rank, spread of the rank, inside what was learned]
+            serde_json::json!([
+                c.i,
+                c.j,
+                c.x[0].exp().round(),
+                r4(m.rank[k]),
+                r4(m.boot_sd[k]),
+                u8::from(m.inside[k])
+            ])
+        })
+        .collect();
+    let sites: Vec<Value> = m
+        .sites
+        .iter()
+        .zip(&m.held.rank)
+        .map(|(s, r)| serde_json::json!({ "name": s.name, "status": s.status, "lon": s.lon, "lat": s.lat, "rank": r4(*r) }))
+        .collect();
+    let east: Vec<Value> = m
+        .east_sites
+        .iter()
+        .zip(&m.east_rank)
+        .map(|(s, r)| serde_json::json!({ "name": s.name, "status": s.status, "lon": s.lon, "lat": s.lat, "rank_text": test_rank(m, s, *r) }))
+        .collect();
+    let leads: Vec<Value> = m
+        .leads
+        .iter()
+        .map(|l| serde_json::json!({ "lon": l.lon, "lat": l.lat }))
+        .collect();
+    let t = crate::journey::target();
+    serde_json::json!({
+        "grid": { "nx": NX, "ny": NY, "lon0": LON0, "lat1": LAT1, "cell": CELL },
+        "cells": cells,
+        "sd_max": m.boot_sd.iter().copied().filter(|v| v.is_finite()).fold(0.0, f64::max),
+        "found": (0..=100).map(|k| (m.held.captured(f64::from(k) / 100.0) * n).round() as u64).collect::<Vec<_>>(),
+        "sites": sites,
+        "east_sites": east,
+        "leads": leads,
+        "target": { "lon": t.lon, "lat": t.lat },
+        "borders": crate::states::json(),
+    })
 }
 
-/// A minimal PNG encoder (RGBA, stored deflate blocks).
-fn encode_png(w: usize, h: usize, rgba: &[u8]) -> Vec<u8> {
-    fn crc(data: &[u8]) -> u32 {
-        let mut c = 0xffff_ffffu32;
-        for &b in data {
-            c ^= u32::from(b);
-            for _ in 0..8 {
-                c = if c & 1 == 1 {
-                    0xedb8_8320 ^ (c >> 1)
-                } else {
-                    c >> 1
-                };
+/// The map screen: where to test, how far to trust it, and the tools.
+pub fn screen(places: Markup) -> Markup {
+    let step = crate::journey::where_to_test();
+    let t = crate::journey::target();
+    space(Space {
+        view: "malaysia",
+        source: ("real", "Real public data"),
+        panel: html! {
+            (places)
+            h1 { "Test near " (t.near) " first" }
+            p.ans { (step.answer) }
+            (trust(step.confidence.level, &step.confidence.reason))
+            (tool(1, "Narrow the search", "Drag left to keep only the best ground lit. The count says how many hidden gold sites it still holds.", html! {
+                input #best type="range" min="2" max="100" value="100" aria-label="Share of ground to keep, best first";
+                output #bestout {}
+            }))
+            (tool(2, "Choose what the colour means", "Where gold is likely, or how much that rank moves when the known sites are redrawn (peninsula only).", html! {
+                div.chips {
+                    label { input type="radio" name="colour" value="rank" checked; span { "Where gold is likely" } }
+                    label { input type="radio" name="colour" value="sd"; span { "How sure we are" } }
+                }
+            }))
+            (tool(3, "Go and look", "Press Peninsula, then click a blue number to fly to a lead: high-ranked ground with no listed mine. Click any spot to ask why.", html! {
+                div.chips {
+                    button type="button" data-fly="malaysia" { "All of Malaysia" }
+                    button type="button" data-fly="peninsula" { "Peninsula" }
+                    button type="button" data-fly="borneo" { "Sabah and Sarawak" }
+                }
+                p.small { "In Sabah and Sarawak a white dot is a test site. Ranks there test the model; they are not targets." }
+            }))
+            (tool(4, "Take it to the field", "The sample points for the first spot, as a list for the lab or a file for a handheld GPS.", html! {
+                div.chips {
+                    a href="/field-plan.csv" { "Sample list (CSV)" }
+                    a href="/field-plan.gpx" { "GPS file (GPX)" }
+                }
+            }))
+        },
+        key: html! {
+            div #key-rank {
+                (key("How likely is gold?", &[("#8e0063", "Best 2%"), ("#e8283f", "Next best"), ("#ff8a00", "Good"), ("#ffd21f", "Fair"), ("#8fd39a", "Weak"), ("#e9e4d6", "Unlikely")]))
             }
-        }
-        !c
-    }
-    fn chunk(out: &mut Vec<u8>, kind: &[u8], data: &[u8]) {
-        out.extend_from_slice(&u32::try_from(data.len()).expect("chunk").to_be_bytes());
-        let mut body = kind.to_vec();
-        body.extend_from_slice(data);
-        out.extend_from_slice(&body);
-        out.extend_from_slice(&crc(&body).to_be_bytes());
-    }
-    let mut raw = Vec::with_capacity((w * 4 + 1) * h);
-    for row in rgba.chunks(w * 4) {
-        raw.push(0);
-        raw.extend_from_slice(row);
-    }
-    let mut z = vec![0x78, 0x01];
-    let blocks: Vec<&[u8]> = raw.chunks(65_535).collect();
-    for (n, b) in blocks.iter().enumerate() {
-        z.push(u8::from(n + 1 == blocks.len()));
-        let len = u16::try_from(b.len()).expect("block");
-        z.extend_from_slice(&len.to_le_bytes());
-        z.extend_from_slice(&(!len).to_le_bytes());
-        z.extend_from_slice(b);
-    }
-    let (mut a, mut b) = (1u32, 0u32);
-    for &x in &raw {
-        a = (a + u32::from(x)) % 65_521;
-        b = (b + a) % 65_521;
-    }
-    z.extend_from_slice(&((b << 16) | a).to_be_bytes());
-    let mut out = b"\x89PNG\r\n\x1a\n".to_vec();
-    let mut ihdr = Vec::new();
-    ihdr.extend_from_slice(&u32::try_from(w).expect("w").to_be_bytes());
-    ihdr.extend_from_slice(&u32::try_from(h).expect("h").to_be_bytes());
-    ihdr.extend_from_slice(&[8, 6, 0, 0, 0]);
-    chunk(&mut out, b"IHDR", &ihdr);
-    chunk(&mut out, b"IDAT", &z);
-    chunk(&mut out, b"IEND", &[]);
-    out
+            div #key-sd hidden {
+                (key("How much the rank moves", &[("#2436a8", "Steady"), ("#2fb6c9", "Some"), ("#ffd21f", "A lot"), ("#e8283f", "Most")]))
+            }
+            div.muted style="margin-top:6px" { (key("Pins", &[("#10203a", "Known gold"), ("#1757ff", "Lead"), ("#ffffff", "Test site, never trained on"), ("#9aa4b8", "Grey ground: not learned")])) }
+            div.muted { "Borders: Natural Earth, for orientation" }
+        },
+        chart: html! {
+            b { "Is the map better than guessing?" }
+            span.small.muted { "Blue above the dashes means yes." }
+            (PreEscaped(capture_svg(&model().held)))
+        },
+    })
 }
 
-fn pct(r: f64) -> String {
+pub(crate) fn pct(r: f64) -> String {
     if r < 0.01 {
         "top 1%".into()
     } else {
@@ -409,69 +480,6 @@ fn test_rank(m: &Model, s: &Site, r: f64) -> String {
     } else {
         NO_RANK.into()
     }
-}
-
-fn map_svg(m: &Model, view: &str) -> String {
-    let x = |lon: f64, lat: f64| ((lon - LON0) / CELL, (LAT1 - lat) / CELL);
-    // The image is cached for an hour, so its URL names the data it was drawn from.
-    let tag = mine_deck_platform::fnv1a_64(CELLS_CSV.as_bytes())
-        ^ mine_deck_platform::fnv1a_64(SITES_CSV.as_bytes());
-    let mut s = format!(
-        r##"<svg viewBox="0 0 {NX} {NY}" class="pmap" role="img" aria-label="Malaysia gold prospectivity"><image href="/discovery/peninsula.png?v={view}&amp;d={tag:x}" x="0" y="0" width="{NX}" height="{NY}" style="image-rendering:pixelated"/>"##
-    );
-    for lat in [1, 2, 3, 4, 5, 6, 7] {
-        let py = (LAT1 - f64::from(lat)) / CELL;
-        s += &format!(
-            r##"<line x1="0" x2="{NX}" y1="{py}" y2="{py}" stroke="#ffffff14" stroke-width=".3"/><text x="1.5" y="{:.1}" >{lat}°N</text>"##,
-            py - 1.0
-        );
-    }
-    for lon in [100, 102, 104, 110, 112, 114, 116, 118] {
-        let px = (f64::from(lon) - LON0) / CELL;
-        s += &format!(
-            r##"<line y1="0" y2="{NY}" x1="{px}" x2="{px}" stroke="#ffffff14" stroke-width=".3"/><text x="{:.1}" y="{}" >{lon}°E</text>"##,
-            px + 1.0,
-            NY - 2
-        );
-    }
-    for (i, l) in m.leads.iter().enumerate() {
-        let (a, b) = x(l.lon, l.lat);
-        s += &format!(
-            r##"<circle cx="{a:.1}" cy="{b:.1}" r="4.2" fill="none" stroke="#4fb3a9" stroke-width="1"/><text class="lead" x="{:.1}" y="{:.1}">{}</text>"##,
-            a + 4.6,
-            b - 3.0,
-            i + 1
-        );
-    }
-    for (k, st) in m.sites.iter().enumerate() {
-        let (a, b) = x(st.lon, st.lat);
-        let r = m.held.rank[k];
-        s += &format!(
-            r##"<path d="M{a:.1} {:.1}l2 3.4h-4z" fill="#fff" stroke="#000" stroke-width=".4"><title>{} · {} · hidden, it ranked in the {}</title></path>"##,
-            b - 2.2,
-            esc(&st.name),
-            esc(&st.status),
-            pct(r)
-        );
-    }
-    for (st, r) in m.east_sites.iter().zip(&m.east_rank) {
-        let (a, b) = x(st.lon, st.lat);
-        s += &format!(
-            r##"<path d="M{a:.1} {:.1}l2 3.4h-4z" fill="#4fb3a9" stroke="#000" stroke-width=".4"><title>{} · {} · test site, not trained on: {}</title></path>"##,
-            b - 2.2,
-            esc(&st.name),
-            esc(&st.status),
-            test_rank(m, st, *r)
-        );
-    }
-    s + "</svg>"
-}
-
-fn esc(s: &str) -> String {
-    s.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-        .replace('"', "&quot;")
 }
 
 /// Share of hidden sites found against share of ground searched.
@@ -494,7 +502,7 @@ fn capture_svg(h: &HeldOut) -> String {
     }
     d += &format!(" L{:.1} {:.1}", px(1.0), py(1.0));
     let mut s = format!(
-        r##"<svg viewBox="0 0 {w} {ht}" class="cap"><path d="M{:.1} {:.1}L{:.1} {:.1}" stroke="#8b97a8" stroke-dasharray="3 3" fill="none"/><path d="{d}" stroke="#e2b44a" stroke-width="2" fill="none"/>"##,
+        r##"<svg viewBox="0 0 {w} {ht}" class="cap"><path d="M{:.1} {:.1}L{:.1} {:.1}" stroke="#8b97a8" stroke-dasharray="3 3" fill="none"/><path d="{d}" stroke="#1757ff" stroke-width="2.5" fill="none"/>"##,
         px(0.0),
         py(0.0),
         px(1.0),
@@ -512,17 +520,23 @@ fn capture_svg(h: &HeldOut) -> String {
         );
     }
     s += &format!(
-        r##"<text x="{:.1}" y="{}" text-anchor="middle">share of the ground searched, best first</text><text x="10" y="{:.1}" transform="rotate(-90 10 {:.1})" text-anchor="middle">hidden sites found</text></svg>"##,
+        r##"<text x="{:.1}" y="{}" text-anchor="middle">share of the ground searched, best first</text><text x="10" y="{:.1}" transform="rotate(-90 10 {:.1})" text-anchor="middle">hidden sites found</text><line class="at" data-x0="{:.1}" data-x1="{:.1}" x1="{:.1}" x2="{:.1}" y1="{:.1}" y2="{:.1}" stroke="#e8283f" stroke-width="2"/></svg>"##,
         px(0.5),
         ht - 2.0,
         py(0.5),
-        py(0.5)
+        py(0.5),
+        px(0.0),
+        px(1.0),
+        px(1.0),
+        px(1.0),
+        py(0.0),
+        py(1.0)
     );
     s
 }
 
 /// The Peninsula section of the Discovery page.
-pub fn section(view: &str) -> Markup {
+pub fn section() -> Markup {
     let m = model();
     let h = &m.held;
     let n = m.sites.len();
@@ -534,7 +548,7 @@ pub fn section(view: &str) -> Markup {
         .iter()
         .enumerate()
         .map(|(k, (name, about))| {
-            let e = if k >= 4 {
+            let e = if (4..7).contains(&k) {
                 m.fit.weights[k] / m.fit.sd[k]
             } else {
                 m.fit.weights[k]
@@ -542,7 +556,6 @@ pub fn section(view: &str) -> Markup {
             (*name, *about, e.exp())
         })
         .collect();
-    let view = if view == "sd" { "sd" } else { "rank" };
     let east = m.cells.iter().filter(|c| !c.train).count();
     let east_in = m
         .cells
@@ -557,7 +570,7 @@ pub fn section(view: &str) -> Markup {
                 span.small.muted { (learn::ENGINE) (badge("screen")) }
             }
             p.small {
-                "Real public data, nothing invented: " (n) " known gold mines and prospects (USGS), terrain from the Copernicus 90 m elevation model and the world geology map, on "
+                "Real public data, nothing invented: " (n) " known gold mines and prospects (USGS), terrain from the Copernicus 90 m elevation model, the world geology map and the traced Bentong–Raub suture, on "
                 (m.cells.len()) " cells of 2.8 km across the peninsula, Sabah and Sarawak. The engine learns which ground the peninsula's known gold sits on and ranks the ground of each region. "
                 "To test it honestly, each group of nearby sites is hidden in turn (" (h.groups()) " groups), the model is retrained without it, and we see where the hidden sites land."
             }
@@ -566,25 +579,6 @@ pub fn section(view: &str) -> Markup {
                 (stat("Hidden sites in the best 20%", &format!("{:.0} of {n}", h.captured(0.20) * n as f64), &format!("guessing finds about {:.0}", n as f64 * 0.2)))
                 (stat("Median rank of a hidden site", &pct(h.median()), "guessing gives top 50%"))
                 (stat("New leads", &m.leads.len().to_string(), "best 10% of ground, 20 km from any listed site, at most 2 per degree square"))
-            }
-            div style="margin-top:12px" {
-                    form.row method="get" action="/discovery" style="gap:8px;margin-bottom:6px" {
-                        label.pick { input type="radio" name="pv" value="rank" checked[view == "rank"] onchange="this.form.submit()"; span { "Where gold is likely" } }
-                        label.pick { input type="radio" name="pv" value="sd" checked[view == "sd"] onchange="this.form.submit()"; span { "How sure (spread)" } }
-                    }
-                    (PreEscaped(map_svg(m, view)))
-                    @if view == "rank" {
-                        div.legend {
-                            @for (lab, r) in [("best 2%", 0.01), ("2–5%", 0.03), ("5–10%", 0.07), ("10–20%", 0.15), ("20–40%", 0.3), ("rest", 0.8)] {
-                                @let c = band(r);
-                                span { i style=(format!("background:rgb({},{},{})", c[0], c[1], c[2])) {} (lab) }
-                            }
-                            span { "△ known gold site" } span { "▲ test site (Sabah and Sarawak)" } span { i style="border:1px solid #4fb3a9;border-radius:50%;background:none" {} "new lead" }
-                            span { i style=(format!("background:rgb({},{},{})", OUTSIDE[0], OUTSIDE[1], OUTSIDE[2])) {} "unlike any ground the model learned from" }
-                        }
-                    } @else {
-                        p.small.muted { "Brighter: the cell's rank moves more when the " (BOOT) " refits draw the site groups afresh. Bright ground is ranked on thin evidence." }
-                    }
             }
             div.grid.g2e style="margin-top:12px" {
                 div {
@@ -601,6 +595,10 @@ pub fn section(view: &str) -> Markup {
                         }
                     }
                     p.small.muted { "Per standard deviation for terrain and distance; for a geology unit, being on it against the rest. Hover a row for the source." }
+                    p.small.muted {
+                        "Distance to the suture and north–south grain were added on 7 December 2026, with the pass mark fixed first: 8 of 20 hidden sites in the best 20%, up from 5. The result is exactly on the pass mark. The line is only good to about "
+                        (format!("{SUTURE_ERROR_KM:.0}")) " km, and moved that far the count runs from " (m.moved.0) " to " (m.moved.1) "."
+                    }
                 }
                 div {
                     h3 { "Sabah and Sarawak: scored, not trained" }
@@ -619,7 +617,8 @@ pub fn section(view: &str) -> Markup {
                     }
                     p.small.muted {
                         "The model learned the peninsula's gold, mostly quartz veins along the Central Belt. Borneo's known gold is of other kinds: Bau's gold in shale and limestone (Sarawak) and Mamut's copper-gold porphyry (Sabah). So its ranks there are a test of how far the model carries, not targets. Grey ground is unlike any ground it learned from (area of applicability, Meyer and Pebesma 2021), and nothing there should be read from the colour. "
-                        "One test site cannot pass or fail the model; Bau's deposits need located records before they can join."
+                        "Bau's three sites are one district, so they count about once. With Mamut that is too few to pass or fail the model. "
+                        "The free rock map calls Bau's ground granite, where the company's 2013 study maps limestone and shale, so read those ranks with care."
                     }
                 }
             }
@@ -627,10 +626,10 @@ pub fn section(view: &str) -> Markup {
                 div {
                     h3 { "New leads: high-ranked ground with no listed site" }
                     table.t {
-                        thead { tr { th { "#" } th { "Where" } th.num { "Rank" } th.num { "Spread" } th { "Nearest known site" } } }
+                        thead { tr { th { "#" } th { "Where" } th { "State" } th.num { "Rank" } th.num { "Spread" } th { "Nearest known site" } } }
                         tbody {
                             @for (i, l) in m.leads.iter().enumerate() {
-                                tr { td { (i + 1) } td { (format!("{:.3}°N {:.3}°E", l.lat, l.lon)) } td.num { (pct(l.rank)) } td.num { (format!("±{:.0}%", l.sd * 100.0)) } td { (l.near) " (" (format!("{:.0} km", l.near_km)) ")" } }
+                                tr { td { (i + 1) } td { (format!("{:.3}°N {:.3}°E", l.lat, l.lon)) } td { (crate::states::at(l.lon, l.lat).unwrap_or("–")) } td.num { (pct(l.rank)) } td.num { (format!("±{:.0}%", l.sd * 100.0)) } td { (l.near) " (" (format!("{:.0} km", l.near_km)) ")" } }
                             }
                         }
                     }
@@ -653,14 +652,14 @@ pub fn section(view: &str) -> Markup {
             details.deep style="margin-top:12px" {
                 summary { "What limits it, and the data that would lift it" }
                 ul.small {
-                    li { "The geology is a world map (Chorlton 2007), a few units for the whole peninsula. JMG's 1:500,000 geological map of Peninsular Malaysia, with its faults and the Bentong–Raub suture, is the single biggest lift." }
+                    li { "The geology is a world map (Chorlton 2007), a few units for the whole peninsula. JMG's 1:500,000 geological map of Peninsular Malaysia, with its faults and a surveyed Bentong–Raub suture, is the single biggest lift." }
                     li { (format!("{:.0}%", mag_gap * 100.0)) " of the cells have no value in the global magnetic grid (EMAG2v3), and the gaps fall over the Central Belt where the gold is. Filling them would invent data, and flagging them would teach the model that missing means gold, so magnetics is left out. Airborne magnetics and radiometrics (JMG or a new survey) would add structure and alteration." }
                     li { "No geochemistry is public. Stream-sediment gold and arsenic from JMG's regional surveys are what the soil layer does on the tenement, at the scale of the peninsula." }
                     li { "The site list is what USGS compiled, cleaned: five Mersing land parcels from one licence deal, a tin field, a copper skarn and a point 93 km from its mine are dropped, and records within 6 km count as one centre (" code { "tools/peninsula/build.py" } "). Many sites are located only to about 1 km. JMG's mineral occurrence records would add the many small workings and make the background less often wrong." }
                     li { "Rare earths: no ion-adsorption clay deposit is in any open list for Malaysia, so there is nothing to learn from yet. With JMG's REE occurrences, the same engine learns on granite, weathering depth, slope and radiometric thorium." }
                     li { "Background ground is treated as barren, so the scores rank ground; they are not the chance a cell holds a deposit." }
                 }
-                p.small { "Sources and licences: " a href="https://doi.org/10.5066/P13YRCDU" { "USGS Indo-Pacific mineral industries GIS (2024)" } ", USGS MRDS, Copernicus DEM GLO-90 (© DLR e.V. 2010–2014 and © Airbus 2014–2018, provided under COPERNICUS by the European Union and ESA), EMAG2v3 (NOAA NCEI), Generalized Geology of the World (GSC Open File 5529) via Macrostrat (CC-BY 4.0). Built by " code { "tools/peninsula/build.py" } "." }
+                p.small { "Sources and licences: " a href="https://doi.org/10.5066/P13YRCDU" { "USGS Indo-Pacific mineral industries GIS (2024)" } ", USGS MRDS, Copernicus DEM GLO-90 (© DLR e.V. 2010–2014 and © Airbus 2014–2018, provided under COPERNICUS by the European Union and ESA), EMAG2v3 (NOAA NCEI), Generalized Geology of the World (GSC Open File 5529) via Macrostrat (CC-BY 4.0), and the suture traced from Makoundi et al. (2023), Minerals 13(2):221 (CC BY 4.0). Built by " code { "tools/peninsula/build.py" } "." }
             }
         }
     }
@@ -673,13 +672,35 @@ mod tests {
     /// Sites closer than this (km) are one centre and one label (`build.py` MERGE_KM).
     const MERGE_KM: f64 = 6.0;
 
+    /// The 3-D map draws the engine's own numbers, cell for cell.
     #[test]
-    fn the_map_url_changes_with_its_data() {
-        // The PNG is cached for an hour: a rebuilt grid must get a new URL.
-        let tag = mine_deck_platform::fnv1a_64(CELLS_CSV.as_bytes())
-            ^ mine_deck_platform::fnv1a_64(SITES_CSV.as_bytes());
-        let h = map_svg(model(), "rank");
-        assert!(h.contains(&format!("&amp;d={tag:x}")), "{h}");
+    fn the_map_data_is_the_engines_own() {
+        let m = model();
+        let j = json();
+        let cells = j["cells"].as_array().unwrap();
+        assert_eq!(cells.len(), m.cells.len());
+        for k in [0, m.cells.len() / 2, m.cells.len() - 1] {
+            let c = &cells[k];
+            assert_eq!(c[0].as_u64().unwrap() as usize, m.cells[k].i);
+            assert!((c[3].as_f64().unwrap() - m.rank[k]).abs() < 5e-5);
+            assert_eq!(c[5].as_u64().unwrap() == 1, m.inside[k]);
+        }
+        let n = m.sites.len() as f64;
+        let found = j["found"].as_array().unwrap();
+        assert_eq!(found.len(), 101);
+        for k in [10, 20, 100] {
+            let want = (m.held.captured(k as f64 / 100.0) * n).round() as u64;
+            assert_eq!(found[k].as_u64().unwrap(), want, "{k}%");
+        }
+        assert_eq!(j["sites"].as_array().unwrap().len(), m.sites.len());
+        assert_eq!(j["leads"].as_array().unwrap().len(), m.leads.len());
+        let t = crate::journey::target();
+        assert_eq!(j["target"]["lat"].as_f64().unwrap(), t.lat);
+        assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
+        // A person places the spot by its state, not by its coordinates.
+        let say = crate::journey::where_to_test().answer;
+        assert!(say.contains("102.312°E in Negeri Sembilan,"), "{say}");
+        assert!(section().into_string().contains("<th>State</th>"));
     }
 
     #[test]
@@ -690,8 +711,6 @@ mod tests {
         assert_eq!(m.held.rank.len(), m.sites.len());
         // Hidden sites rank better than halfway: the model has learned something.
         assert!(m.held.median() < 0.5, "median {}", m.held.median());
-        let p = png("rank");
-        assert_eq!(&p[1..4], b"PNG");
     }
 
     /// Sabah and Sarawak are on the map and tested, never trained on.
@@ -702,6 +721,15 @@ mod tests {
         assert!(east > 15_000, "{east} cells in Sabah and Sarawak");
         assert!(m.sites.iter().all(|s| m.cells[s.cell].train));
         assert!(m.east_sites.iter().any(|s| s.name == "Mamut"));
+        // Bau, Sarawak: one test site for each centre more than MERGE_KM apart.
+        for bau in ["Jugan (Bau)", "Tai Parit (Bau)", "Pejiru (Bau)"] {
+            assert!(m.east_sites.iter().any(|s| s.name == bau), "{bau} missing");
+        }
+        assert_eq!(m.east_sites.len(), 4);
+        // The screen says how little they prove.
+        let shown = section().into_string();
+        assert!(shown.contains("one district, so they count about once"));
+        assert!(shown.contains("calls Bau's ground granite"));
         assert_eq!(m.east_rank.len(), m.east_sites.len());
         // Training ground is inside by definition; some Borneo ground is not.
         assert!(m.cells.iter().zip(&m.inside).all(|(c, &i)| i || !c.train));
@@ -712,6 +740,64 @@ mod tests {
             let shown = test_rank(m, s, r);
             assert_eq!(shown == NO_RANK, !m.inside[s.cell], "{}: {shown}", s.name);
         }
+    }
+
+    /// The two open clues, and the pass mark fixed for them before the run
+    /// (`research_notes/Gold and REE prospectivity models/open_clues_test.md`).
+    #[test]
+    fn the_two_open_clues_pass_the_mark_set_for_them() {
+        let m = model();
+        assert_eq!(FEATURES.len(), m.cells[0].x.len());
+        let found = (m.held.captured(0.20) * m.sites.len() as f64).round() as usize;
+        assert!(found >= 8, "{found} of {}", m.sites.len());
+        // Nearer the suture and a north-south grain count for gold, as geology expects.
+        assert!(m.fit.weights[7] < 0.0 && m.fit.weights[8] > 0.0);
+        // The suture is the peninsula's: in Borneo every cell reads the same.
+        let mut east = m.cells.iter().filter(|c| !c.train).map(|c| c.x[7]);
+        let first = east.next().unwrap();
+        assert!(east.all(|v| v == first));
+        // The line is only good to about 10 km, and the count moves with it.
+        let (low, high) = m.moved;
+        assert!(low < found && found < high, "{low} {found} {high}");
+        let step = crate::journey::where_to_test();
+        assert_eq!(
+            step.confidence.level, "low",
+            "judged at the weakest placing"
+        );
+        assert!(
+            step.confidence
+                .reason
+                .contains(&format!("from {low} to {high}")),
+            "{}",
+            step.confidence.reason
+        );
+        let shown = section().into_string();
+        for say in [
+            "Distance to the suture",
+            "North–south grain",
+            "exactly on the pass mark",
+        ] {
+            assert!(shown.contains(say), "{say}");
+        }
+        // A distance is read per standard deviation, not as a rock unit is.
+        let row = format!("÷{:.2}", (-m.fit.weights[7]).exp());
+        assert!(shown.contains(&row), "{row}");
+    }
+
+    /// The traced suture passes the towns it is described by.
+    #[test]
+    fn the_suture_passes_its_towns() {
+        for (town, lon, lat, near, far) in [
+            ("Bentong", 101.909, 3.522, 3.0, 8.0),
+            ("Raub", 101.857, 3.790, 8.0, 14.0),
+            ("Melaka", 102.250, 2.196, 10.0, 16.0),
+        ] {
+            let d = suture_km(lon, lat);
+            assert!(d > near && d < far, "{town}: {d:.1} km");
+        }
+        // On the line is 0, and the line ends where it ends: it is not extended.
+        assert!(suture_km(101.678, 5.819) < 0.01);
+        assert!(suture_km(101.678, 6.719) > 95.0);
     }
 
     /// The label faults found in `reports/Gold and REE prospectivity models.md`.

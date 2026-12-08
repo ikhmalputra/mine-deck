@@ -145,3 +145,58 @@ Only Mamut has a stated coordinate (secondary source); Bau town is a place, not 
 ### Gaps
 - Kelian and Mt Muro are in Kalimantan and omitted from the table.
 - Not covered: Gading, Upper Rajang, Segama, Kuamut, Danum, Bidu-Bidu, Bungo Range, Olympus Pacific history.
+
+## Bau deposit positions from the 2013 feasibility study (read 7 December 2026)
+
+Source: Besra, *Bau Project Feasibility Study*, December 2013, 826 pages
+(<https://minedocs.com/12/Bau_FS_2013.pdf>, a third-party copy). The text states
+no coordinate. These were read by eye from its gridded maps: Figure 7-2
+(district geology), Figure 7-10 (Pejiru) and Figure 24-2 (Jugan trenches).
+
+The grid is taken to be UTM zone 49N. The study does not name the datum on the
+maps. Kapor reads within 10 m on Figures 7-2 and 7-10.
+
+| Place | East (m) | North (m) | Longitude | Latitude |
+| --- | --- | --- | --- | --- |
+| Jugan | 411400 | 160230 | 110.2035 | 1.4495 |
+| Sirenggok | 407170 | 157400 | 110.1655 | 1.4239 |
+| Tai Parit pit | 405540 | 156200 | 110.1509 | 1.4130 |
+| Bukit Young pit | 405780 | 155955 | 110.1530 | 1.4108 |
+| Bekajang (less certain) | 407000 | 155400 | 110.1640 | 1.4058 |
+| Taiton | 403680 | 154120 | 110.1342 | 1.3942 |
+| Kapor | 401775 | 152530 | 110.1171 | 1.3798 |
+| Pejiru Extension | 400530 | 152100 | 110.1059 | 1.3759 |
+| Bogag-Pejiru | 399110 | 151000 | 110.0931 | 1.3660 |
+
+The Bau town figure above (110°0'E) does not fit this grid. The town lies near
+110°9'E.
+
+E5, trained on the peninsula only, ranks these cells among Sabah and Sarawak:
+Jugan top 4%, Kapor and Pejiru Extension top 8%, Bogag-Pejiru top 13%, the
+central Bau cell (Sirenggok, Tai Parit, Bukit Young, Bekajang) top 17%, Taiton
+top 52%. This is one district, so it counts as about one test. The world geology
+map calls this ground Mesozoic granite; the study maps limestone and shale there.
+
+## Experiment: train E5 on Sabah and Sarawak too (7 December 2026)
+
+Each 25 km group of gold sites was hidden in turn, with 25 km of ground around
+it. The table counts the 20 hidden peninsula sites in the best 20% of
+peninsula ground.
+
+| Training ground and gold | 25/25 km | 10/10 | 10/25 | 50/50 |
+| --- | --- | --- | --- | --- |
+| Peninsula, peninsula gold (today) | 5 | 8 | 8 | 2 |
+| All Malaysia, all gold | 8 | 8 | 7 | 7 |
+| All Malaysia, peninsula gold only | 7 | 8 | 8 | 4 |
+
+The columns are the group link and the buffer. Result: do not pool.
+
+- The gain at 25/25 km mostly stays when the Borneo gold is removed. It comes
+  from adding 25,000 cells of Borneo ground as "no gold", not from the gold.
+  That ground has no record because no list places any, not because it is barren.
+- Hidden Mamut falls from the top 12% to the top 87% of Sabah and Sarawak.
+- Hidden Bau rises to the top 2%, but the world map calls Bau granite, which is
+  rare in Borneo and wrong there.
+- Trained on Sabah and Sarawak alone, hidden Bau ranks in the worst 2%.
+- The count for today's model moves from 2 to 8 with the settings alone, so 20
+  sites cannot prove a small gain.

@@ -1,0 +1,39 @@
+{
+  "cap_kept": true,
+  "capped": 0,
+  "districts": 200,
+  "kriging": {
+    "bias_gap": 0.122,
+    "bias_none": 1.122,
+    "error_deck": 0.177,
+    "error_none": 0.122
+  },
+  "meaning": "It fails the pre-registered mark, on its first part. The vein domain is the better estimator at both stages: with no new holes its median error is 7% against kriging's 12%, and it is the closer of the two in 71 of 87 licences; after the deck's five holes it is 14% against 18%, closer in 59 of 87. It also takes most of the high bias out of the base estimate: P50 is 1.04 times the truth, against 1.12. But the deck's holes still make its estimate worse (7% to 14%), so the cause H13 found is only partly the missing domain. The top-cut never applied: in no licence were the vein composites skewed enough (coefficient of variation above 1.2), so its rule keeps it only because it changes nothing.",
+  "passes": false,
+  "preregistration_hash": "dfd9f72a977d7c43",
+  "used": 87,
+  "vein": {
+    "bias_gap": 0.071,
+    "bias_none": 1.042,
+    "error_deck": 0.14,
+    "error_none": 0.071
+  },
+  "vein_beats_kriging_deck": {
+    "hi": 0.767,
+    "k": 59,
+    "lo": 0.574,
+    "n": 87
+  },
+  "vein_beats_kriging_none": {
+    "hi": 0.884,
+    "k": 71,
+    "lo": 0.722,
+    "n": 87
+  },
+  "vein_cap": {
+    "bias_gap": 0.071,
+    "bias_none": 1.042,
+    "error_deck": 0.14,
+    "error_none": 0.071
+  }
+}

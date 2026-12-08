@@ -1,0 +1,43 @@
+{
+  "proof": "H8 · Sample district (E45), version 2: the deck's rare-earth clay resource (J6) on simulated licences with a hidden answer (docs/JOURNEY.md, S2b). Version 1 (preregistration.json, gold) is unchanged.",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "13b7144",
+  "seen_before_freeze": "The invented clay blanket of the old demo and the REE page's results on it. The gold districts and their score (version 1). No deck step ran on a district's clay before this freeze.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": {
+    "seeds": "1 to 200, the same districts as version 1",
+    "independence": "The clay is drawn from its own random stream, so every district's gold, shears, rocks and reserve are as in version 1",
+    "clay_share": 0.5,
+    "patches_if_clay": "1 (p 0.5), 2 (p 0.35) or 3 (p 0.15), each centred uniformly in the granite stock within 0.7 of its radius",
+    "patch": "Spread sd 120 to 300 m; peak lognormal, median 1500 ppm TREO, sigma 0.4",
+    "background": "Granite regolith TREO uniform 150 to 350 ppm per district; 100 ppm off the granite",
+    "profile": "f = depth / depth to fresh rock; shape = exp(-((f - fp) / 0.22)^2) with fp uniform 0.4 to 0.7 per district. TREO = background + sum over patches of peak x exp(-r^2 / 2 sd^2) x shape, on granite above fresh rock; r is the plan distance from the patch centre. Fresh rock holds the background.",
+    "leachable": "0.15 + 0.5 x shape, as a share of TREO",
+    "thorium": "35 - 15 f ppm on granite; not scored",
+    "distribution": "The deck's default ion-adsorption distribution; heavies (Gd to Lu, and Y) x (0.7 + 0.8 f), lights x (1.2 - 0.4 f), renormalised"
+  },
+  "field_answers": {
+    "auger": "Every whole metre from surface to the last whole metre above fresh rock. Each interval reports the true value at its midpoint under the hole: TREO x lognormal(sigma 0.25), split by the distribution, each oxide to 0.1 ppm; leach_pct = true share x 100 + normal(sd 5), held to 1 to 95; th_ppm = true x lognormal(sigma 0.2)"
+  },
+  "rules": {
+    "grid": "Holes at x = 50 + 100 i, y = 50 + 100 j where the rock map shows granite, outside the reserve",
+    "depth": "Each hole stops at refusal: the true depth to fresh rock, down to the whole metre",
+    "estimate": "The REE page's resource at its defaults: TREO cut-off 500 ppm, each hole stands for a 100 m x 100 m cell, clay density 1.6 t/m3, and its 500 bootstrap resamples of the holes. Contained TREO = tonnes x TREO ppm / 1e6",
+    "truth": "In each augered hole's 100 m cell, for each 1 m slice down to the hole's depth: the mean true TREO of 4 x 4 points at the slice's mid-depth. Slices at or above 500 ppm count, at 1.6 t/m3"
+  },
+  "report": {
+    "found": "Districts with true TREO above cut-off in the augered cells where the deck reports clay above cut-off / those districts, with a Wilson 95% interval",
+    "false_alarm": "Districts with no true TREO above cut-off in the augered cells, and at least one hole, where the deck still reports clay above cut-off / those districts",
+    "range_coverage": "Found districts where P10 <= true TREO <= P90, with a Wilson 95% interval. A fair 80% range covers 80%",
+    "bias": "Median of P50 / true TREO over found districts",
+    "no_holes": "Districts where the grid places no hole (granite outside the licence or in the reserve)",
+    "sample_on_screen": "The sample button shows the lowest seed whose gold first target is a hit (version 1's rule) and where the deck finds clay that the truth holds. This replaces version 1's rule for the screen only; version 1's score is unchanged."
+  },
+  "shared_with_the_deck": [
+    "The rock map is the true geology, so the granite outline is exact",
+    "Each auger hole stops exactly at fresh rock",
+    "Clay density is the deck's default, with no error in the truth",
+    "The element distribution is the deck's default shape",
+    "An auger interval is the value under the hole, while the truth is the mean over its cell; the bootstrap assumes the holes are representative of their cells"
+  ]
+}

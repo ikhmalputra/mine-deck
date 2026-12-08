@@ -8,6 +8,25 @@ use crate::journey::{self, Step};
 use crate::peninsula;
 use crate::project::Project;
 
+/// Step 1's ground: a box round step 1's target and its nearest listed site,
+/// which dev now picks from all of Malaysia. Longitude and latitude.
+fn area() -> ((f64, f64), (f64, f64), String) {
+    let t = journey::target();
+    let m = peninsula::model();
+    let n = m
+        .sites
+        .iter()
+        .chain(&m.east_sites)
+        .find(|s| s.name == t.near)
+        .expect("the target's nearest site is listed");
+    let pad = 0.1;
+    (
+        (t.lon.min(n.lon) - pad, t.lon.max(n.lon) + pad),
+        (t.lat.min(n.lat) - pad, t.lat.max(n.lat) + pad),
+        format!("Near {}", t.near),
+    )
+}
+
 /// How a tray on the rail stands.
 pub struct Tray {
     /// `answered`, `waiting` (for the client's own data) or `preview` (on demo data).
@@ -60,12 +79,12 @@ pub fn page(p: &Project, n: usize) -> Markup {
             head {
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
-                title { (s.title) " · " (journey::AREA) " · Mine Deck" }
+                title { (s.title) " · " (area().2) " · Mine Deck" }
                 style { (PreEscaped(include_str!("deck.css"))) }
             }
             body data-step=(n) {
                 div #scene .view role="img" tabindex="0"
-                    aria-label={ "3-D view of the Lipis corridor, Pahang, coloured by the chance of gold" }
+                    aria-label={ "3-D view of the ground " (area().2.to_lowercase()) ", coloured by the chance of gold" }
                     aria-describedby="scene-desc" {
                     canvas {}
                     div.hud {}
@@ -79,7 +98,7 @@ pub fn page(p: &Project, n: usize) -> Markup {
                 }
                 header.title {
                     h1 { "Mine Deck" }
-                    p { (journey::AREA) }
+                    p { (area().2) }
                     @if p.demo { span.tag { "Demo data: steps 2 to 5 run on an invented tenement" } }
                 }
                 div.lens role="group" aria-label="Colour the ground by" {
@@ -144,12 +163,13 @@ pub fn page(p: &Project, n: usize) -> Markup {
     }
 }
 
-/// Step 1's ground: the Lipis corridor and its surroundings from the
-/// peninsula model, in metres east and north (see `peninsula::km`).
+/// Step 1's ground: the box round the target and its surroundings from the
+/// Malaysia model, in metres east and north (see `peninsula::km`).
 pub fn corridor() -> Value {
     let m = peninsula::model();
-    let (lon0, lon1) = (journey::LON.0 - 0.2, journey::LON.1 + 0.2);
-    let (lat0, lat1) = (journey::LAT.0 - 0.2, journey::LAT.1 + 0.2);
+    let (lon, lat, _) = area();
+    let (lon0, lon1) = (lon.0 - 0.2, lon.1 + 0.2);
+    let (lat0, lat1) = (lat.0 - 0.2, lat.1 + 0.2);
     let c = peninsula::CELL;
     let i0 = ((lon0 - peninsula::LON0) / c).floor() as usize;
     let i1 = ((lon1 - peninsula::LON0) / c).ceil() as usize;
@@ -196,6 +216,7 @@ pub fn corridor() -> Value {
     let sites: Vec<Value> = m
         .sites
         .iter()
+        .chain(&m.east_sites)
         .filter(|s| inside(s.lon, s.lat))
         .map(|s| {
             let (x, y) = xy(s.lon, s.lat);
@@ -204,8 +225,8 @@ pub fn corridor() -> Value {
         .collect();
     let t = journey::target();
     let (tx, ty) = xy(t.lon, t.lat);
-    let (cx0, cy0) = xy(journey::LON.0, journey::LAT.0);
-    let (cx1, cy1) = xy(journey::LON.1, journey::LAT.1);
+    let (cx0, cy0) = xy(lon.0, lat.0);
+    let (cx1, cy1) = xy(lon.1, lat.1);
     json!({
         "grid": { "x0": x0, "y0": y0, "dx": (x1 - x0) / nx as f64, "dy": (y1 - y0) / ny as f64, "nx": nx, "ny": ny },
         "rank": rank, "elev": elev, "sd": sd, "sites": sites,

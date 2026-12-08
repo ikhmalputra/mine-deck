@@ -1,0 +1,2028 @@
+{
+  "bias_median": 0.97,
+  "clay_districts": 95,
+  "districts": 200,
+  "false_alarm": {
+    "hi": 0.067,
+    "k": 2,
+    "lo": 0.005,
+    "n": 105
+  },
+  "found": {
+    "hi": 1.0,
+    "k": 95,
+    "lo": 0.961,
+    "n": 95
+  },
+  "no_holes": 0,
+  "preregistration_hash": "aaaf3cd1500b35b8",
+  "range_coverage": {
+    "hi": 0.984,
+    "k": 91,
+    "lo": 0.897,
+    "n": 95
+  },
+  "rows": [
+    {
+      "clay": false,
+      "holes": 55,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 1,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 141,
+      "p10_t": 5094.3,
+      "p50_t": 6221.0,
+      "p90_t": 7585.1,
+      "reports": true,
+      "seed": 2,
+      "true_t": 6547.7
+    },
+    {
+      "clay": false,
+      "holes": 124,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 3,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 82,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 4,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 52,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 5,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 83,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 6,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 118,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 7,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 76,
+      "p10_t": 3644.5,
+      "p50_t": 4400.2,
+      "p90_t": 5184.3,
+      "reports": true,
+      "seed": 8,
+      "true_t": 4753.0
+    },
+    {
+      "clay": false,
+      "holes": 88,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 9,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 144,
+      "p10_t": 0.0,
+      "p50_t": 25.9,
+      "p90_t": 51.7,
+      "reports": true,
+      "seed": 10,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 104,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 11,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 44,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 12,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 53,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 13,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 121,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 14,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 90,
+      "p10_t": 11757.1,
+      "p50_t": 13674.0,
+      "p90_t": 15733.7,
+      "reports": true,
+      "seed": 15,
+      "true_t": 13648.8
+    },
+    {
+      "clay": true,
+      "holes": 84,
+      "p10_t": 11915.4,
+      "p50_t": 13307.5,
+      "p90_t": 14517.6,
+      "reports": true,
+      "seed": 16,
+      "true_t": 13320.7
+    },
+    {
+      "clay": true,
+      "holes": 112,
+      "p10_t": 1777.1,
+      "p50_t": 2323.7,
+      "p90_t": 2931.3,
+      "reports": true,
+      "seed": 17,
+      "true_t": 2454.0
+    },
+    {
+      "clay": false,
+      "holes": 136,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 18,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 92,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 19,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 86,
+      "p10_t": 16657.8,
+      "p50_t": 18052.8,
+      "p90_t": 19408.1,
+      "reports": true,
+      "seed": 20,
+      "true_t": 17971.0
+    },
+    {
+      "clay": false,
+      "holes": 76,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 21,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 88,
+      "p10_t": 2030.1,
+      "p50_t": 2725.1,
+      "p90_t": 3377.9,
+      "reports": true,
+      "seed": 22,
+      "true_t": 3027.0
+    },
+    {
+      "clay": false,
+      "holes": 88,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 23,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 49,
+      "p10_t": 2606.8,
+      "p50_t": 3592.9,
+      "p90_t": 4612.1,
+      "reports": true,
+      "seed": 24,
+      "true_t": 3490.6
+    },
+    {
+      "clay": true,
+      "holes": 77,
+      "p10_t": 8827.4,
+      "p50_t": 10254.8,
+      "p90_t": 11900.5,
+      "reports": true,
+      "seed": 25,
+      "true_t": 10110.7
+    },
+    {
+      "clay": false,
+      "holes": 30,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 26,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 58,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 27,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 98,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 28,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 62,
+      "p10_t": 2769.7,
+      "p50_t": 3448.6,
+      "p90_t": 4171.6,
+      "reports": true,
+      "seed": 29,
+      "true_t": 3685.2
+    },
+    {
+      "clay": false,
+      "holes": 76,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 30,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 58,
+      "p10_t": 6772.4,
+      "p50_t": 7692.5,
+      "p90_t": 8549.5,
+      "reports": true,
+      "seed": 31,
+      "true_t": 7543.4
+    },
+    {
+      "clay": true,
+      "holes": 84,
+      "p10_t": 4206.1,
+      "p50_t": 5066.3,
+      "p90_t": 5918.3,
+      "reports": true,
+      "seed": 32,
+      "true_t": 5083.1
+    },
+    {
+      "clay": true,
+      "holes": 112,
+      "p10_t": 737.5,
+      "p50_t": 998.6,
+      "p90_t": 1270.8,
+      "reports": true,
+      "seed": 33,
+      "true_t": 1255.4
+    },
+    {
+      "clay": false,
+      "holes": 127,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 34,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 19,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 35,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 49,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 36,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 42,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 37,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 71,
+      "p10_t": 3593.8,
+      "p50_t": 4226.8,
+      "p90_t": 4851.0,
+      "reports": true,
+      "seed": 38,
+      "true_t": 4185.9
+    },
+    {
+      "clay": false,
+      "holes": 111,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 39,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 112,
+      "p10_t": 3303.8,
+      "p50_t": 4202.1,
+      "p90_t": 5099.9,
+      "reports": true,
+      "seed": 40,
+      "true_t": 4577.2
+    },
+    {
+      "clay": true,
+      "holes": 52,
+      "p10_t": 808.2,
+      "p50_t": 1207.7,
+      "p90_t": 1696.5,
+      "reports": true,
+      "seed": 41,
+      "true_t": 1411.0
+    },
+    {
+      "clay": true,
+      "holes": 74,
+      "p10_t": 3749.3,
+      "p50_t": 4951.4,
+      "p90_t": 6181.2,
+      "reports": true,
+      "seed": 42,
+      "true_t": 4925.7
+    },
+    {
+      "clay": false,
+      "holes": 80,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 43,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 59,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 44,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 115,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 45,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 108,
+      "p10_t": 8545.2,
+      "p50_t": 9914.6,
+      "p90_t": 11210.9,
+      "reports": true,
+      "seed": 46,
+      "true_t": 10559.9
+    },
+    {
+      "clay": true,
+      "holes": 46,
+      "p10_t": 9505.5,
+      "p50_t": 10657.8,
+      "p90_t": 11798.1,
+      "reports": true,
+      "seed": 47,
+      "true_t": 10340.3
+    },
+    {
+      "clay": true,
+      "holes": 142,
+      "p10_t": 3309.9,
+      "p50_t": 4089.3,
+      "p90_t": 4999.7,
+      "reports": true,
+      "seed": 48,
+      "true_t": 4318.9
+    },
+    {
+      "clay": false,
+      "holes": 102,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 49,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 110,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 50,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 91,
+      "p10_t": 4853.9,
+      "p50_t": 5720.9,
+      "p90_t": 6513.6,
+      "reports": true,
+      "seed": 51,
+      "true_t": 5929.8
+    },
+    {
+      "clay": true,
+      "holes": 128,
+      "p10_t": 12244.1,
+      "p50_t": 14205.5,
+      "p90_t": 15950.5,
+      "reports": true,
+      "seed": 52,
+      "true_t": 14370.9
+    },
+    {
+      "clay": false,
+      "holes": 142,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 53,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 88,
+      "p10_t": 4091.2,
+      "p50_t": 5105.9,
+      "p90_t": 6133.3,
+      "reports": true,
+      "seed": 54,
+      "true_t": 5129.0
+    },
+    {
+      "clay": false,
+      "holes": 77,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 55,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 84,
+      "p10_t": 13096.4,
+      "p50_t": 14121.3,
+      "p90_t": 15146.7,
+      "reports": true,
+      "seed": 56,
+      "true_t": 14173.2
+    },
+    {
+      "clay": true,
+      "holes": 72,
+      "p10_t": 6860.9,
+      "p50_t": 7668.1,
+      "p90_t": 8494.4,
+      "reports": true,
+      "seed": 57,
+      "true_t": 7595.3
+    },
+    {
+      "clay": false,
+      "holes": 80,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 58,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 118,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 59,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 41,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 60,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 77,
+      "p10_t": 8831.9,
+      "p50_t": 9734.1,
+      "p90_t": 10665.7,
+      "reports": true,
+      "seed": 61,
+      "true_t": 9680.9
+    },
+    {
+      "clay": true,
+      "holes": 62,
+      "p10_t": 4203.8,
+      "p50_t": 4989.3,
+      "p90_t": 5796.9,
+      "reports": true,
+      "seed": 62,
+      "true_t": 5145.5
+    },
+    {
+      "clay": true,
+      "holes": 62,
+      "p10_t": 15993.9,
+      "p50_t": 17383.8,
+      "p90_t": 18807.9,
+      "reports": true,
+      "seed": 63,
+      "true_t": 17568.7
+    },
+    {
+      "clay": false,
+      "holes": 123,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 64,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 63,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 65,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 94,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 66,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 146,
+      "p10_t": 1556.3,
+      "p50_t": 2083.7,
+      "p90_t": 2790.3,
+      "reports": true,
+      "seed": 67,
+      "true_t": 2422.6
+    },
+    {
+      "clay": true,
+      "holes": 126,
+      "p10_t": 1495.3,
+      "p50_t": 1882.8,
+      "p90_t": 2375.5,
+      "reports": true,
+      "seed": 68,
+      "true_t": 2638.4
+    },
+    {
+      "clay": false,
+      "holes": 81,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 69,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 54,
+      "p10_t": 1985.9,
+      "p50_t": 2658.7,
+      "p90_t": 3410.0,
+      "reports": true,
+      "seed": 70,
+      "true_t": 2922.4
+    },
+    {
+      "clay": false,
+      "holes": 69,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 71,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 54,
+      "p10_t": 4571.1,
+      "p50_t": 5252.0,
+      "p90_t": 5933.1,
+      "reports": true,
+      "seed": 72,
+      "true_t": 5337.0
+    },
+    {
+      "clay": false,
+      "holes": 66,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 73,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 119,
+      "p10_t": 12595.2,
+      "p50_t": 14055.1,
+      "p90_t": 15240.0,
+      "reports": true,
+      "seed": 74,
+      "true_t": 15262.0
+    },
+    {
+      "clay": true,
+      "holes": 111,
+      "p10_t": 739.3,
+      "p50_t": 1122.3,
+      "p90_t": 1535.2,
+      "reports": true,
+      "seed": 75,
+      "true_t": 1221.8
+    },
+    {
+      "clay": false,
+      "holes": 72,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 76,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 71,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 77,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 58,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 78,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 96,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 79,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 62,
+      "p10_t": 4732.1,
+      "p50_t": 5825.0,
+      "p90_t": 7134.1,
+      "reports": true,
+      "seed": 80,
+      "true_t": 6242.4
+    },
+    {
+      "clay": true,
+      "holes": 49,
+      "p10_t": 7614.4,
+      "p50_t": 9002.6,
+      "p90_t": 10501.0,
+      "reports": true,
+      "seed": 81,
+      "true_t": 9030.8
+    },
+    {
+      "clay": false,
+      "holes": 107,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 82,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 136,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 83,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 89,
+      "p10_t": 3868.1,
+      "p50_t": 4587.1,
+      "p90_t": 5383.0,
+      "reports": true,
+      "seed": 84,
+      "true_t": 5071.8
+    },
+    {
+      "clay": false,
+      "holes": 98,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 85,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 112,
+      "p10_t": 492.3,
+      "p50_t": 787.5,
+      "p90_t": 1192.1,
+      "reports": true,
+      "seed": 86,
+      "true_t": 949.6
+    },
+    {
+      "clay": true,
+      "holes": 54,
+      "p10_t": 3991.8,
+      "p50_t": 5251.5,
+      "p90_t": 6699.7,
+      "reports": true,
+      "seed": 87,
+      "true_t": 5140.5
+    },
+    {
+      "clay": false,
+      "holes": 69,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 88,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 78,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 89,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 84,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 90,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 124,
+      "p10_t": 10500.0,
+      "p50_t": 11807.6,
+      "p90_t": 13213.3,
+      "reports": true,
+      "seed": 91,
+      "true_t": 12727.4
+    },
+    {
+      "clay": true,
+      "holes": 99,
+      "p10_t": 6067.6,
+      "p50_t": 7401.7,
+      "p90_t": 8995.2,
+      "reports": true,
+      "seed": 92,
+      "true_t": 7791.0
+    },
+    {
+      "clay": false,
+      "holes": 131,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 93,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 60,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 94,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 67,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 95,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 92,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 96,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 128,
+      "p10_t": 629.4,
+      "p50_t": 910.0,
+      "p90_t": 1218.7,
+      "reports": true,
+      "seed": 97,
+      "true_t": 1134.6
+    },
+    {
+      "clay": false,
+      "holes": 54,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 98,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 66,
+      "p10_t": 7686.0,
+      "p50_t": 8986.5,
+      "p90_t": 10114.3,
+      "reports": true,
+      "seed": 99,
+      "true_t": 9047.6
+    },
+    {
+      "clay": true,
+      "holes": 60,
+      "p10_t": 2130.5,
+      "p50_t": 3042.7,
+      "p90_t": 4276.3,
+      "reports": true,
+      "seed": 100,
+      "true_t": 3277.3
+    },
+    {
+      "clay": false,
+      "holes": 69,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 101,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 57,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 102,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 113,
+      "p10_t": 7032.9,
+      "p50_t": 7984.3,
+      "p90_t": 8969.7,
+      "reports": true,
+      "seed": 103,
+      "true_t": 8873.3
+    },
+    {
+      "clay": true,
+      "holes": 122,
+      "p10_t": 2408.3,
+      "p50_t": 3366.5,
+      "p90_t": 4517.0,
+      "reports": true,
+      "seed": 104,
+      "true_t": 3711.1
+    },
+    {
+      "clay": false,
+      "holes": 34,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 105,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 39,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 106,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 12,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 107,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 60,
+      "p10_t": 0.0,
+      "p50_t": 24.9,
+      "p90_t": 49.8,
+      "reports": true,
+      "seed": 108,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 69,
+      "p10_t": 13170.5,
+      "p50_t": 14463.3,
+      "p90_t": 15803.1,
+      "reports": true,
+      "seed": 109,
+      "true_t": 14095.9
+    },
+    {
+      "clay": false,
+      "holes": 116,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 110,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 152,
+      "p10_t": 1232.5,
+      "p50_t": 1864.2,
+      "p90_t": 2568.0,
+      "reports": true,
+      "seed": 111,
+      "true_t": 2135.2
+    },
+    {
+      "clay": false,
+      "holes": 26,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 112,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 44,
+      "p10_t": 153.5,
+      "p50_t": 295.9,
+      "p90_t": 483.5,
+      "reports": true,
+      "seed": 113,
+      "true_t": 447.1
+    },
+    {
+      "clay": false,
+      "holes": 68,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 114,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 101,
+      "p10_t": 8294.8,
+      "p50_t": 9625.9,
+      "p90_t": 11229.4,
+      "reports": true,
+      "seed": 115,
+      "true_t": 9882.3
+    },
+    {
+      "clay": false,
+      "holes": 38,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 116,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 28,
+      "p10_t": 3928.9,
+      "p50_t": 4332.6,
+      "p90_t": 4755.8,
+      "reports": true,
+      "seed": 117,
+      "true_t": 4003.0
+    },
+    {
+      "clay": true,
+      "holes": 92,
+      "p10_t": 2879.6,
+      "p50_t": 3727.3,
+      "p90_t": 4548.7,
+      "reports": true,
+      "seed": 118,
+      "true_t": 3869.8
+    },
+    {
+      "clay": true,
+      "holes": 60,
+      "p10_t": 7234.9,
+      "p50_t": 8361.1,
+      "p90_t": 9438.3,
+      "reports": true,
+      "seed": 119,
+      "true_t": 8666.9
+    },
+    {
+      "clay": false,
+      "holes": 14,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 120,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 88,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 121,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 100,
+      "p10_t": 2784.1,
+      "p50_t": 3347.4,
+      "p90_t": 4027.5,
+      "reports": true,
+      "seed": 122,
+      "true_t": 3702.3
+    },
+    {
+      "clay": true,
+      "holes": 113,
+      "p10_t": 14764.9,
+      "p50_t": 16695.0,
+      "p90_t": 18537.5,
+      "reports": true,
+      "seed": 123,
+      "true_t": 16324.5
+    },
+    {
+      "clay": false,
+      "holes": 43,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 124,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 79,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 125,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 67,
+      "p10_t": 3989.3,
+      "p50_t": 5120.5,
+      "p90_t": 6395.3,
+      "reports": true,
+      "seed": 126,
+      "true_t": 5177.4
+    },
+    {
+      "clay": false,
+      "holes": 65,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 127,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 59,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 128,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 92,
+      "p10_t": 2206.6,
+      "p50_t": 2769.0,
+      "p90_t": 3329.6,
+      "reports": true,
+      "seed": 129,
+      "true_t": 3069.1
+    },
+    {
+      "clay": false,
+      "holes": 118,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 130,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 92,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 131,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 102,
+      "p10_t": 10748.9,
+      "p50_t": 12172.2,
+      "p90_t": 13529.5,
+      "reports": true,
+      "seed": 132,
+      "true_t": 12258.5
+    },
+    {
+      "clay": false,
+      "holes": 71,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 133,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 147,
+      "p10_t": 14141.7,
+      "p50_t": 15384.8,
+      "p90_t": 16732.3,
+      "reports": true,
+      "seed": 134,
+      "true_t": 16163.8
+    },
+    {
+      "clay": false,
+      "holes": 85,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 135,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 88,
+      "p10_t": 4332.6,
+      "p50_t": 5337.9,
+      "p90_t": 6409.5,
+      "reports": true,
+      "seed": 136,
+      "true_t": 5476.2
+    },
+    {
+      "clay": false,
+      "holes": 50,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 137,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 81,
+      "p10_t": 5893.3,
+      "p50_t": 6889.5,
+      "p90_t": 8017.3,
+      "reports": true,
+      "seed": 138,
+      "true_t": 7378.0
+    },
+    {
+      "clay": true,
+      "holes": 83,
+      "p10_t": 9582.0,
+      "p50_t": 10416.9,
+      "p90_t": 11308.2,
+      "reports": true,
+      "seed": 139,
+      "true_t": 10094.9
+    },
+    {
+      "clay": true,
+      "holes": 72,
+      "p10_t": 25797.1,
+      "p50_t": 27545.3,
+      "p90_t": 29147.1,
+      "reports": true,
+      "seed": 140,
+      "true_t": 26266.4
+    },
+    {
+      "clay": true,
+      "holes": 89,
+      "p10_t": 5840.2,
+      "p50_t": 6880.5,
+      "p90_t": 8014.4,
+      "reports": true,
+      "seed": 141,
+      "true_t": 7269.3
+    },
+    {
+      "clay": true,
+      "holes": 121,
+      "p10_t": 12967.1,
+      "p50_t": 14751.7,
+      "p90_t": 16420.5,
+      "reports": true,
+      "seed": 142,
+      "true_t": 15057.9
+    },
+    {
+      "clay": true,
+      "holes": 58,
+      "p10_t": 7783.8,
+      "p50_t": 9306.1,
+      "p90_t": 10879.9,
+      "reports": true,
+      "seed": 143,
+      "true_t": 9379.4
+    },
+    {
+      "clay": true,
+      "holes": 118,
+      "p10_t": 6359.5,
+      "p50_t": 7692.7,
+      "p90_t": 9057.4,
+      "reports": true,
+      "seed": 144,
+      "true_t": 7593.4
+    },
+    {
+      "clay": false,
+      "holes": 53,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 145,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 124,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 146,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 77,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 147,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 60,
+      "p10_t": 4494.6,
+      "p50_t": 5386.4,
+      "p90_t": 6389.3,
+      "reports": true,
+      "seed": 148,
+      "true_t": 5513.0
+    },
+    {
+      "clay": true,
+      "holes": 52,
+      "p10_t": 8729.4,
+      "p50_t": 9662.6,
+      "p90_t": 10494.1,
+      "reports": true,
+      "seed": 149,
+      "true_t": 9683.4
+    },
+    {
+      "clay": true,
+      "holes": 98,
+      "p10_t": 1297.5,
+      "p50_t": 1722.3,
+      "p90_t": 2210.9,
+      "reports": true,
+      "seed": 150,
+      "true_t": 1796.9
+    },
+    {
+      "clay": true,
+      "holes": 69,
+      "p10_t": 10513.9,
+      "p50_t": 11267.6,
+      "p90_t": 12019.5,
+      "reports": true,
+      "seed": 151,
+      "true_t": 10688.7
+    },
+    {
+      "clay": false,
+      "holes": 53,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 152,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 77,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 153,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 137,
+      "p10_t": 3992.7,
+      "p50_t": 4870.9,
+      "p90_t": 5833.8,
+      "reports": true,
+      "seed": 154,
+      "true_t": 5310.0
+    },
+    {
+      "clay": false,
+      "holes": 69,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 155,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 65,
+      "p10_t": 9753.9,
+      "p50_t": 11275.9,
+      "p90_t": 12862.3,
+      "reports": true,
+      "seed": 156,
+      "true_t": 11114.4
+    },
+    {
+      "clay": true,
+      "holes": 54,
+      "p10_t": 17085.4,
+      "p50_t": 18571.3,
+      "p90_t": 20283.6,
+      "reports": true,
+      "seed": 157,
+      "true_t": 18163.2
+    },
+    {
+      "clay": false,
+      "holes": 77,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 158,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 101,
+      "p10_t": 7230.3,
+      "p50_t": 8229.8,
+      "p90_t": 9177.9,
+      "reports": true,
+      "seed": 159,
+      "true_t": 8712.9
+    },
+    {
+      "clay": false,
+      "holes": 117,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 160,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 57,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 161,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 57,
+      "p10_t": 4160.0,
+      "p50_t": 4593.6,
+      "p90_t": 5081.1,
+      "reports": true,
+      "seed": 162,
+      "true_t": 4692.9
+    },
+    {
+      "clay": false,
+      "holes": 144,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 163,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 34,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 164,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 87,
+      "p10_t": 18610.3,
+      "p50_t": 21196.5,
+      "p90_t": 23470.9,
+      "reports": true,
+      "seed": 165,
+      "true_t": 20965.6
+    },
+    {
+      "clay": true,
+      "holes": 52,
+      "p10_t": 61.2,
+      "p50_t": 160.0,
+      "p90_t": 280.4,
+      "reports": true,
+      "seed": 166,
+      "true_t": 205.0
+    },
+    {
+      "clay": false,
+      "holes": 72,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 167,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 152,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 168,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 137,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 169,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 39,
+      "p10_t": 9235.2,
+      "p50_t": 10238.5,
+      "p90_t": 11172.8,
+      "reports": true,
+      "seed": 170,
+      "true_t": 10059.8
+    },
+    {
+      "clay": true,
+      "holes": 104,
+      "p10_t": 10748.6,
+      "p50_t": 12701.2,
+      "p90_t": 14830.5,
+      "reports": true,
+      "seed": 171,
+      "true_t": 13090.6
+    },
+    {
+      "clay": true,
+      "holes": 12,
+      "p10_t": 2941.3,
+      "p50_t": 3224.2,
+      "p90_t": 3489.7,
+      "reports": true,
+      "seed": 172,
+      "true_t": 2910.0
+    },
+    {
+      "clay": true,
+      "holes": 140,
+      "p10_t": 10561.8,
+      "p50_t": 11812.8,
+      "p90_t": 13098.8,
+      "reports": true,
+      "seed": 173,
+      "true_t": 12430.9
+    },
+    {
+      "clay": false,
+      "holes": 68,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 174,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 86,
+      "p10_t": 2434.8,
+      "p50_t": 3187.8,
+      "p90_t": 4002.3,
+      "reports": true,
+      "seed": 175,
+      "true_t": 3484.5
+    },
+    {
+      "clay": false,
+      "holes": 66,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 176,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 130,
+      "p10_t": 3324.1,
+      "p50_t": 4028.0,
+      "p90_t": 4821.1,
+      "reports": true,
+      "seed": 177,
+      "true_t": 4467.1
+    },
+    {
+      "clay": false,
+      "holes": 75,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 178,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 58,
+      "p10_t": 7756.3,
+      "p50_t": 8736.8,
+      "p90_t": 9620.6,
+      "reports": true,
+      "seed": 179,
+      "true_t": 8694.2
+    },
+    {
+      "clay": true,
+      "holes": 51,
+      "p10_t": 2403.7,
+      "p50_t": 2983.9,
+      "p90_t": 3627.6,
+      "reports": true,
+      "seed": 180,
+      "true_t": 3110.1
+    },
+    {
+      "clay": true,
+      "holes": 24,
+      "p10_t": 1345.9,
+      "p50_t": 1737.2,
+      "p90_t": 2145.3,
+      "reports": true,
+      "seed": 181,
+      "true_t": 1759.2
+    },
+    {
+      "clay": false,
+      "holes": 80,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 182,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 60,
+      "p10_t": 2917.9,
+      "p50_t": 3755.4,
+      "p90_t": 4479.0,
+      "reports": true,
+      "seed": 183,
+      "true_t": 3838.6
+    },
+    {
+      "clay": false,
+      "holes": 27,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 184,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 136,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 185,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 56,
+      "p10_t": 6573.1,
+      "p50_t": 7331.3,
+      "p90_t": 8180.2,
+      "reports": true,
+      "seed": 186,
+      "true_t": 7329.4
+    },
+    {
+      "clay": false,
+      "holes": 53,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 187,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 63,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 188,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 72,
+      "p10_t": 768.3,
+      "p50_t": 1128.1,
+      "p90_t": 1636.3,
+      "reports": true,
+      "seed": 189,
+      "true_t": 1729.6
+    },
+    {
+      "clay": false,
+      "holes": 134,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 190,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 59,
+      "p10_t": 1823.8,
+      "p50_t": 2331.9,
+      "p90_t": 2896.4,
+      "reports": true,
+      "seed": 191,
+      "true_t": 2613.1
+    },
+    {
+      "clay": false,
+      "holes": 74,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 192,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 53,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 193,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 35,
+      "p10_t": 1309.8,
+      "p50_t": 1660.8,
+      "p90_t": 1965.9,
+      "reports": true,
+      "seed": 194,
+      "true_t": 1761.6
+    },
+    {
+      "clay": true,
+      "holes": 84,
+      "p10_t": 3414.5,
+      "p50_t": 4213.7,
+      "p90_t": 5051.4,
+      "reports": true,
+      "seed": 195,
+      "true_t": 4475.6
+    },
+    {
+      "clay": true,
+      "holes": 77,
+      "p10_t": 10017.4,
+      "p50_t": 11125.3,
+      "p90_t": 12315.5,
+      "reports": true,
+      "seed": 196,
+      "true_t": 11610.9
+    },
+    {
+      "clay": false,
+      "holes": 94,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 197,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 117,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 198,
+      "true_t": 0.0
+    },
+    {
+      "clay": false,
+      "holes": 96,
+      "p10_t": 0.0,
+      "p50_t": 0.0,
+      "p90_t": 0.0,
+      "reports": false,
+      "seed": 199,
+      "true_t": 0.0
+    },
+    {
+      "clay": true,
+      "holes": 88,
+      "p10_t": 9165.2,
+      "p50_t": 10188.2,
+      "p90_t": 11172.8,
+      "reports": true,
+      "seed": 200,
+      "true_t": 10422.9
+    }
+  ],
+  "sample_seed": 2
+}

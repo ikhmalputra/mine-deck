@@ -1,0 +1,36 @@
+{
+  "bias_deck": 1.053,
+  "bias_vertical": 1.128,
+  "deck_beats_none": {
+    "hi": 0.63,
+    "k": 46,
+    "lo": 0.425,
+    "n": 87
+  },
+  "deck_beats_random": {
+    "hi": 0.619,
+    "k": 45,
+    "lo": 0.414,
+    "n": 87
+  },
+  "deck_beats_vertical": {
+    "hi": 0.807,
+    "k": 63,
+    "lo": 0.622,
+    "n": 87
+  },
+  "districts": 200,
+  "error_deck": 0.067,
+  "error_none": 0.071,
+  "error_random": 0.07,
+  "error_vertical": 0.14,
+  "hole_m_deck": 202.0,
+  "hole_m_vertical": 200.0,
+  "meaning": "It passes. Angled across the vein, the deck's five holes no longer make the gold estimate worse: the median error is 7% after them against 7% with no new holes, where the same five spots drilled vertical give 14%. The angled holes beat the vertical ones in 63 of 87 licences, and P50 is 1.05 times the truth after them against 1.13. They cost about the same metres (202 m a hole against 200 m). But they do not yet make the estimate clearly better: they beat no new holes in 46 of 87 licences and five random angled holes in 45 of 87, a coin toss. The forecast of the gold they turn Indicated is now low: 28% forecast, 33% after drilling.",
+  "passes": true,
+  "preregistration_hash": "42d5a60c8edd628c",
+  "upgrade_drilled": 0.332,
+  "upgrade_gap": 0.126,
+  "upgrade_predicted": 0.277,
+  "used": 87
+}

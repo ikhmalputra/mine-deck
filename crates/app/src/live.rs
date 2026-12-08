@@ -3,8 +3,8 @@
 //! numeric is decided here or in the engines; the scripts only draw and step
 //! time.
 //!
-//! - Discovery (`discover3d.js`): the evidence layers over the ground, and
-//!   the weight draws the prospectivity engine (E5) runs, one by one.
+//! - Discovery (`space.js`): the evidence layers over the ground, and the
+//!   weight draws the prospectivity engine (E5) runs.
 //! - Data (`data3d.js`): every assay in place, replayed batch by batch in the
 //!   order the lab reported them, with each batch's quality controls.
 //! - Gold plant (`goldsim.js`): the CIL train (E17 kinetics) run in time.
@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use crate::discovery::{self, GRID, LAYERS};
 use crate::project::Project;
 use crate::store::num;
-use crate::{data, demo, processing};
+use crate::{data, processing};
 
 fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -104,7 +104,14 @@ fn seg(name: &str, opts: &[(&str, &str)]) -> Markup {
 
 /// Realisations and seed, as the Discovery page runs them.
 pub const DRAWS: u32 = 200;
-const SEED: u64 = 7;
+pub const SEED: u64 = 7;
+
+/// The mapped rock unit at a point: the sample's map, or none for a company.
+pub fn rock_at(p: &Project, x: f64, y: f64) -> &'static str {
+    p.district
+        .as_ref()
+        .map_or("Unmapped", |d| d.lithology(x, y))
+}
 
 pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
     let s = discovery::Settings::from(q);
@@ -115,14 +122,23 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
     let terrain: Vec<f64> = (0..cells)
         .map(|c| {
             let (x, y) = GRID.centre(c);
-            (demo::surface(x, y) * 10.0).round() / 10.0
+            // A company's ground has no surface or map until it loads one.
+            p.district
+                .as_ref()
+                .map_or(0.0, |d| (d.surface(x, y) * 10.0).round() / 10.0)
         })
         .collect();
-    let rocks = ["Metasediment", "Volcanics", "Alluvium", "Granite"];
+    let rocks = [
+        "Metasediment",
+        "Volcanics",
+        "Alluvium",
+        "Granite",
+        "Unmapped",
+    ];
     let rock: Vec<usize> = (0..cells)
         .map(|c| {
             let (x, y) = GRID.centre(c);
-            let u = demo::lithology(x, y);
+            let u = rock_at(p, x, y);
             rocks.iter().position(|r| *r == u).unwrap_or(0)
         })
         .collect();
@@ -145,7 +161,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .iter()
         .map(|t| {
             json!({ "rank": t.rank, "cell": t.cell, "x": t.x, "y": t.y, "score": r3(t.score), "sd": r3(t.sd),
-                    "p_top": r3(t.p_top), "tested": discovery::tested(&collars, t.x, t.y), "rock": demo::lithology(t.x, t.y) })
+                    "p_top": r3(t.p_top), "tested": discovery::tested(&collars, t.x, t.y), "rock": rock_at(p, t.x, t.y) })
         })
         .collect();
     let next: Vec<Value> = r
@@ -153,10 +169,17 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .iter()
         .map(|n| json!({ "rank": n.rank, "x": n.x, "y": n.y, "value": r3(n.value) }))
         .collect();
-    let shears: Vec<Value> = demo::shears()
+    let shears: Vec<Value> = p
+        .district
         .iter()
-        .map(|s| json!({ "name": s.name, "a": [s.a.0, s.a.1], "b": [s.b.0, s.b.1] }))
+        .flat_map(|d| d.shears.iter())
+        .enumerate()
+        .map(|(k, s)| json!({ "name": format!("Shear {}", k + 1), "a": [s.a.0, s.a.1], "b": [s.b.0, s.b.1] }))
         .collect();
+    let nogo: Vec<[f64; 2]> = match (&p.district, s.nogo) {
+        (Some(d), true) => d.reserve.iter().map(|(x, y)| [*x, *y]).collect(),
+        _ => Vec::new(),
+    };
     json!({
         "grid": { "nx": GRID.nx, "ny": GRID.ny, "x0": GRID.x0, "y0": GRID.y0, "cell": GRID.cell },
         "terrain": terrain,
@@ -175,48 +198,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         "soil": r.ev.soil_points.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "collars": collars.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "shears": shears,
-        "nogo": if s.nogo { demo::NO_GO.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>() } else { Vec::new() },
-    })
-}
-
-pub fn discovery_hero(q: &HashMap<String, String>) -> Markup {
-    let s = discovery::Settings::from(q);
-    stage(Stage {
-        view: "discover",
-        kicker: html! { "E5 prospectivity · " (DRAWS) " weight draws" (crate::layout::badge("screen")) },
-        title: "Where the gold is likely to be",
-        seg: seg(
-            "mode",
-            &[("stack", "Evidence"), ("draws", "Judgement calls")],
-        ),
-        timeline: true,
-        drawer: html! {
-            h4 { "Weights: how much each layer counts" }
-            @for ((key, label, _), w) in LAYERS.iter().zip(s.weights) {
-                (rng(&format!("w_{key}"), label, w, 0.0, 5.0, 0.5, ""))
-            }
-            (rng("sd", "Doubt in the weights", s.sd, 0.0, 1.5, 0.1, "×"))
-            (rng("top", "A target is the top", s.top_pct, 1.0, 20.0, 1.0, "%"))
-            h4 { "Colour the ground by" }
-            div.pills {
-                label { input type="radio" name="colour" value="ptop" checked; span { "chance of a target" } }
-                label { input type="radio" name="colour" value="mean"; span { "score" } }
-                label { input type="radio" name="colour" value="sd"; span { "uncertainty" } }
-            }
-            h4 { "Show" }
-            div.pills {
-                label { input type="checkbox" name="l_targets" checked; span { "targets" } }
-                label { input type="checkbox" name="l_next" checked; span { "sample next" } }
-                label { input type="checkbox" name="l_collars" checked; span { "drill collars" } }
-                label { input type="checkbox" name="l_shears" checked; span { "shear zones" } }
-                label { input type="checkbox" name="l_soil"; span { "soil samples" } }
-                label { input type="checkbox" name="l_nogo" checked; span { "forest reserve" } }
-            }
-            (rng("ex", "Vertical exaggeration", 3.0, 1.0, 10.0, 0.5, "×"))
-            p.small.muted { "Ground relief is the demo tenement's surface; the land beyond it is drawn for context only." }
-        },
-        under: html! { div.tchart {} },
-        scripts: &["/assets/discover3d.js"],
+        "nogo": nogo,
     })
 }
 
@@ -392,7 +374,7 @@ pub fn data_hero() -> Markup {
 // ------------------------------------------------------------- Gold plant
 
 pub fn gold_json(p: &Project, q: &HashMap<String, String>) -> Value {
-    let s = processing::Settings::from(q);
+    let s = processing::Settings::for_project(p, q);
     let o = match processing::run(p, &s) {
         Ok(o) => o,
         Err(e) => return json!({ "error": e }),

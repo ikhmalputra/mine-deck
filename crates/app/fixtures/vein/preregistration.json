@@ -1,0 +1,32 @@
+{
+  "proof": "H14 · The vein domain (E42), version 1: does estimating the vein and the rock around it apart make the ounces more accurate, before and after the deck's five infill holes, and does a top-cut help? Scored on the 200 simulated licences of H8 and H13 (docs/JOURNEY.md, J6, S6b)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "7ee45b7",
+  "seen_before_freeze": "The H8 to H13 pre-registrations and results. On the sample district (seed 2) only: kriging, the vein domain and the vein domain with its top-cut, each before and after the deck's five holes (errors 0.078 and 0.119 for kriging, 0.001 and 0.188 for the vein domain; no top-cut applied). Nothing was changed after that look.",
+  "pass_mark": "The vein domain passes when, over the used districts, (a) its median error after the deck's five holes is no larger than its median error with no new holes, and (b) its median error with no new holes is no larger than kriging's. Either way the result is reported with its confidence bands",
+  "top_cut_rule": "The top-cut is kept in the deck's vein domain only if the arm with it has a median |P50 / true gold - 1| no larger than the arm without it and a median error with no new holes no larger",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's holes, as at commit 7ee45b7",
+  "used": "H13's rule: districts with at least 3 holes whose kriged base model holds true gold at or above 0.5 g/t",
+  "estimators": {
+    "kriging": "The Exploration page's ordinary block kriging (E10), as in H13",
+    "vein": "Kriging in a vein domain: a 2 m composite at or above 0.46 g/t (the break-even cut-off at the Processing defaults) is vein. The vein's share of each block is kriged from 0/1 vein flags on their own fitted indicator variogram, clamped to 0..1. The vein grade is kriged from vein composites only and the grade of the rock around it from the other composites only, both on the grade variogram. Block grade = share x vein grade + (1 - share) x rock grade. Blocks, search passes, kriging variance and support stay kriging's, so the resource classes do not change",
+    "vein_cap": "The vein domain with a top-cut: when there are at least 20 vein composites and their coefficient of variation is above 1.2, they are capped at their 97.5th percentile"
+  },
+  "arms": {
+    "none": "Each estimator's base model",
+    "deck": "The deck's five holes, chosen on that estimator's own base model (exploration::where_next at 0.5 g/t and 2.6 t/m3), drilled and assayed as in H13 (stream kind 9), and the model rebuilt with that estimator, variograms refitted"
+  },
+  "truth": "H13's: the true gold at or above 0.5 g/t on each model's own blocks; P50 from 500 realisations at the Exploration defaults (density 2.6 +- 0.08 t/m3, volume +- 15%)",
+  "report": {
+    "error_none, error_deck": "For each estimator, the median over used districts of |P50 - true gold| / true gold",
+    "bias_none": "For each estimator, the median of P50 / true gold with no new holes",
+    "vein_beats_kriging_none, vein_beats_kriging_deck": "Used districts where the vein domain's error is below kriging's, with no new holes and after the deck's holes, Wilson 95% intervals",
+    "capped": "Used districts where the top-cut applied to the base model"
+  },
+  "deck": "The Exploration page offers the vein domain as a third estimator beside kriging and inverse distance, and shows the vein's share of the blocks and the top-cut when one applies. Kriging stays the default; making the vein domain the default is the owner's decision after this result",
+  "shared_with_the_deck": [
+    "The vein threshold is one grade for every district; a geologist would draw the vein from logs and sections",
+    "Vertical holes cut the dipping shoot at a low angle, as in H13",
+    "The sample world's vein has no sharp edge: grade falls off across it as a bell curve 3 to 6 m wide"
+  ]
+}

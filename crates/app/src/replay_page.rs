@@ -29,6 +29,18 @@ fn koz(v: f64) -> String {
     format!("{:.0}", v / 1e3)
 }
 
+/// What the company did, from its own release titles and dates.
+pub fn happened() -> Markup {
+    html! {
+        ul.small {
+            li { "2008: production decision; a gravity and CIL plant for the oxide ore, commercial production in 2010." }
+            li { "February 2014: Monument picks a flotation concentrate route for the sulphide ore." }
+            li { "2018 to 2019: feasibility work on the sulphide ore (FEED update 2018, feasibility study February 2019)." }
+            li { "2021 to 2023: flotation plant built; first gold concentrate shipped in 2023." }
+        }
+    }
+}
+
 pub fn page() -> Markup {
     let r = replay::run(PREREGISTRATION_V3);
     let v2 = replay::run(PREREGISTRATION_V2);
@@ -96,12 +108,7 @@ pub fn page() -> Markup {
         div.grid style="grid-template-columns:repeat(auto-fit,minmax(320px,1fr));margin-top:14px" {
             div.card {
                 h2 { "What really happened" }
-                ul.small {
-                    li { "2008: production decision; a gravity and CIL plant for the oxide ore, commercial production in 2010." }
-                    li { "February 2014: Monument picks a flotation concentrate route for the sulphide ore." }
-                    li { "2018 to 2019: feasibility work on the sulphide ore (FEED update 2018, feasibility study February 2019)." }
-                    li { "2021 to 2023: flotation plant built; first gold concentrate shipped in 2023." }
-                }
+                (happened())
                 p.small.muted { "From Monument's own release titles and dates; the deck compares its settle batches with these." }
             }
             div.card {

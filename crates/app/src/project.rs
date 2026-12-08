@@ -4,15 +4,18 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
+use mine_deck_engines::classification::Support;
 use mine_deck_engines::drillhole::{composite, Collar, Hole, Interval, Station, Xyz};
 use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
 use mine_deck_engines::kriging::{self, Anisotropic, CrossValidation, Variogram};
+use serde::{Deserialize, Serialize};
 
-use crate::demo;
+use crate::sample;
 use crate::store::{num, ChangeLog, Table};
+use mine_deck_engines::district::District;
 
 /// A drill hole planned in the Exploration centre.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Planned {
     pub id: String,
     pub x: f64,
@@ -30,6 +33,8 @@ pub struct Project {
     /// Bumped on every change, so caches know when to rebuild.
     pub revision: u64,
     pub planned: Vec<Planned>,
+    /// The sample's simulated district, with its hidden answer; none for a company.
+    pub district: Option<District>,
     model: Mutex<Vec<(u64, Method, Arc<Model>)>>,
 }
 
@@ -40,6 +45,10 @@ pub enum Method {
     Idw,
     /// Ordinary block kriging on a fitted spherical variogram (E10).
     Kriging,
+    /// Kriging in a vein domain (E42): the vein's share of each block from
+    /// its own indicator variogram, then the vein and the rock around it
+    /// each from their own composites.
+    Vein,
 }
 
 impl Method {
@@ -47,7 +56,9 @@ impl Method {
     pub fn from_query(v: Option<&String>) -> Method {
         match v.map(String::as_str) {
             Some("idw") => Method::Idw,
-            _ => Method::Kriging,
+            Some("ok") => Method::Kriging,
+            // The default since H14: it beat kriging on the sample districts.
+            _ => Method::Vein,
         }
     }
 
@@ -56,11 +67,13 @@ impl Method {
         match self {
             Method::Idw => "inverse distance",
             Method::Kriging => "ordinary kriging",
+            Method::Vein => "kriging in a vein domain",
         }
     }
 }
 
 /// One hole, read from the tables.
+#[derive(Clone)]
 pub struct HoleData {
     pub id: String,
     pub collar: Xyz,
@@ -97,6 +110,12 @@ pub struct Model {
     /// 2 = the wider second pass, 0 = kriging found too few data and the
     /// block keeps its inverse-distance grade (or is not estimated).
     pub pass: Vec<u8>,
+    /// What supports each kriged block (E12); empty values elsewhere.
+    pub support: Vec<Option<Support>>,
+    /// The vein's share of each block (vein domain only).
+    pub share: Vec<Option<f64>>,
+    /// The top-cut on vein composites, g/t, when one applies (vein domain only).
+    pub cap: Option<f64>,
 }
 
 impl Model {
@@ -132,29 +151,78 @@ impl Project {
         self.log
             .entries()
             .iter()
-            .any(|e| e.change.table == table && e.change.action.starts_with("import"))
+            .any(|e| e.event.table == table && e.event.action.starts_with("import"))
     }
 
-    pub fn demo() -> Self {
-        let mut log = ChangeLog::default();
-        let tables = demo::tables();
-        for t in &tables {
-            log.record(
-                &t.name,
-                "load",
-                "demo tenement (invented data)".into(),
-                t.rows.len(),
-            );
-        }
+    /// A project from its parts, as read from a project file.
+    pub fn from_parts(
+        name: String,
+        demo: bool,
+        tables: Vec<Table>,
+        log: ChangeLog,
+        planned: Vec<Planned>,
+    ) -> Self {
         Project {
-            name: "Demo tenement, Pahang-style ground".into(),
-            demo: true,
+            name,
+            demo,
             tables,
             log,
             revision: 1,
-            planned: Vec::new(),
+            planned,
+            district: demo.then(|| District::new(sample::SEED)),
             model: Mutex::new(Vec::new()),
         }
+    }
+
+    /// The sample: the district's gold data, and the invented mine and
+    /// rare-earth tables.
+    pub fn demo() -> Self {
+        let mut log = ChangeLog::default();
+        let (mut tables, invented) = sample::tables();
+        for t in &tables {
+            let from = format!("sample district {} (simulated, scored)", sample::SEED);
+            log.record(&t.name, "load", from, t.rows.len(), Some(t.sha256()), None);
+        }
+        for t in invented {
+            let sha = Some(t.sha256());
+            log.record(
+                &t.name,
+                "load",
+                "demo (invented data)".into(),
+                t.rows.len(),
+                sha,
+                None,
+            );
+            tables.push(t);
+        }
+        let name = format!("Sample district {}", sample::SEED);
+        Project::from_parts(name, true, tables, log, Vec::new())
+    }
+
+    /// A new company's project: nothing loaded, nothing invented.
+    pub fn company() -> Self {
+        let name = "Your company".into();
+        Project::from_parts(name, false, Vec::new(), ChangeLog::default(), Vec::new())
+    }
+
+    /// Log a change to `table`, with the hash of the table as it now stands.
+    pub fn record(&mut self, table: &str, action: &str, detail: String, rows: usize) {
+        let sha = self.table(table).map(Table::sha256);
+        self.log.record(table, action, detail, rows, sha, None);
+    }
+
+    /// Tables that differ from the hash logged with their last change, or
+    /// that no change ever logged. Logs saved before the deck kept table
+    /// hashes have none to compare, so their tables pass.
+    pub fn unlogged(&self) -> Vec<&str> {
+        self.tables
+            .iter()
+            .filter(|t| match self.log.last(&t.name) {
+                None => true,
+                Some(c) => c.table_sha256.as_ref().is_some_and(|h| *h != t.sha256()),
+            })
+            .map(|t| t.name.as_str())
+            .collect()
     }
 
     pub fn table(&self, name: &str) -> Option<&Table> {
@@ -208,7 +276,7 @@ impl Project {
             row[at[2]] = (*v).clone();
             t.rows.push(row);
         }
-        self.log.record(
+        self.record(
             "settings",
             "import (saved from a form)",
             format!("{page} page"),
@@ -364,9 +432,9 @@ impl Project {
         }
     }
 
-    /// The kriged block model, rebuilt only when the data changes.
+    /// The default block model (the vein domain), rebuilt only when the data changes.
     pub fn model(&self) -> Arc<Model> {
-        self.model_with(Method::Kriging)
+        self.model_with(Method::Vein)
     }
 
     /// The block model by a chosen method, rebuilt only when the data changes.
@@ -382,7 +450,44 @@ impl Project {
     }
 }
 
-fn build_model(d: &Drilling, method: Method) -> Model {
+pub(crate) fn build_model(d: &Drilling, method: Method) -> Model {
+    build_model_with(d, method, None)
+}
+
+/// The block model, on `fixed` instead of the fitted variogram when given:
+/// how a what-if adds samples without refitting on predicted grades.
+pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Variogram>) -> Model {
+    build(d, method, fixed, true)
+}
+
+/// A composite at or above this grade is vein, g/t: the break-even cut-off
+/// at the Processing defaults (`scout::cutoff`).
+pub const VEIN_G_T: f64 = 0.46;
+
+/// The top-cut: vein composites are capped at this percentile when their
+/// coefficient of variation is above `TOP_CUT_CV` and there are enough of them.
+pub const TOP_CUT_P: f64 = 0.975;
+pub const TOP_CUT_CV: f64 = 1.2;
+pub const TOP_CUT_MIN: usize = 20;
+
+/// The cap for these grades, or None when they are too few or not skewed.
+pub fn top_cut(grades: &[f64]) -> Option<f64> {
+    let n = grades.len();
+    if n < TOP_CUT_MIN {
+        return None;
+    }
+    let mean = grades.iter().sum::<f64>() / n as f64;
+    let sd = (grades.iter().map(|g| (g - mean).powi(2)).sum::<f64>() / n as f64).sqrt();
+    if mean <= 0.0 || sd / mean <= TOP_CUT_CV {
+        return None;
+    }
+    let mut v = grades.to_vec();
+    v.sort_by(f64::total_cmp);
+    Some(mine_deck_engines::economics::percentile(&v, TOP_CUT_P))
+}
+
+/// The block model; `cap` turns the vein domain's top-cut on (H14 scores it off too).
+pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap: bool) -> Model {
     let mut composites = Vec::new();
     let mut hole_of = Vec::new();
     for (hi, h) in d.holes.iter().enumerate() {
@@ -457,12 +562,32 @@ fn build_model(d: &Drilling, method: Method) -> Model {
     // azimuth with the longest range). A geologist can still overrule it per
     // domain; the deck shows every direction so they can.
     let aniso = kriging::fit_anisotropic(&composites, LAG, N_LAGS);
-    let variogram = aniso.model;
+    let variogram = fixed.unwrap_or(aniso.model);
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
-    let (grades, variance, pass) = match method {
-        Method::Idw => (idw, vec![None; blocks.len()], vec![0; blocks.len()]),
+    let (mut share, mut top) = (vec![None; blocks.len()], None);
+    let (grades, variance, pass, support) = match method {
+        Method::Idw => (
+            idw,
+            vec![None; blocks.len()],
+            vec![0; blocks.len()],
+            vec![None; blocks.len()],
+        ),
         Method::Kriging => krige(&blocks, &composites, &hole_of, &variogram, &idw, search),
+        Method::Vein => {
+            let ok = krige(&blocks, &composites, &hole_of, &variogram, &idw, search);
+            let v = vein(
+                &blocks,
+                &composites,
+                &hole_of,
+                &variogram,
+                &ok.0,
+                search,
+                cap,
+            );
+            (share, top) = (v.1, v.2);
+            (v.0, ok.1, ok.2, ok.3)
+        }
     };
     Model {
         method,
@@ -476,7 +601,75 @@ fn build_model(d: &Drilling, method: Method) -> Model {
         xval_ok,
         xval_idw,
         pass,
+        support,
+        share,
+        cap: top,
     }
+}
+
+/// The vein domain on kriging's blocks: grade = share × vein grade +
+/// (1 − share) × grade of the rock around it. Blocks kriging left alone stay
+/// so; the search pass, variance and support stay kriging's, so the
+/// classes do not move. Returns grades, shares and the top-cut.
+fn vein(
+    blocks: &Blocks,
+    pts: &[Point],
+    hole_of: &[usize],
+    m: &Variogram,
+    ok: &[Option<f64>],
+    radius: f64,
+    cap: bool,
+) -> (Vec<Option<f64>>, Vec<Option<f64>>, Option<f64>) {
+    let flag = |p: &Point| p.grade >= VEIN_G_T;
+    let ind: Vec<Point> = pts
+        .iter()
+        .map(|p| Point {
+            grade: if flag(p) { 1.0 } else { 0.0 },
+            ..*p
+        })
+        .collect();
+    let mi = kriging::fit_anisotropic(&ind, LAG, N_LAGS).model;
+    let (share, _, sp, _) = krige(blocks, &ind, hole_of, &mi, ok, krige_search(&mi));
+    let part = |inside: bool| -> (Vec<Point>, Vec<usize>) {
+        pts.iter()
+            .zip(hole_of)
+            .filter(|(p, _)| flag(p) == inside)
+            .map(|(p, h)| (*p, *h))
+            .unzip()
+    };
+    let (mut vp, vh) = part(true);
+    let (rp, rh) = part(false);
+    let top = if cap {
+        top_cut(&vp.iter().map(|p| p.grade).collect::<Vec<_>>())
+    } else {
+        None
+    };
+    if let Some(c) = top {
+        vp.iter_mut().for_each(|p| p.grade = p.grade.min(c));
+    }
+    let (gv, _, pv, _) = krige(blocks, &vp, &vh, m, ok, radius);
+    let (gr, _, pr, _) = krige(blocks, &rp, &rh, m, ok, radius);
+    let mut grades = ok.to_vec();
+    let mut shares = vec![None; blocks.len()];
+    for n in 0..blocks.len() {
+        if ok[n].is_none() {
+            continue;
+        }
+        // No vein kriged here: none of it, or none of the rock around it.
+        let s = if sp[n] == 0 || pv[n] == 0 {
+            0.0
+        } else if pr[n] == 0 {
+            1.0
+        } else {
+            share[n].unwrap_or(0.0).clamp(0.0, 1.0)
+        };
+        shares[n] = Some(s);
+        let (v, r) = (gv[n].unwrap_or(0.0), gr[n].unwrap_or(0.0));
+        if s > 0.0 || pr[n] > 0 {
+            grades[n] = Some(s * v + (1.0 - s) * r);
+        }
+    }
+    (grades, shares, top)
 }
 
 /// Kriging search radius in anisotropic distance: the ellipsoid holds the
@@ -656,7 +849,12 @@ fn krige(
     m: &Variogram,
     footprint: &[Option<f64>],
     radius: f64,
-) -> (Vec<Option<f64>>, Vec<Option<f64>>, Vec<u8>) {
+) -> (
+    Vec<Option<f64>>,
+    Vec<Option<f64>>,
+    Vec<u8>,
+    Vec<Option<Support>>,
+) {
     let wide = second_pass(m, radius);
     let b = Buckets::new(pts, wide.max(IDW.radius));
     let search = kriging::Search {
@@ -672,11 +870,13 @@ fn krige(
     let mut grades = Vec::with_capacity(blocks.len());
     let mut variance = Vec::with_capacity(blocks.len());
     let mut pass = Vec::with_capacity(blocks.len());
+    let mut support = Vec::with_capacity(blocks.len());
     for (n, f) in footprint.iter().enumerate() {
         if f.is_none() {
             grades.push(None);
             variance.push(None);
             pass.push(0);
+            support.push(None);
             continue;
         }
         let (x, y, z) = blocks.centre(n);
@@ -685,6 +885,11 @@ fn krige(
         let holes: Vec<usize> = idx.iter().map(|&k| hole_of[k]).collect();
         match krige_two_pass(&near, &holes, (x, y, z), m, [&search, &search2]) {
             Some((k, p)) => {
+                support.push(Some(Support {
+                    slope: k.slope,
+                    reach: reach(pts, hole_of, (x, y, z)),
+                    wide: p == 2,
+                }));
                 grades.push(Some(k.est.max(0.0)));
                 variance.push(Some(k.variance));
                 pass.push(p);
@@ -693,10 +898,32 @@ fn krige(
                 grades.push(*f);
                 variance.push(None);
                 pass.push(0);
+                support.push(None);
             }
         }
     }
-    (grades, variance, pass)
+    (grades, variance, pass, support)
+}
+
+/// Distance to the nearest sample of each of the three nearest holes, m.
+/// `hole` runs in order: a hole's samples are next to each other.
+fn reach(pts: &[Point], hole: &[usize], (x, y, z): (f64, f64, f64)) -> [f64; 3] {
+    let mut out = [f64::INFINITY; 3];
+    let mut best = f64::INFINITY;
+    for (i, p) in pts.iter().enumerate() {
+        best = best.min((p.x - x).powi(2) + (p.y - y).powi(2) + (p.z - z).powi(2));
+        if hole.get(i + 1) != Some(&hole[i]) {
+            // The hole is done: slot its nearest sample in.
+            let mut d = best.sqrt();
+            for slot in &mut out {
+                if d < *slot {
+                    std::mem::swap(slot, &mut d);
+                }
+            }
+            best = f64::INFINITY;
+        }
+    }
+    out
 }
 
 /// Ground elevation from collar elevations: IDW of the six nearest collars.
@@ -717,4 +944,304 @@ pub fn collar_surface(collars: &[Xyz], x: f64, y: f64) -> f64 {
         (w + 1.0 / (dist * dist), z + e / (dist * dist))
     });
     z / w
+}
+
+/// What the server holds: the company's own project and the sample district.
+/// Pages read whichever is open; imports always go to the company.
+pub struct Desk {
+    pub company: Project,
+    pub sample: Project,
+    pub on_sample: bool,
+}
+
+/// A new company, with the sample district one click away.
+impl Default for Desk {
+    fn default() -> Self {
+        Desk {
+            company: Project::company(),
+            sample: Project::demo(),
+            on_sample: false,
+        }
+    }
+}
+
+impl Desk {
+    /// The company's project, opened, for a change that must be the company's.
+    pub fn company_mut(&mut self) -> &mut Project {
+        self.on_sample = false;
+        &mut self.company
+    }
+}
+
+impl std::ops::Deref for Desk {
+    type Target = Project;
+    fn deref(&self) -> &Project {
+        if self.on_sample {
+            &self.sample
+        } else {
+            &self.company
+        }
+    }
+}
+
+impl std::ops::DerefMut for Desk {
+    fn deref_mut(&mut self) -> &mut Project {
+        if self.on_sample {
+            &mut self.sample
+        } else {
+            &mut self.company
+        }
+    }
+}
+
+#[cfg(test)]
+mod support_tests {
+    use super::*;
+
+    #[test]
+    fn reach_takes_each_holes_nearest_sample() {
+        let at = |x: f64| Point {
+            x,
+            y: 0.0,
+            z: 0.0,
+            grade: 1.0,
+        };
+        let pts = [at(90.0), at(30.0), at(40.0), at(20.0), at(10.0)];
+        let from = (0.0, 0.0, 0.0);
+        assert_eq!(reach(&pts, &[0, 0, 1, 2, 3], from), [10.0, 20.0, 30.0]);
+        assert_eq!(
+            reach(&pts[..2], &[0, 0], from),
+            [30.0, f64::INFINITY, f64::INFINITY]
+        );
+    }
+
+    #[test]
+    fn only_second_pass_blocks_are_marked_wide() {
+        let m = Project::demo().model();
+        assert!(m.support.iter().flatten().any(|s| s.wide));
+        for (s, pass) in m.support.iter().zip(&m.pass) {
+            assert_eq!(s.map(|s| s.wide), (*pass > 0).then_some(*pass == 2));
+        }
+    }
+}
+
+#[cfg(test)]
+mod desk_tests {
+    use super::*;
+
+    #[test]
+    fn every_logged_change_holds_the_table_hash_and_an_import_the_file_hash() {
+        use crate::store::sha256_hex;
+        let mut p = Project::company();
+        let file = "hole_id,from,to,au_ppm\nA,0,1,2.5\n";
+        crate::data::import(&mut p, "assays", "replace", file).unwrap();
+        let e = &p.log.entries().last().unwrap().event;
+        let csv = p.table("assays").unwrap().to_csv();
+        assert_eq!(
+            e.table_sha256.as_deref(),
+            Some(sha256_hex(csv.as_bytes()).as_str())
+        );
+        assert_eq!(
+            e.file_sha256.as_deref(),
+            Some(sha256_hex(file.as_bytes()).as_str())
+        );
+        assert!(p.unlogged().is_empty());
+        // A logged edit records the table as it now stands.
+        p.save_settings("gold", &[("price".to_string(), "2000".to_string())].into());
+        let settings = p.table("settings").unwrap().sha256();
+        assert_eq!(p.log.last("settings").unwrap().table_sha256, Some(settings));
+        assert!(p.unlogged().is_empty());
+        // A table no change ever logged shows.
+        p.tables.push(Table::new("rock", "", &["x"]));
+        assert_eq!(p.unlogged(), ["rock"]);
+        p.tables.pop();
+        // A change that skips the log shows.
+        p.table_mut("assays").unwrap().rows[0][3] = "25".into();
+        assert_eq!(p.unlogged(), ["assays"]);
+    }
+
+    #[test]
+    fn the_sample_matches_its_log() {
+        assert!(Project::demo().unlogged().is_empty());
+    }
+
+    #[test]
+    fn a_new_company_starts_with_nothing_invented() {
+        let p = Project::company();
+        assert!(!p.demo);
+        assert!(p.tables.is_empty() && p.log.entries().is_empty());
+    }
+
+    #[test]
+    fn imports_go_to_the_company_even_from_the_sample() {
+        let mut d = Desk {
+            on_sample: true,
+            ..Desk::default()
+        };
+        assert!(d.demo, "the sample is the active project");
+        let csv = "sample_id,x,y,au_ppb\nS1,0,0,5\n";
+        crate::data::import(d.company_mut(), "soil", "replace", csv).expect("imports");
+        assert!(!d.on_sample && !d.demo, "the company is active again");
+        assert_eq!(d.tables.len(), 1, "no sample table came with it");
+        assert!(d.sample.table("soil").is_some_and(|t| t.rows.len() > 1));
+        assert!(!d.sample.is_yours("soil"), "the sample is untouched");
+    }
+}
+
+#[cfg(test)]
+mod vein_tests {
+    use super::*;
+
+    #[test]
+    fn the_top_cut_caps_only_many_skewed_grades() {
+        let mut g = vec![1.0; 39];
+        g.push(100.0);
+        let mut s = g.clone();
+        s.sort_by(f64::total_cmp);
+        let p = mine_deck_engines::economics::percentile(&s, TOP_CUT_P);
+        assert_eq!(top_cut(&g), Some(p));
+        assert!(p < 100.0);
+        assert_eq!(top_cut(&g[21..]), None, "too few");
+        let even: Vec<f64> = (1..=40).map(f64::from).collect();
+        assert_eq!(top_cut(&even), None, "not skewed");
+    }
+
+    /// Nine vertical holes 30 m apart through a flat vein 10 m thick.
+    fn flat_vein(vein: f64, rock: f64) -> (Blocks, Vec<Point>, Vec<usize>) {
+        let (mut pts, mut hole) = (Vec::new(), Vec::new());
+        for h in 0..9u32 {
+            for k in 0..50 {
+                let z = 1.0 + 2.0 * f64::from(k);
+                hole.push(h as usize);
+                pts.push(Point {
+                    x: 30.0 * f64::from(h % 3),
+                    y: 30.0 * f64::from(h / 3),
+                    z,
+                    grade: if (40.0..50.0).contains(&z) {
+                        vein
+                    } else {
+                        rock
+                    },
+                });
+            }
+        }
+        let b = Blocks {
+            x0: -20.0,
+            y0: -20.0,
+            z0: 0.0,
+            dx: 20.0,
+            dy: 20.0,
+            dz: 10.0,
+            nx: 5,
+            ny: 5,
+            nz: 10,
+        };
+        (b, pts, hole)
+    }
+
+    fn run(
+        b: &Blocks,
+        pts: &[Point],
+        hole: &[usize],
+        cap: bool,
+    ) -> (Vec<f64>, Vec<f64>, Option<f64>) {
+        let m = kriging::fit_anisotropic(pts, LAG, N_LAGS).model;
+        let ok = vec![Some(0.0); b.len()];
+        let (g, s, top) = vein(b, pts, hole, &m, &ok, krige_search(&m), cap);
+        (
+            g.into_iter().flatten().collect(),
+            s.into_iter().flatten().collect(),
+            top,
+        )
+    }
+
+    #[test]
+    fn the_vein_domain_mixes_vein_and_rock_by_the_vein_s_share() {
+        let (b, pts, hole) = flat_vein(4.0, 0.1);
+        let (g, s, top) = run(&b, &pts, &hole, true);
+        assert_eq!((g.len(), s.len(), top), (b.len(), b.len(), None));
+        // Kriging a constant gives the constant: 4 in the vein, 0.1 around it.
+        for (g, s) in g.iter().zip(&s) {
+            assert!((0.0..=1.0).contains(s));
+            assert!((g - (s * 4.0 + (1.0 - s) * 0.1)).abs() < 1e-9, "{g} {s}");
+        }
+        // The share is the 0/1 vein flags kriged on their own variogram.
+        let ind: Vec<Point> = pts
+            .iter()
+            .map(|p| Point {
+                grade: if p.grade >= VEIN_G_T { 1.0 } else { 0.0 },
+                ..*p
+            })
+            .collect();
+        let mi = kriging::fit_anisotropic(&ind, LAG, N_LAGS).model;
+        let ok = vec![Some(0.0); b.len()];
+        let (want, ..) = krige(&b, &ind, &hole, &mi, &ok, krige_search(&mi));
+        for (s, w) in s.iter().zip(&want) {
+            assert_eq!(*s, w.unwrap().clamp(0.0, 1.0));
+        }
+        let layer = |k: usize| s[k * 25 + 12];
+        assert!(
+            layer(0) < 0.05 && layer(4) > 0.5,
+            "{} {}",
+            layer(0),
+            layer(4)
+        );
+        // All vein, or no vein: one side alone sets every block.
+        let (g, s, _) = run(&b, &flat_vein(4.0, 4.0).1, &hole, true);
+        assert!(s.iter().all(|s| *s == 1.0) && g.iter().all(|g| (g - 4.0).abs() < 1e-9));
+        let (g, s, _) = run(&b, &flat_vein(0.1, 0.1).1, &hole, true);
+        assert!(s.iter().all(|s| *s == 0.0) && g.iter().all(|g| (g - 0.1).abs() < 1e-9));
+    }
+
+    #[test]
+    fn the_top_cut_caps_the_vein_composites_it_estimates_from() {
+        let (b, mut pts, hole) = flat_vein(4.0, 0.1);
+        assert_eq!(pts[22].grade, 4.0);
+        pts[22].grade = 200.0;
+        let (g, _, top) = run(&b, &pts, &hole, true);
+        let cap = top.expect("skewed vein grades are capped");
+        assert!(cap < 200.0 && g.iter().all(|g| *g <= cap * 1.05), "{cap}");
+        let (g, _, top) = run(&b, &pts, &hole, false);
+        assert!(top.is_none() && g.iter().any(|g| *g > cap * 1.05));
+    }
+
+    #[test]
+    fn the_vein_domain_keeps_kriging_s_classes_and_mixes_each_block() {
+        let p = Project::demo();
+        let (ok, v) = (p.model_with(Method::Kriging), p.model());
+        let q = |v: &str| Method::from_query(Some(&v.to_string()));
+        assert_eq!(
+            (q("vein"), q("ok"), q("idw")),
+            (Method::Vein, Method::Kriging, Method::Idw)
+        );
+        assert_eq!(Method::from_query(None), Method::Vein, "the default");
+        assert_eq!(
+            (&v.blocks, &v.variance, &v.pass, &v.support, &v.variogram),
+            (
+                &ok.blocks,
+                &ok.variance,
+                &ok.pass,
+                &ok.support,
+                &ok.variogram
+            )
+        );
+        assert!(ok.share.iter().all(Option::is_none) && ok.cap.is_none());
+        assert_eq!(
+            v.share.iter().map(Option::is_some).collect::<Vec<_>>(),
+            ok.grades.iter().map(Option::is_some).collect::<Vec<_>>()
+        );
+        let s: Vec<f64> = v.share.iter().flatten().copied().collect();
+        assert!(s.iter().all(|s| (0.0..=1.0).contains(s)));
+        assert!(s.iter().any(|s| *s > 0.0 && *s < 1.0));
+        // A block with no vein takes the rock around it: below the vein grade.
+        for (g, s) in v.grades.iter().zip(&v.share) {
+            if *s == Some(0.0) {
+                assert!(g.unwrap() < VEIN_G_T, "{g:?}");
+            }
+        }
+        // The vein and the rock bound the mix, so no block beats the richest vein composite.
+        let top = v.composites.iter().map(|c| c.grade).fold(0.0, f64::max);
+        assert!(v.grades.iter().flatten().all(|g| *g <= top));
+        assert_ne!(v.grades, ok.grades);
+    }
 }

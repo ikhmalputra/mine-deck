@@ -9,7 +9,7 @@ use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::cascade::{self, Battery};
-use mine_deck_engines::economics::{self, Year, MY_CORPORATE_TAX};
+use mine_deck_engines::economics::{self, Year};
 use mine_deck_engines::ree::{self, Clay, ClayInterval, FrontEnd, ELEMENTS, SPLITS};
 use mine_deck_platform::Realisation;
 
@@ -29,6 +29,8 @@ const SEED: u64 = 20_261_207;
 pub struct Settings {
     pub from_data: bool,
     pub cutoff: f64,
+    /// Thinnest run above cut-off that counts as clay, m.
+    pub min_m: f64,
     pub spacing: f64,
     pub density: f64,
     pub hand_mt: f64,
@@ -68,6 +70,7 @@ impl Settings {
         Settings {
             from_data: has_data && q.get("feed").is_none_or(|v| v == "data"),
             cutoff: g("rcut", 500.0).max(0.0),
+            min_m: g("rmin", 3.0).clamp(0.0, 20.0),
             spacing: g("spacing", 100.0).clamp(10.0, 1000.0),
             density: g("rdens", 1.6).clamp(1.0, 2.6),
             hand_mt: g("rmt", 12.0).max(0.1),
@@ -110,7 +113,7 @@ impl Settings {
 
     /// With measured distribution ratios: β of the key pair follows them
     /// when both keys were measured.
-    fn with_measured(mut self, m: Option<[Option<f64>; 15]>) -> Self {
+    pub fn with_measured(mut self, m: Option<[Option<f64>; 15]>) -> Self {
         if let Some(m) = m {
             let (l, h) = (
                 ELEMENTS.iter().position(|e| *e == SPLITS[self.split].light),
@@ -139,6 +142,11 @@ impl Settings {
                 })
         })
     }
+}
+
+/// E18's MREC by element, t/yr.
+fn mrec_of(r: &ree::FrontEndResult) -> [f64; 15] {
+    std::array::from_fn(|k| r.by_element[k].mrec)
 }
 
 /// Measured distribution ratios from the project's [`D_TABLE`].
@@ -231,11 +239,8 @@ fn npv_of(s: &Settings, c: &Clay, basket: f64) -> (f64, Vec<Year>, ree::FrontEnd
             royalty: revenue * s.royalty,
             opex: t * s.opex_t,
             capex: 0.0,
-            depreciation: if y < 5 {
-                capex / life.min(5) as f64
-            } else {
-                0.0
-            },
+            // after_tax_cash_ecer sets the allowances.
+            depreciation: 0.0,
             closure: if y + 1 == life {
                 s.closure_m * 1e6
             } else {
@@ -243,7 +248,7 @@ fn npv_of(s: &Settings, c: &Clay, basket: f64) -> (f64, Vec<Year>, ree::FrontEnd
             },
         });
     }
-    let flows: Vec<f64> = economics::after_tax_cash(&ys, MY_CORPORATE_TAX)
+    let flows: Vec<f64> = economics::after_tax_cash_ecer(&ys)
         .iter()
         .map(|c| c.cash)
         .collect();
@@ -285,6 +290,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         @if s.from_data {
                             p.small.muted { "Table " code { (TABLE) } ": every element, the leachable share and thorium, interval by interval." }
                             (slider("rcut", "TREO cut-off", s.cutoff, 0.0, 1500.0, 25.0, "ppm"))
+                            (slider("rmin", "Thinnest clay run that counts", s.min_m, 0.0, 10.0, 1.0, "m"))
                             (slider("spacing", "Auger grid spacing", s.spacing, 25.0, 400.0, 5.0, "m"))
                             (slider("rdens", "Clay dry density", s.density, 1.2, 2.2, 0.05, "t/m³"))
                         } @else {
@@ -341,7 +347,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("rclosure", "Closure cost", s.closure_m, 0.0, 60.0, 1.0, "US$m"))
                         (slider("rroyalty", "State royalty (PMC to confirm)", s.royalty * 100.0, 0.0, 20.0, 0.5, "%"))
                         (slider("rdisc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
-                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward." }
+                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and the ECER investment tax allowance, which covers Pahang." }
                     }
                 }
                 div.out #ree { (results(&s, data.as_deref())) }
@@ -383,7 +389,7 @@ fn base_clay(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]
     match data.filter(|_| s.from_data) {
         Some(h) => {
             let refs: Vec<&[ClayInterval]> = h.iter().map(|x| x.3.as_slice()).collect();
-            ree::clay(&refs, s.cutoff, s.spacing * s.spacing, s.density)
+            ree::clay(&refs, s.cutoff, s.min_m, s.spacing * s.spacing, s.density)
         }
         None => hand_clay(s),
     }
@@ -421,18 +427,109 @@ fn stages(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) 
     )
 }
 
-fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) -> Markup {
+/// The base-case resource and its bootstrap realisations (none when entered by hand).
+fn resource(
+    s: &Settings,
+    data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>,
+) -> (Clay, Vec<Clay>) {
     let area = s.spacing * s.spacing;
-    let (base, reals): (Clay, Vec<Clay>) = match data.filter(|_| s.from_data) {
+    match data.filter(|_| s.from_data) {
         Some(h) => {
             let refs: Vec<&[ClayInterval]> = h.iter().map(|x| x.3.as_slice()).collect();
             (
-                ree::clay(&refs, s.cutoff, area, s.density),
-                ree::clay_realisations(&refs, s.cutoff, area, s.density, REALISATIONS, SEED),
+                ree::clay(&refs, s.cutoff, s.min_m, area, s.density),
+                ree::clay_realisations(
+                    &refs,
+                    s.cutoff,
+                    s.min_m,
+                    area,
+                    s.density,
+                    REALISATIONS,
+                    SEED,
+                ),
             )
         }
         None => (hand_clay(s), Vec::new()),
-    };
+    }
+}
+
+/// One NPV per realisation: the resource drawn with its own basket price.
+fn npvs(s: &Settings, base: &Clay, reals: &[Clay]) -> Vec<f64> {
+    (0..REALISATIONS)
+        .map(|i| {
+            let c = reals.get(i as usize).copied().unwrap_or(*base);
+            let mut rng = Realisation {
+                index: i,
+                seed: SEED,
+            }
+            .stream("E23 basket price");
+            let price =
+                s.basket * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
+            npv_of(s, &c, price).0
+        })
+        .collect()
+}
+
+/// What the journey reads: the auger resource, the front end, the SX design
+/// and the money, on the REE page's own settings.
+pub struct Outlook {
+    pub holes: usize,
+    pub cutoff: f64,
+    pub min_m: f64,
+    pub base: Clay,
+    pub reals: Vec<Clay>,
+    pub fe: ree::FrontEndResult,
+    /// Share of the thorium that may follow the REE before the MREC reaches 1 Bq/g.
+    pub th_limit: Option<f64>,
+    pub th_to_mrec: f64,
+    pub pair: &'static str,
+    pub stages: (usize, usize),
+    pub npvs: Vec<f64>,
+    pub summary: Option<economics::NpvSummary>,
+    pub basket: f64,
+    pub break_even: Option<f64>,
+}
+
+/// None without auger samples, or with no clay above the cut-off.
+pub fn outlook(p: &Project, q: &HashMap<String, String>) -> Option<Outlook> {
+    let data = holes(p)?;
+    let s = Settings::from(q, true).with_measured(measured(p));
+    if !s.from_data {
+        return None;
+    }
+    let (base, reals) = resource(&s, Some(&data));
+    if base.tonnes <= 0.0 {
+        return None;
+    }
+    let (_, _, fe) = npv_of(&s, &base, s.basket);
+    let th_limit = ree::th_share_at_limit(&FrontEnd {
+        treo_ppm: base.treo_ppm,
+        leachable: base.leachable,
+        dist: base.dist,
+        th_ppm: base.th_ppm,
+        ..s.fe
+    });
+    let npvs = npvs(&s, &base, &reals);
+    Some(Outlook {
+        holes: data.len(),
+        cutoff: s.cutoff,
+        min_m: s.min_m,
+        th_limit,
+        th_to_mrec: s.fe.th_to_mrec,
+        pair: SPLITS[s.split].pair,
+        stages: stages(&s, Some(&data)),
+        summary: economics::summarise(&npvs),
+        break_even: break_even_basket(&s, &base),
+        basket: s.basket,
+        base,
+        reals,
+        fe,
+        npvs,
+    })
+}
+
+fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>) -> Markup {
+    let (base, reals) = resource(s, data);
     if base.tonnes <= 0.0 {
         return html! { div.flash.err { "No clay is above this TREO cut-off. Lower the cut-off." } };
     }
@@ -445,20 +542,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         ..s.fe
     };
     let th_limit = ree::th_share_at_limit(&fe_used);
-    // One path per realisation: the resource drawn with its own basket price.
-    let npvs: Vec<f64> = (0..REALISATIONS)
-        .map(|i| {
-            let c = reals.get(i as usize).copied().unwrap_or(base);
-            let mut rng = Realisation {
-                index: i,
-                seed: SEED,
-            }
-            .stream("E23 basket price");
-            let price =
-                s.basket * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
-            npv_of(s, &c, price).0
-        })
-        .collect();
+    let npvs = npvs(s, &base, &reals);
     let sm = economics::summarise(&npvs);
     let verdict = match sm {
         Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),
@@ -504,7 +588,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         ideal,
         tuned,
         loaded,
-    } = design(s, &r);
+    } = design(s, &mrec_of(&r));
     let loaded_at = |o: f64| {
         let dl = e_scale / o;
         cascade::tune_loaded(
@@ -571,8 +655,8 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         @if let Some(h) = data.filter(|_| s.from_data) {
             div.grid.g2e {
                 div.card {
-                    div.row style="justify-content:space-between" { h2 style="margin:0" { "The clay blanket" } span.small.muted { "TREO × thickness above cut-off, per auger hole" } }
-                    (PreEscaped(clay_map(h, s.cutoff)))
+                    div.row style="justify-content:space-between" { h2 style="margin:0" { "The clay blanket" } span.small.muted { "TREO × thickness in runs above cut-off, per auger hole" } }
+                    (PreEscaped(clay_map(h, s.cutoff, s.min_m)))
                 }
                 div.card {
                     h2 { "Resource across " (REALISATIONS) " bootstrap realisations " (badge("screen")) }
@@ -591,7 +675,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
                         tr { td { "Leachable TREO in place" } td.n { (format!("{} t", svg::short(base.tonnes * base.treo_ppm * base.leachable / 1e6))) } }
                         tr { td { "Years at this throughput" } td.n { (format!("{:.1}", base.tonnes / s.fe.tonnes)) } }
                     } }
-                    p.small.muted { "Each hole stands for its square of the auger grid. The bootstrap resamples holes, so the spread says how much the answer depends on which holes were drilled. A screening estimate, not a reportable resource. Distribution, leachable share and thorium below all come from the samples." }
+                    p.small.muted { "Only runs above cut-off at least as thick as the thinnest run count, so one noisy metre is not clay. Each hole stands for its square of the auger grid. The bootstrap resamples holes, so the spread says how much the answer depends on which holes were drilled. A screening estimate, not a reportable resource. Distribution, leachable share and thorium below all come from the samples." }
                 }
             }
         }
@@ -641,7 +725,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
                     @if !loaded.converged { " " span.pill.fail { "loading solution did not converge" } }
                 }
                 (PreEscaped(cascade_svg(&prof, &loaded.free, cut)))
-                p.small.muted { (ne) " extraction + " (ns) " scrub stages at organic " (format!("{o_f:.2}")) " and scrub " (format!("{s_f:.2}")) " × feed flow. The extraction level (D of " (lo_el) " = " (format!("{d_level:.2}")) ", set by acid strength) and the scrub flow are chosen for the best worse-of-two group recovery, scrub kept within 0.05–5 × feed. Each element's feed leaves in the extract or the raffinate (largest imbalance " (format!("{:.1e}", prof.closure(&feed))) " g/L); with one element and no scrub the solver gives Kremser exactly. " (if n_measured > 0 { format!("Distribution ratios: {n_measured} of 15 measured (table {D_TABLE}); the rest take the P507 ladder's ratio to the nearest measured element.") } else { format!("Distribution ratios follow the P507 ladder: sourced β for Ce/La and Nd/Pr, the rest assumptions until measured. Load a table {D_TABLE} (element, d) from shake-out tests to replace them.") }) " With loading, each stage's D falls with the cube of the free extractant (RE³⁺ takes three extractant dimers), solved with the stage balances by Newton's method; the acid strength (D of " (lo_el) " " (format!("{:.1}", tuned.d[cascade::LADDER[cut]])) " on barren organic, which loading brings down to " (format!("{:.2}", d_eff)) " on average in the battery) and the scrub flow (" (format!("{:.2}", tuned.s_f)) " × feed) are then re-tuned for the loaded battery. Acidity is held constant along the battery." }
+                p.small.muted { (ne) " extraction + " (ns) " scrub stages at organic " (format!("{o_f:.2}")) " and scrub " (format!("{s_f:.2}")) " × feed flow. The extraction level (D of " (lo_el) " = " (format!("{d_level:.2}")) ", set by acid strength) and the scrub flow are chosen for the best worse-of-two group recovery, scrub kept within 0.05–5 × feed. Each element's feed leaves in the extract or the raffinate (largest imbalance " (format!("{:.1e}", prof.closure(&feed))) " g/L); with one element and no scrub the solver gives Kremser exactly. " (if n_measured > 0 { format!("Distribution ratios: {n_measured} of 15 measured (table {D_TABLE}); the rest take the P507 ladder's ratio to the nearest measured element.") } else { format!("Distribution ratios follow the P507 ladder: measured β for Ce/La and Nd/Pr, the rest from published P507 equilibrium constants (Turgeon et al. 2023), until your own are measured. Load a table {D_TABLE} (element, d) from shake-out tests to replace them.") }) " With loading, each stage's D falls with the cube of the free extractant (RE³⁺ takes three extractant dimers), solved with the stage balances by Newton's method; the acid strength (D of " (lo_el) " " (format!("{:.1}", tuned.d[cascade::LADDER[cut]])) " on barren organic, which loading brings down to " (format!("{:.2}", d_eff)) " on average in the battery) and the scrub flow (" (format!("{:.2}", tuned.s_f)) " × feed) are then re-tuned for the loaded battery. Acidity is held constant along the battery." }
                 details { summary { "Each element's split" }
                     table.t { thead { tr { th { "Element (extraction order)" } th.n { "D" } th.n { "Feed g/L" } th.n { "To extract" } } }
                         tbody { @for &el in &cascade::LADDER { tr { td { (ELEMENTS[el]) } td.n { (format!("{:.3}", d[el])) } td.n { (format!("{:.2}", feed[el])) } td.n { (format!("{:.2}%", to_ext[el] * 100.0)) } } } } }
@@ -949,7 +1033,7 @@ pub fn sx_json(p: &Project, q: &HashMap<String, String>) -> serde_json::Value {
     let s = Settings::from(q, data.is_some()).with_measured(measured(p));
     let base = base_clay(&s, data.as_deref());
     let (_, _, r) = npv_of(&s, &base, s.basket);
-    let z = design(&s, &r);
+    let z = design(&s, &mrec_of(&r));
     let st = cascade::split(&z.loaded.profile, z.cut);
     // Feed liquor flow: the year's MREC oxide at the feed concentration,
     // over 8,000 operating hours.
@@ -1007,7 +1091,9 @@ pub struct Design {
     pub loaded: cascade::Loaded,
 }
 
-pub fn design(s: &Settings, r: &ree::FrontEndResult) -> Design {
+/// Size the split for a mixed solution holding these oxides by element: what
+/// E18's MREC or E21's chloride liquor carries. Only the proportions matter.
+pub fn design(s: &Settings, mrec: &[f64; 15]) -> Design {
     let sp = SPLITS[s.split];
     let (ph, pl) = (
         cascade::ladder_pos(sp.heavy).unwrap_or(3),
@@ -1018,7 +1104,6 @@ pub fn design(s: &Settings, r: &ree::FrontEndResult) -> Design {
         ELEMENTS[cascade::LADDER[cut]],
         ELEMENTS[cascade::LADDER[cut + 1]],
     );
-    let mrec: [f64; 15] = std::array::from_fn(|k| r.by_element[k].mrec);
     let (dl, dh) = (mrec[cascade::LADDER[cut]], mrec[cascade::LADDER[cut + 1]]);
     let zf = dh / (dh + dl).max(1e-12);
     let mt = ree::mccabe_thiele(s.beta, s.purity, 1.0 - s.purity, zf, s.reflux);
@@ -1106,7 +1191,7 @@ fn money(v: f64) -> String {
     }
 }
 
-fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64) -> String {
+fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64, min_m: f64) -> String {
     let (mut x0, mut x1, mut y0, mut y1) = (
         f64::INFINITY,
         f64::NEG_INFINITY,
@@ -1124,8 +1209,8 @@ fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64) -> String 
     let gt: Vec<f64> = h
         .iter()
         .map(|(_, _, _, iv)| {
-            iv.iter()
-                .filter(|i| i.treo() >= cutoff)
+            ree::runs(iv, cutoff, min_m)
+                .iter()
                 .map(|i| i.treo() * (i.to - i.from))
                 .sum::<f64>()
         })
@@ -1311,4 +1396,20 @@ fn mccabe_svg(m: &ree::McCabe) -> String {
     );
     s.push_str("</svg>");
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {
+        let s = Settings::from(&HashMap::new(), false);
+        // A basket high enough to make a profit, so tax is paid and the rule shows.
+        let (npv, ys, _) = npv_of(&s, &hand_clay(&s), 10.0 * s.basket);
+        let ecer = economics::after_tax_cash_ecer(&ys);
+        assert!(ecer.iter().any(|c| c.tax > 0.0));
+        let cash: Vec<f64> = ecer.iter().map(|c| c.cash).collect();
+        assert_eq!(npv, economics::npv(s.discount, &cash));
+    }
 }

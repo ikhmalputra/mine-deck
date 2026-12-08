@@ -1,0 +1,46 @@
+{
+  "agreement": {
+    "hi": 1.0,
+    "k": 97,
+    "lo": 0.962,
+    "n": 97
+  },
+  "bar_g_m": 10.0,
+  "cutoff_g_t": 0.46,
+  "discovery_gold": {
+    "hi": 0.97,
+    "k": 86,
+    "lo": 0.865,
+    "n": 92
+  },
+  "discovery_hit": {
+    "hi": 0.998,
+    "k": 86,
+    "lo": 0.938,
+    "n": 87
+  },
+  "discovery_named": {
+    "hi": 0.935,
+    "k": 86,
+    "lo": 0.808,
+    "n": 97
+  },
+  "districts": 200,
+  "false_discovery": {
+    "hi": 0.434,
+    "k": 0,
+    "lo": 0.0,
+    "n": 5
+  },
+  "meaning": "Where the first target is right, four holes find the shoot: 86 of 87. Every gold licence without a discovery had a first target away from the gold, so the chance of a discovery is mostly the chance the first target is right (H8). Lab noise never changed a call, because the simulated shoots are wide and strong. Treat 89% as the top of the range: the districts map every shear exactly and hold no barren shear that looks like gold. Only 5 barren licences got a first target, too few to measure false discoveries.",
+  "metres_median": 560.0,
+  "named": 97,
+  "off_ground": 2,
+  "preregistration_hash": "1fb0434f7cda80d4",
+  "truth_gold": {
+    "hi": 0.97,
+    "k": 86,
+    "lo": 0.865,
+    "n": 92
+  }
+}
