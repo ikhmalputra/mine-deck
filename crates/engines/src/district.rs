@@ -1,6 +1,6 @@
 //! E45 · Sample district: a simulated licence with a hidden answer.
 //!
-//! A seed makes one district: rolling ground, rock units, two to four mapped
+//! A seed makes one district: hills cut by branching stream valleys, rock units, two to four mapped
 //! shear zones, maybe a forest reserve, and, in half of the districts, one to
 //! three gold shoots on some of the shears. The rest are barren. Apart from
 //! the gold, half of the districts hold rare-earth clay in one to three
@@ -121,6 +121,98 @@ pub struct Patch {
     pub peak: f64,
 }
 
+/// A stream channel: points from its mouth upstream, each 100 m apart, and
+/// the height of its bed at each.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Channel {
+    /// Points, m, mouth first.
+    pub pts: Vec<(f64, f64)>,
+    /// Bed height at each point, m.
+    pub bed: Vec<f64>,
+}
+
+/// Hillside slope away from the nearest stream (rise over run).
+const HILLSIDE: f64 = 0.12;
+/// The share of the old rolling relief left on top of the valleys.
+const ROLL: f64 = 0.15;
+
+/// A channel grown upstream from `from`, wandering about `heading`, until it
+/// reaches `length` or leaves the licence.
+fn grow(
+    r: &mut SplitMix64,
+    from: (f64, f64),
+    heading: f64,
+    length: f64,
+    bed: f64,
+    slope: f64,
+) -> Channel {
+    let mut c = Channel {
+        pts: vec![from],
+        bed: vec![bed],
+    };
+    let (mut h, mut p) = (heading, from);
+    for i in 1..=(length / 100.0) as usize {
+        h = heading + 0.6 * (h - heading) + 0.25 * r.next_normal();
+        p = (p.0 + 100.0 * h.cos(), p.1 + 100.0 * h.sin());
+        if !(0.0..=WIDTH).contains(&p.0) || !(0.0..=HEIGHT).contains(&p.1) {
+            break;
+        }
+        c.pts.push(p);
+        c.bed.push(bed + slope * 100.0 * i as f64);
+    }
+    c
+}
+
+/// One or two trunk streams entering from the licence edge, with tributaries
+/// every 400–800 m and a branch on each tributary. Beds rise upstream, so
+/// every valley drains to the edge.
+fn network(r: &mut SplitMix64) -> Vec<Channel> {
+    let mut out = Vec::new();
+    let first = (4.0 * r.next_f64()) as usize;
+    let trunks = if r.next_f64() < 0.5 { 1 } else { 2 };
+    for (t, edge) in [first, (first + 2) % 4]
+        .into_iter()
+        .take(trunks)
+        .enumerate()
+    {
+        let u = between(r, 0.2, 0.8);
+        // The mouth on the edge and the heading into the licence.
+        let (mouth, heading) = match edge {
+            0 => ((u * WIDTH, 0.0), std::f64::consts::FRAC_PI_2),
+            1 => ((WIDTH, u * HEIGHT), std::f64::consts::PI),
+            2 => ((u * WIDTH, HEIGHT), -std::f64::consts::FRAC_PI_2),
+            _ => ((0.0, u * HEIGHT), 0.0),
+        };
+        let length = if t == 0 {
+            between(r, 2500.0, 3500.0)
+        } else {
+            between(r, 1500.0, 2500.0)
+        };
+        let trunk = grow(r, mouth, heading, length, 100.0, 0.025);
+        let mut at = between(r, 400.0, 800.0);
+        let mut side = if r.next_f64() < 0.5 { 1.0 } else { -1.0 };
+        while ((at / 100.0) as usize) < trunk.pts.len() {
+            let i = (at / 100.0) as usize;
+            let (p, q) = (trunk.pts[i - 1], trunk.pts[i]);
+            let h = (q.1 - p.1).atan2(q.0 - p.0) + side * between(r, 0.5, 1.1);
+            let length = between(r, 600.0, 1500.0);
+            let trib = grow(r, q, h, length, trunk.bed[i], 0.04);
+            let mid = trib.pts.len() / 2;
+            if mid >= 1 {
+                let (p, q) = (trib.pts[mid - 1], trib.pts[mid]);
+                let h = (q.1 - p.1).atan2(q.0 - p.0) - side * between(r, 0.5, 1.1);
+                let length = between(r, 300.0, 700.0);
+                out.push(grow(r, q, h, length, trib.bed[mid], 0.06));
+            }
+            out.push(trib);
+            side = -side;
+            at += between(r, 400.0, 800.0);
+        }
+        out.push(trunk);
+    }
+    out
+}
+
 /// One metre of auger clay as the lab reports it.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Auger {
@@ -152,6 +244,8 @@ pub struct District {
     pub reserve: Vec<(f64, f64)>,
     /// Rare-earth clay patches: the hidden answer; empty when there is no clay.
     pub patches: Vec<Patch>,
+    /// Stream channels, the trunk of each network last.
+    pub channels: Vec<Channel>,
     /// Granite regolith background TREO, ppm, and the profile's peak depth
     /// as a share of the depth to fresh rock.
     clay: (f64, f64),
@@ -325,12 +419,17 @@ impl District {
             }
         }
 
+        // The valleys have their own stream, so nothing drawn above moves.
+        let mut v = SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5717);
+        let channels = network(&mut v);
+
         District {
             seed,
             shears,
             shoots,
             reserve,
             patches,
+            channels,
             clay,
             relief,
             weathering,
@@ -406,10 +505,21 @@ impl District {
         }
     }
 
-    /// Ground surface elevation, m.
+    /// Ground surface elevation, m: the lowest of the valley sides rising
+    /// from every stream bed, with a little rolling relief on top.
     pub fn surface(&self, x: f64, y: f64) -> f64 {
         let [a1, l1, p1, a2, l2, p2] = self.relief;
-        150.0 + a1 * (x / l1 + p1).sin() + a2 * (y / l2 + p2).cos()
+        let mut floor = f64::INFINITY;
+        for c in &self.channels {
+            for (p, b) in c.pts.windows(2).zip(c.bed.windows(2)) {
+                let (dx, dy) = (p[1].0 - p[0].0, p[1].1 - p[0].1);
+                let t =
+                    (((x - p[0].0) * dx + (y - p[0].1) * dy) / (dx * dx + dy * dy)).clamp(0.0, 1.0);
+                let off = (x - p[0].0 - t * dx).hypot(y - p[0].1 - t * dy);
+                floor = floor.min(b[0] + t * (b[1] - b[0]) + HILLSIDE * off);
+            }
+        }
+        floor + ROLL * (a1 * (x / l1 + p1).sin() + a2 * (y / l2 + p2).cos())
     }
 
     /// The rock unit at surface.
@@ -671,6 +781,39 @@ mod tests {
         assert!(d.chance_share(200.0, 50.0) > 0.0);
         let barren = (1..).map(District::new).find(|d| !d.holds_gold()).unwrap();
         assert_eq!(barren.chance_share(200.0, 50.0), 0.0);
+    }
+
+    #[test]
+    fn the_ground_drains_down_branching_valleys() {
+        use crate::catchment::{accumulation, d8, fill};
+        let cell = 25.0;
+        let (nx, ny) = ((WIDTH / cell) as usize, (HEIGHT / cell) as usize);
+        for seed in 1..=40 {
+            let d = District::new(seed);
+            assert!(
+                d.channels.len() >= 4,
+                "seed {seed}: {} channels",
+                d.channels.len()
+            );
+            let z: Vec<f64> = (0..nx * ny)
+                .map(|k| {
+                    let (x, y) = ((k % nx) as f64 + 0.5, (k / nx) as f64 + 0.5);
+                    d.surface(x * cell, HEIGHT - y * cell)
+                })
+                .collect();
+            let f = fill(nx, &z);
+            let raised = z.iter().zip(&f).filter(|(a, b)| b > a).count();
+            assert!(
+                raised * 100 < nx * ny,
+                "seed {seed}: {raised} cells sit in pits"
+            );
+            // The flow gathers into streams: some cell drains a fifth of the licence.
+            let most = *accumulation(&d8(nx, &f)).iter().max().unwrap() as usize;
+            assert!(
+                most * 5 > nx * ny,
+                "seed {seed}: the biggest stream drains {most} cells"
+            );
+        }
     }
 
     #[test]

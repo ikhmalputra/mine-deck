@@ -19,6 +19,7 @@ const ENGINES_AT_FREEZE: &[&str] = &[
     "assure_checks",
     "beneficiation",
     "cascade",
+    "catchment",
     "cil",
     "claims",
     "classification",
