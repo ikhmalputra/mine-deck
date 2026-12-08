@@ -1,0 +1,30 @@
+{
+  "proof": "H13 · The next five holes (E7 ranking, E12 classes), version 1: do the deck's five infill holes teach more than five spaced at random, and does its forecast of the gold they turn Indicated hold once they are drilled? Scored on the 200 simulated licences of H8 (docs/JOURNEY.md, J6, S6a)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "cc73b0e",
+  "seen_before_freeze": "The H8 to H12 pre-registrations and results. On the sample district (seed 2) only: the deck's five sites, their predicted holes, and the classes before and after with predicted grades, refitted variogram and fixed variogram; this is how the fixed variogram and the stop at the deepest sample were chosen. No hole of this proof has been assayed on any district.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's holes, as at commit cc73b0e",
+  "used": "Districts with at least 3 holes whose base model holds true gold at or above 0.5 g/t (H8's truth rule)",
+  "base": "The Exploration page's kriged model and 500 realisations at its defaults: cut-off 0.5 g/t, density 2.6 +- 0.08 t/m3, volume +- 15%",
+  "arms": {
+    "none": "The base model",
+    "deck": "The five plan columns with the most gold at stake (exploration::where_next at 0.5 g/t and 2.6 t/m3), at least three blocks apart",
+    "random": "Five plan columns that hold an estimated block, drawn at random (stream kind 10), at least three blocks apart from each other"
+  },
+  "holes": "Vertical, from the true surface, as long as the site's planned length: from the deck's collar height (inverse distance of the six nearest collars) down to the deepest composite, in whole 10 m. 1 m samples, assayed as H8's holes (true grade times lognormal sigma 0.7, 0.001 g/t, below 0.005 read as 0.0025), on stream kind 9. The model is rebuilt with the new holes and its variogram refitted",
+  "forecast": "Before drilling, the deck's five holes sampled with the base model's block grades where the model has one, the model rebuilt on the base variogram. Upgrade: the share of the base model's Inferred gold at or above the cut-off (grade-weighted, blocks matched by centre) that the other model classes Measured or Indicated, on the default class rules",
+  "report": {
+    "error_none, error_deck, error_random": "Median over used districts of |P50 - true gold| / true gold, the truth on each model's own blocks",
+    "deck_beats_random": "Used districts where the deck's error is below the random arm's, Wilson 95% interval",
+    "deck_beats_none": "Used districts where the deck's error is below the base model's",
+    "upgrade_predicted, upgrade_drilled": "Median upgrade forecast before drilling, and the upgrade after the deck's holes are drilled and the model refitted",
+    "upgrade_gap": "Median of |forecast - drilled|"
+  },
+  "deck": "The resource classes page shows the five holes with their collars and lengths, the forecast upgrade, and E7's value of five holes against their cost at the Processing page's rates, with the call: drill them, or stop drilling",
+  "shared_with_the_deck": [
+    "The value of five holes is E7's regression on the deposit's mean grade (journey step 5). It does not know where the holes go. H13 does not score it",
+    "Vertical holes cut the dipping shoot at a low angle; the deck plans them so, the same in both arms",
+    "Random spacing is a weak rival. A geologist's infill grid would be a stronger one; this version does not test it"
+  ]
+}
