@@ -54,8 +54,16 @@ fn soil(d: &District) -> Table {
     let mut r = stream(d, 1);
     let mut t = Table::new(
         "soil",
-        "Soil samples on east–west lines (ppb gold, ppm arsenic)",
-        &["sample_id", "x", "y", "au_ppb", "as_ppm", "line"],
+        "Soil samples on east–west lines (ppb gold, ppm arsenic, the rock under each)",
+        &[
+            "sample_id",
+            "x",
+            "y",
+            "au_ppb",
+            "as_ppm",
+            "line",
+            "lithology",
+        ],
     );
     let (mut n, mut line) = (0, 0);
     let mut y = 75.0;
@@ -73,6 +81,7 @@ fn soil(d: &District) -> Table {
                     format!("{au:.1}"),
                     format!("{ars:.1}"),
                     format!("L{line:02}"),
+                    d.lithology(x, y).to_string(),
                 ]);
             }
             x += 50.0;
@@ -827,6 +836,12 @@ mod tests {
         assert!(soil.rows.iter().all(|r| {
             let (x, y) = (r[1].parse().unwrap(), r[2].parse().unwrap());
             !d.in_reserve(x, y)
+        }));
+        // Each station records the rock under it, so anomalies can be levelled by rock.
+        let lith = soil.col("lithology").expect("a lithology column");
+        assert!(soil.rows.iter().all(|r| {
+            let (x, y) = (r[1].parse().unwrap(), r[2].parse().unwrap());
+            r[lith] == d.lithology(x, y)
         }));
     }
 
