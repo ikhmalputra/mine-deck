@@ -146,6 +146,55 @@ async fn scene_js() -> Response {
         .into_response()
 }
 
+const FONTS: [(&str, &[u8]); 8] = [
+    (
+        "barlow-semi-condensed-400-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-400-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-400-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-400-latin-ext.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-600-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-600-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-600-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-600-latin-ext.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-700-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-700-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-700-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-700-latin-ext.woff2"),
+    ),
+    (
+        "barlow-condensed-700-latin.woff2",
+        include_bytes!("../fonts/barlow-condensed-700-latin.woff2"),
+    ),
+    (
+        "barlow-condensed-700-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-condensed-700-latin-ext.woff2"),
+    ),
+];
+
+async fn font(Path(name): Path<String>) -> Response {
+    match FONTS.iter().find(|(n, _)| *n == name) {
+        Some((_, bytes)) => (
+            [
+                (header::CONTENT_TYPE, "font/woff2"),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 fn json(v: serde_json::Value) -> Response {
     ([(header::CONTENT_TYPE, "application/json")], v.to_string()).into_response()
 }
@@ -373,6 +422,7 @@ async fn main() {
             "/assets/deck.js",
             get(|| async { js(include_str!("deck.js")) }),
         )
+        .route("/assets/fonts/{name}", get(font))
         .route("/engines", get(engines))
         .route("/engines/claims", get(claims))
         .route("/discovery", get(discovery))
@@ -457,6 +507,24 @@ mod tests {
                 StatusCode::NOT_FOUND
             );
         }
+    }
+
+    #[tokio::test]
+    async fn every_font_the_deck_asks_for_is_served() {
+        let css = include_str!("deck.css");
+        let urls: Vec<&str> = css
+            .split("url(\"/assets/fonts/")
+            .skip(1)
+            .map(|r| &r[..r.find('"').expect("closing quote")])
+            .collect();
+        assert_eq!(urls.len(), FONTS.len(), "deck.css names every font once");
+        for name in urls {
+            let r = font(Path(name.to_string())).await;
+            assert_eq!(r.status(), StatusCode::OK, "{name}");
+            assert_eq!(r.headers()[header::CONTENT_TYPE], "font/woff2");
+        }
+        let miss = font(Path("../main.rs".to_string())).await;
+        assert_eq!(miss.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]
