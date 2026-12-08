@@ -153,10 +153,19 @@ fn upstream_first(down: &[Option<usize>]) -> Vec<usize> {
 
 /// How many cells drain through each cell, not counting itself.
 pub fn accumulation(down: &[Option<usize>]) -> Vec<u32> {
-    let mut acc = vec![0u32; down.len()];
+    weighted(down, &vec![1.0; down.len()])
+        .into_iter()
+        .map(|a| a as u32)
+        .collect()
+}
+
+/// The sum of `weight` over the cells that drain through each cell, not
+/// counting itself (Esri's Flow Accumulation with a weight raster).
+pub fn weighted(down: &[Option<usize>], weight: &[f64]) -> Vec<f64> {
+    let mut acc = vec![0.0; down.len()];
     for k in upstream_first(down) {
         if let Some(d) = down[k] {
-            acc[d] += acc[k] + 1;
+            acc[d] += acc[k] + weight[k];
         }
     }
     acc
@@ -253,6 +262,19 @@ mod tests {
     #[test]
     fn d8_and_accumulation_match_esris_worked_grid() {
         assert_eq!(esri_misses(), 0);
+    }
+
+    #[test]
+    fn a_weighted_sum_adds_up_the_weights_upstream() {
+        let down = d8(6, &ESRI_ELEV);
+        let w: Vec<f64> = (0..36).map(|k| k as f64).collect();
+        // The outlet (5,4) gathers every cell but itself.
+        assert_eq!(
+            weighted(&down, &w)[34],
+            (0..36).sum::<usize>() as f64 - 34.0
+        );
+        // (2,1) gathers (1,0), (2,0) and (3,0).
+        assert_eq!(weighted(&down, &w)[13], 6.0 + 12.0 + 18.0);
     }
 
     #[test]

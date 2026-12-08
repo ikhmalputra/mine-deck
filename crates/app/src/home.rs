@@ -6,7 +6,7 @@ use mine_deck_engines::reference;
 use crate::layout::badge;
 
 /// Where each engine lives, and how far along it is.
-pub const ENGINES: [(&str, &str, &str, &str); 37] = [
+pub const ENGINES: [(&str, &str, &str, &str); 38] = [
     ("E1", "Custody ledger and lineage", "Data", "ref"),
     ("E2", "Drillhole desurvey and compositing", "Data", "ref"),
     ("E3", "QA/QC", "Data", "rule"),
@@ -124,6 +124,12 @@ pub const ENGINES: [(&str, &str, &str, &str); 37] = [
         "screen",
     ),
     (
+        "E39",
+        "Stream catchments: D8 flow and Hawkes dilution",
+        "Discovery",
+        "screen",
+    ),
+    (
         "E45",
         "Sample district (simulated licences with a hidden answer)",
         "Discovery",
@@ -158,6 +164,7 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/district" { "Proof H8 · Sample district →" } " Does the deck find gold it cannot see, and does its range hold it?" }
                         p.small { a href="/engines/ree-score" { "Proof H9 · Rare-earth score →" } " Does the clay score agree with JMG's own areas?" }
                         p.small { a href="/engines/soil-signal" { "Proof H10 · Soil anomalies →" } " Can the deck tell a gold signal in soil from noise?" }
+                        p.small { a href="/engines/stream-catchments" { "Proof H11 · Stream catchments →" } " Do stream samples lead to the gold?" }
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }

@@ -32,7 +32,7 @@ pub const RESULT_REE: &str = include_str!("../fixtures/district/result_ree.json"
 pub const SEED: u64 = 2;
 
 /// The tables the district answers; the sample's other tables are invented.
-pub const TABLES: [&str; 8] = [
+pub const TABLES: [&str; 10] = [
     "soil",
     "geophysics",
     "hvsr",
@@ -41,6 +41,8 @@ pub const TABLES: [&str; 8] = [
     "assays",
     "qaqc",
     "ree_auger",
+    "stream",
+    "dem",
 ];
 
 /// A measurement stream for one kind of request, so one survey's noise does
@@ -142,6 +144,125 @@ fn hvsr(d: &District) -> Table {
                 },
             ]);
         }
+    }
+    t
+}
+
+/// The truth grid for stream catchments, m (the H11 pre-registration).
+const TRUE_CELL: f64 = 25.0;
+/// The deck's DEM spacing, m.
+pub const DEM_CELL: f64 = 30.0;
+
+/// Heights at the centres of a `cell` grid over the licence, row 0 at the
+/// north edge, and the grid's width in cells.
+fn heights(d: &District, cell: f64) -> (usize, Vec<f64>) {
+    let (nx, ny) = (
+        (mine_deck_engines::district::WIDTH / cell) as usize,
+        (mine_deck_engines::district::HEIGHT / cell) as usize,
+    );
+    let z = (0..nx * ny)
+        .map(|k| {
+            let (x, y) = centre(cell, k % nx, k / nx);
+            d.surface(x, y)
+        })
+        .collect();
+    (nx, z)
+}
+
+/// The centre of grid cell (column, row), row 0 at the north edge.
+fn centre(cell: f64, c: usize, r: usize) -> (f64, f64) {
+    (
+        (c as f64 + 0.5) * cell,
+        mine_deck_engines::district::HEIGHT - (r as f64 + 0.5) * cell,
+    )
+}
+
+/// Where the crew takes stream sediments: just above every channel's mouth,
+/// then up each trunk every 400 m; outside the reserve, 300 m apart, at most 20.
+pub fn stream_sites(d: &District) -> Vec<(f64, f64)> {
+    let mut sites: Vec<(f64, f64)> = Vec::new();
+    let above_mouths = d.channels.iter().filter_map(|c| c.pts.get(1));
+    let up_trunks = d
+        .channels
+        .iter()
+        .filter(|c| c.trunk())
+        .flat_map(|c| c.pts.iter().skip(5).step_by(4));
+    for &(x, y) in above_mouths.chain(up_trunks) {
+        if sites.len() < 20
+            && !d.in_reserve(x, y)
+            && sites.iter().all(|q| (q.0 - x).hypot(q.1 - y) >= 300.0)
+        {
+            sites.push((x, y));
+        }
+    }
+    sites
+}
+
+/// Stream sediments: background plus the soil gold of the whole catchment,
+/// mixed in proportion to area (Hawkes 1976), with lab noise.
+pub(crate) fn stream_sediment(d: &District) -> Table {
+    use mine_deck_engines::catchment::{accumulation, d8, fill, snap, weighted};
+    use mine_deck_engines::district::lognormal;
+    let (nx, z) = heights(d, TRUE_CELL);
+    let down = d8(nx, &fill(nx, &z));
+    let acc = accumulation(&down);
+    let gold: Vec<f64> = (0..z.len())
+        .map(|k| {
+            let (x, y) = centre(TRUE_CELL, k % nx, k / nx);
+            d.soil_gold(x, y)
+        })
+        .collect();
+    let up = weighted(&down, &gold);
+    let mut r = stream(d, 6);
+    let mut t = Table::new(
+        "stream",
+        "Stream sediment samples (ppb gold)",
+        &["sample_id", "x", "y", "au_ppb"],
+    );
+    for (n, (x, y)) in stream_sites(d).into_iter().enumerate() {
+        let c = ((x / TRUE_CELL) as usize).min(nx - 1);
+        let row = (((mine_deck_engines::district::HEIGHT - y) / TRUE_CELL) as usize)
+            .min(z.len() / nx - 1);
+        let k = snap(nx, &acc, row * nx + c, 1);
+        let e = (up[k] + gold[k]) / (f64::from(acc[k]) + 1.0);
+        let au = (2.0 * lognormal(&mut r, 0.5) + e) * lognormal(&mut r, 0.4);
+        t.push(vec![
+            format!("SS{:03}", n + 1),
+            format!("{x:.1}"),
+            format!("{y:.1}"),
+            format!("{au:.1}"),
+        ]);
+    }
+    t
+}
+
+/// The ground as a 30 m satellite DEM gives it: the true surface plus smooth
+/// error, sd 2 m (each cell's noise averaged over the 5 × 5 cells around it).
+pub(crate) fn dem(d: &District) -> Table {
+    let (nx, z) = heights(d, DEM_CELL);
+    let ny = z.len() / nx;
+    let mut r = stream(d, 7);
+    let noise: Vec<f64> = (0..z.len()).map(|_| r.next_normal()).collect();
+    let mut t = Table::new(
+        "dem",
+        "Ground height on a 30 m grid, as a satellite DEM gives it (m)",
+        &["x", "y", "z"],
+    );
+    for (k, h) in z.iter().enumerate() {
+        let (c, row) = (k % nx, k / nx);
+        let (mut sum, mut n) = (0.0, 0.0);
+        for rr in row.saturating_sub(2)..=(row + 2).min(ny - 1) {
+            for cc in c.saturating_sub(2)..=(c + 2).min(nx - 1) {
+                sum += noise[rr * nx + cc];
+                n += 1.0;
+            }
+        }
+        let (x, y) = centre(DEM_CELL, c, row);
+        t.push(vec![
+            fmt_cell(x),
+            fmt_cell(y),
+            format!("{:.1}", h + 10.0 * sum / n),
+        ]);
     }
     t
 }
@@ -449,6 +570,8 @@ pub fn project(seed: u64) -> (Project, Option<(f64, f64)>) {
         p.tables.extend(drill(&d, t));
     }
     p.tables.push(auger(&d));
+    p.tables.push(stream_sediment(&d));
+    p.tables.push(dem(&d));
     (p, t1)
 }
 
@@ -843,6 +966,82 @@ mod tests {
             let (x, y) = (r[1].parse().unwrap(), r[2].parse().unwrap());
             r[lith] == d.lithology(x, y)
         }));
+    }
+
+    #[test]
+    fn stream_samples_sit_on_channels_apart_and_outside_the_reserve() {
+        // Seeds 29 and 55 have streams through the reserve.
+        for seed in (1..=20).chain([29, 55]) {
+            let d = District::new(seed);
+            let t = stream_sediment(&d);
+            assert!(
+                (4..=20).contains(&t.rows.len()),
+                "seed {seed}: {} sites",
+                t.rows.len()
+            );
+            let xy: Vec<(f64, f64)> = t
+                .rows
+                .iter()
+                .map(|r| (r[1].parse().unwrap(), r[2].parse().unwrap()))
+                .collect();
+            for (i, &(x, y)) in xy.iter().enumerate() {
+                assert!(!d.in_reserve(x, y));
+                assert!(d
+                    .channels
+                    .iter()
+                    .any(|c| c.pts.iter().any(|p| (p.0 - x).hypot(p.1 - y) < 0.1)));
+                assert!(xy[..i].iter().all(|q| (q.0 - x).hypot(q.1 - y) >= 299.9));
+            }
+            assert!(t.rows.iter().all(|r| r[3].parse::<f64>().unwrap() > 0.0));
+        }
+    }
+
+    #[test]
+    fn stream_gold_comes_from_the_soil_upstream() {
+        let d = District::new(SEED);
+        let mut barren = d.clone();
+        barren.shoots.clear();
+        let au = |d: &District| -> Vec<f64> {
+            stream_sediment(d)
+                .rows
+                .iter()
+                .map(|r| r[3].parse().unwrap())
+                .collect()
+        };
+        let (with, without) = (au(&d), au(&barren));
+        // The same noise; only the shoots' gold upstream differs.
+        assert!(with.iter().zip(&without).all(|(a, b)| a >= b));
+        let gained = with.iter().zip(&without).filter(|(a, b)| a > b).count();
+        // Halos are narrow: only samples draining one gain (4 of 12 here).
+        assert!(gained >= 3, "{gained} of {}", with.len());
+    }
+
+    #[test]
+    fn the_dem_is_a_full_30_m_grid_with_about_2_m_of_error() {
+        let d = District::new(SEED);
+        let t = dem(&d);
+        assert_eq!(t.rows.len(), 133 * 100);
+        let err: Vec<f64> = t
+            .rows
+            .iter()
+            .map(|r| {
+                let v: Vec<f64> = r.iter().map(|c| c.parse().unwrap()).collect();
+                v[2] - d.surface(v[0], v[1])
+            })
+            .collect();
+        let mean = err.iter().sum::<f64>() / err.len() as f64;
+        let sd = (err.iter().map(|e| (e - mean).powi(2)).sum::<f64>() / err.len() as f64).sqrt();
+        assert!(
+            mean.abs() < 0.5 && (1.6..2.4).contains(&sd),
+            "mean {mean} sd {sd}"
+        );
+        // Correlated: neighbours share most of their error.
+        let r = (0..err.len() - 1)
+            .filter(|k| (k + 1) % 133 != 0)
+            .map(|k| err[k] * err[k + 1])
+            .sum::<f64>()
+            / (err.len() as f64 * sd * sd);
+        assert!(r > 0.6, "neighbour correlation {r}");
     }
 
     /// District 7 has no clay; on the first run one noisy metre at a time

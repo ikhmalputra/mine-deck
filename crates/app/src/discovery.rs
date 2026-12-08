@@ -535,6 +535,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                             (trust("screening", &format!("The weights are judgement. {sure} of {} targets stay on top however the weights are redrawn.", r.targets.len())))
                         }
                         @if let Some(f) = &r.soil { (crate::soil_signal::card(f)) }
+                        @if let Some(f) = crate::streams::found(p) { (crate::streams::card(&f)) }
                     }
                     (tool(1, "Say how much each clue counts", "Move a slider and the map, the targets and the answer change together.", html! {
                         @for ((key, label, about), w) in LAYERS.iter().zip(s.weights) {
@@ -738,6 +739,10 @@ mod tests {
             best.rank, best.x, best.y
         );
         assert!(h.contains(&want), "{want}");
+        // The streams sit under the answer. In the sample they show no gold,
+        // as in most gold districts of H11.
+        assert!(h.contains("Stream catchments (E39)"), "no card");
+        assert!(h.contains("No stream sample is above the threshold"));
     }
 
     /// H8 found the page names a target on every barren licence; E38 lets it stop.

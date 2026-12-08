@@ -131,6 +131,14 @@ pub struct Channel {
     pub bed: Vec<f64>,
 }
 
+impl Channel {
+    /// Whether this is a trunk: its mouth is on the licence edge.
+    pub fn trunk(&self) -> bool {
+        let (x, y) = self.pts[0];
+        x == 0.0 || y == 0.0 || x == WIDTH || y == HEIGHT
+    }
+}
+
 /// Hillside slope away from the nearest stream (rise over run).
 const HILLSIDE: f64 = 0.12;
 /// The share of the old rolling relief left on top of the valleys.
@@ -619,23 +627,38 @@ impl District {
 
     /// A soil sample at (x, y): gold ppb and arsenic ppm.
     pub fn soil(&self, x: f64, y: f64, r: &mut SplitMix64) -> (f64, f64) {
-        let cover = if self.lithology(x, y) == "Alluvium" {
-            0.3
-        } else {
-            1.0
-        };
         let mut au = 2.0 * lognormal(r, 0.5);
         let mut ars = 8.0;
         for s in &self.shears {
             ars += 40.0 * (-(s.trace_distance(x, y) / 140.0).powi(2)).exp();
         }
         for s in &self.shoots {
-            let t = self.shears[s.shear].trace_distance(x, y);
-            let k = self.along(s, x, y) * cover * (-s.top / 30.0).exp();
-            au += 25.0 * s.peak * (-(t / 70.0).powi(2)).exp() * k;
-            ars += 90.0 * (-(t / 140.0).powi(2)).exp() * k;
+            let (a, b) = self.halo(s, x, y);
+            au += a;
+            ars += b;
         }
         (au, ars * lognormal(r, 0.35))
+    }
+
+    /// One shoot's gold (ppb) and arsenic (ppm) in the soil at (x, y).
+    fn halo(&self, s: &Shoot, x: f64, y: f64) -> (f64, f64) {
+        let cover = if self.lithology(x, y) == "Alluvium" {
+            0.3
+        } else {
+            1.0
+        };
+        let t = self.shears[s.shear].trace_distance(x, y);
+        let k = self.along(s, x, y) * cover * (-s.top / 30.0).exp();
+        (
+            25.0 * s.peak * (-(t / 70.0).powi(2)).exp() * k,
+            90.0 * (-(t / 140.0).powi(2)).exp() * k,
+        )
+    }
+
+    /// The shoots' part of the soil gold at (x, y), ppb: `soil` without its
+    /// background noise.
+    pub fn soil_gold(&self, x: f64, y: f64) -> f64 {
+        self.shoots.iter().map(|s| self.halo(s, x, y).0).sum()
     }
 
     /// A ground magnetic reading, nT.
