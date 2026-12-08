@@ -13,7 +13,6 @@ use std::collections::{BTreeMap, HashMap};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use sha2::{Digest, Sha256};
 
 use crate::exploration::{realisations, Settings};
 use crate::project::{Method, Planned, Project};
@@ -96,10 +95,7 @@ fn close(a: &Value, b: &Value) -> bool {
 }
 
 fn checksum(body: &str) -> String {
-    Sha256::digest(body)
-        .iter()
-        .map(|b| format!("{b:02x}"))
-        .collect()
+    crate::store::sha256_hex(body.as_bytes())
 }
 
 /// The project as file text.
@@ -145,6 +141,11 @@ pub fn open(text: &str) -> Result<(Project, bool), String> {
         ));
     }
     let p = Project::from_parts(s.name, s.demo, s.tables, s.log, s.planned);
+    if let Some(t) = p.unlogged().first() {
+        return Err(format!(
+            "Table {t} does not match the change log: it was changed outside the deck. Nothing was opened."
+        ));
+    }
     let json = |m: &[BlockModel]| serde_json::to_value(m).expect("block models serialise");
     let same = close(&json(&s.block_models), &json(&block_models(&p)));
     Ok((p, same))
@@ -154,6 +155,7 @@ pub fn open(text: &str) -> Result<(Project, bool), String> {
 mod tests {
     use super::*;
     use mine_deck_platform::SplitMix64;
+    use sha2::{Digest, Sha256};
 
     /// The file with `from` changed to `to` and a fresh checksum: what a
     /// forger, or a program with a bug, could write.
@@ -234,6 +236,44 @@ mod tests {
         // and a short row would crash the pages that index it.
         let short = forged(&text, r#""rows":[["#, r#""rows":[["x"],["#);
         assert!(refused(&short).contains("width"), "{}", refused(&short));
+    }
+
+    #[test]
+    fn a_table_changed_behind_the_log_is_refused() {
+        // A soil sample renamed and the checksum redone: the log chain still
+        // verifies, but the soil table no longer matches its logged hash.
+        let text = save(&worked_on());
+        let err = open(&forged(&text, "SL00001", "SL99999"))
+            .err()
+            .expect("refused");
+        assert!(err.contains("Table soil does not match"), "{err}");
+    }
+
+    #[test]
+    fn a_file_saved_before_table_hashes_still_opens() {
+        // A log entry as the deck wrote it before: under "change", with no
+        // hash fields, chained by the same construction.
+        let change = serde_json::json!({
+            "seq": 1, "at": "2026-12-01T00:00:00Z", "actor": "deck user",
+            "table": "soil", "action": "import", "detail": "", "rows": 0
+        });
+        let genesis = "0".repeat(64);
+        let canon = mine_deck_platform::canonical_json(&change).unwrap();
+        let hash = crate::store::sha256_hex(format!("{genesis}{canon}").as_bytes());
+        let mut p = Project::company();
+        p.tables.push(Table::new("soil", "", &["x"]));
+        let (_, body) = save(&p)
+            .split_once('\n')
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .unwrap();
+        let mut v: Value = serde_json::from_str(&body).unwrap();
+        v["log"] =
+            serde_json::json!({ "entries": [{ "change": change, "prev": genesis, "hash": hash }] });
+        let body = v.to_string();
+        let old = format!("{MAGIC}{}\n{body}", checksum(&body));
+        let (q, _) = open(&old).expect("an old file opens");
+        assert_eq!(q.log.verify(), Ok(()));
+        assert_eq!(q.log.last("soil").unwrap().table_sha256, None);
     }
 
     #[test]

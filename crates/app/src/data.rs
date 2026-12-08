@@ -9,7 +9,7 @@ use mine_deck_engines::qaqc::{self, Limits, Verdict};
 
 use crate::layout::{badge, number, stat};
 use crate::project::Project;
-use crate::store::{fmt_cell, num, parse_csv, Table};
+use crate::store::{fmt_cell, num, parse_csv, sha256_hex, Table};
 use crate::svg::{self, Frame};
 
 const PAGE: usize = 100;
@@ -78,7 +78,7 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
         if p.tables.len() == before {
             return Err(format!("There is no table called {table}."));
         }
-        p.log.record(&table, "drop table", String::new(), 0);
+        p.record(&table, "drop table", String::new(), 0);
         p.touch();
         return Ok(format!("Table {table} removed."));
     }
@@ -280,7 +280,7 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
         }
         _ => return Err(format!("Unknown change \"{op}\".")),
     };
-    p.log.record(&table, action, detail.clone(), n);
+    p.record(&table, action, detail.clone(), n);
     p.touch();
     Ok(format!("{action}: {detail} ({n} rows)"))
 }
@@ -344,7 +344,7 @@ fn join(p: &mut Project, f: &HashMap<String, String>) -> Result<String, String> 
     }
     let n = t.rows.len();
     p.tables.push(t);
-    p.log.record(
+    p.record(
         &name,
         "join",
         format!("{lt} ⟕ {rt}: {matched} of {n} rows matched"),
@@ -362,6 +362,7 @@ fn fill(
     name: &str,
     header: &[String],
     rows: &[Vec<String>],
+    file: String,
 ) -> Result<String, String> {
     let t = p.table_mut(name).ok_or_else(|| {
         format!("There is no table called {name} to fill. Import the field plan first.")
@@ -437,7 +438,15 @@ fn fill(
         );
     }
     msg.push('.');
-    p.log.record(name, "import (fill)", msg.clone(), hits.len());
+    let sha = p.table(name).map(Table::sha256);
+    p.log.record(
+        name,
+        "import (fill)",
+        msg.clone(),
+        hits.len(),
+        sha,
+        Some(file),
+    );
     p.touch();
     Ok(msg)
 }
@@ -459,8 +468,9 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
         return Err("Name the table.".into());
     }
     let (header, rows) = parse_csv(text)?;
+    let file = sha256_hex(text.as_bytes());
     if mode == "fill" {
-        return fill(p, &name, &header, &rows);
+        return fill(p, &name, &header, &rows, file);
     }
     let n = rows.len();
     match (p.table_mut(&name), mode) {
@@ -492,16 +502,14 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
             p.tables.push(t);
         }
     }
-    p.log.record(
-        &name,
-        if mode == "append" {
-            "import (append)"
-        } else {
-            "import"
-        },
-        String::new(),
-        n,
-    );
+    let action = if mode == "append" {
+        "import (append)"
+    } else {
+        "import"
+    };
+    let sha = p.table(&name).map(Table::sha256);
+    p.log
+        .record(&name, action, String::new(), n, sha, Some(file));
     p.touch();
     Ok(format!("Imported {n} rows into {name}."))
 }
@@ -1159,6 +1167,7 @@ fn blank_chart(b: &[(String, String, f64, f64, Verdict)], lim: &Limits) -> Strin
 
 fn log(p: &Project) -> Markup {
     let ok = p.log.verify();
+    let off = p.unlogged();
     html! {
         div.card {
             div.row {
@@ -1168,19 +1177,30 @@ fn log(p: &Project) -> Markup {
                     Err(i) => span.pill.fail { "entry " (i + 1) " does not verify" },
                 }
             }
-            p.small.muted { "Each entry holds the SHA-256 hash of the one before it, so changing any past entry breaks every hash after it. This is the same construction as the E1 custody ledger." }
+            @if off.is_empty() {
+                p { span.pill.pass { "tables match the log: all " (p.tables.len()) } }
+            } @else {
+                p { span.pill.fail { "changed outside the log: " (off.join(", ")) } }
+            }
+            p.small.muted { "The log is the E1 custody ledger: each entry holds the SHA-256 hash of the one before it, so changing any past entry breaks every hash after it. Each change also records the SHA-256 of its table as exported CSV, and each import the SHA-256 of the file it read, so a lab's file can be matched to the import that loaded it." }
             div.scroll {
                 table.t {
-                    thead { tr { th.n { "#" } th { "When (UTC)" } th { "Table" } th { "Change" } th { "Detail" } th.n { "Rows" } th { "Hash" } } }
+                    thead { tr { th.n { "#" } th { "When (UTC)" } th { "Table" } th { "Change" } th { "Detail" } th.n { "Rows" } th { "Table SHA-256" } th { "File SHA-256" } th { "Entry hash" } } }
                     tbody {
                         @for e in p.log.entries().iter().rev() {
-                            tr { td.n { (e.change.seq) } td { (e.change.at) } td { (e.change.table) } td { (e.change.action) } td style="white-space:normal" { (e.change.detail) } td.n { (e.change.rows) } td.hash { (&e.hash[..16]) "…" } }
+                            tr { td.n { (e.event.seq) } td { (e.event.at) } td { (e.event.table) } td { (e.event.action) } td style="white-space:normal" { (e.event.detail) } td.n { (e.event.rows) } td.hash { (short(&e.event.table_sha256)) } td.hash { (short(&e.event.file_sha256)) } td.hash { (&e.hash[..16]) "…" } }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/// The first 16 hex digits of a hash, or a dash.
+fn short(h: &Option<String>) -> String {
+    h.as_ref()
+        .map_or("—".into(), |h| format!("{}…", &h[..16.min(h.len())]))
 }
 
 /// The tables the deck reads: name, the columns it needs, and who uses it.
@@ -1263,6 +1283,17 @@ mod tests {
     }
 
     #[test]
+    fn the_log_tab_names_a_table_changed_outside_the_log() {
+        let q: HashMap<String, String> = [("tab".to_string(), "log".to_string())].into();
+        let mut p = stations();
+        assert!(page(&p, &q).into_string().contains("tables match the log"));
+        p.table_mut("soil").unwrap().rows[0][1] = "9".into();
+        assert!(page(&p, &q)
+            .into_string()
+            .contains("changed outside the log: soil"));
+    }
+
+    #[test]
     fn lab_results_fill_the_stations_by_sample_id() {
         let mut p = stations();
         let lab = "Sample_ID,Au_ppb,Cu_ppm\nSS2,40,12\nSS9,5,1\nSS1,3,";
@@ -1279,6 +1310,10 @@ mod tests {
             "an unknown ID is named: {msg}"
         );
         assert!(p.is_yours("soil"));
+        // The log holds the lab's file and the table it made.
+        let c = p.log.last("soil").unwrap();
+        assert_eq!(c.file_sha256, Some(sha256_hex(lab.as_bytes())));
+        assert_eq!(c.table_sha256, Some(p.table("soil").unwrap().sha256()));
     }
 
     #[test]

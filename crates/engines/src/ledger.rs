@@ -38,7 +38,9 @@ pub struct CustodyEvent {
 /// A chained entry.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Entry<E = CustodyEvent> {
-    /// The event.
+    /// The event. Project files saved before the app's change log used this
+    /// ledger name it `change`.
+    #[serde(alias = "change")]
     pub event: E,
     /// Hash of the previous entry (all zeros for the first), hex.
     pub prev: String,

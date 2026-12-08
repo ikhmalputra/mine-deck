@@ -560,7 +560,7 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             t.push(row);
         }
         p.planned.push(h);
-        p.log.record(
+        p.record(
             "planned_holes",
             "plan hole",
             format!("{id} at {x:.0} E, {y:.0} N, {az:.0}/{dip:.0}, {len:.0} m"),

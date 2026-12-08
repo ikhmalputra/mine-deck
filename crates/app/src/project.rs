@@ -139,7 +139,7 @@ impl Project {
         self.log
             .entries()
             .iter()
-            .any(|e| e.change.table == table && e.change.action.starts_with("import"))
+            .any(|e| e.event.table == table && e.event.action.starts_with("import"))
     }
 
     /// A project from its parts, as read from a project file.
@@ -169,10 +169,18 @@ impl Project {
         let (mut tables, invented) = sample::tables();
         for t in &tables {
             let from = format!("sample district {} (simulated, scored)", sample::SEED);
-            log.record(&t.name, "load", from, t.rows.len());
+            log.record(&t.name, "load", from, t.rows.len(), Some(t.sha256()), None);
         }
         for t in invented {
-            log.record(&t.name, "load", "demo (invented data)".into(), t.rows.len());
+            let sha = Some(t.sha256());
+            log.record(
+                &t.name,
+                "load",
+                "demo (invented data)".into(),
+                t.rows.len(),
+                sha,
+                None,
+            );
             tables.push(t);
         }
         let name = format!("Sample district {}", sample::SEED);
@@ -183,6 +191,26 @@ impl Project {
     pub fn company() -> Self {
         let name = "Your company".into();
         Project::from_parts(name, false, Vec::new(), ChangeLog::default(), Vec::new())
+    }
+
+    /// Log a change to `table`, with the hash of the table as it now stands.
+    pub fn record(&mut self, table: &str, action: &str, detail: String, rows: usize) {
+        let sha = self.table(table).map(Table::sha256);
+        self.log.record(table, action, detail, rows, sha, None);
+    }
+
+    /// Tables that differ from the hash logged with their last change, or
+    /// that no change ever logged. Logs saved before the deck kept table
+    /// hashes have none to compare, so their tables pass.
+    pub fn unlogged(&self) -> Vec<&str> {
+        self.tables
+            .iter()
+            .filter(|t| match self.log.last(&t.name) {
+                None => true,
+                Some(c) => c.table_sha256.as_ref().is_some_and(|h| *h != t.sha256()),
+            })
+            .map(|t| t.name.as_str())
+            .collect()
     }
 
     pub fn table(&self, name: &str) -> Option<&Table> {
@@ -236,7 +264,7 @@ impl Project {
             row[at[2]] = (*v).clone();
             t.rows.push(row);
         }
-        self.log.record(
+        self.record(
             "settings",
             "import (saved from a form)",
             format!("{page} page"),
@@ -869,6 +897,42 @@ mod support_tests {
 #[cfg(test)]
 mod desk_tests {
     use super::*;
+
+    #[test]
+    fn every_logged_change_holds_the_table_hash_and_an_import_the_file_hash() {
+        use crate::store::sha256_hex;
+        let mut p = Project::company();
+        let file = "hole_id,from,to,au_ppm\nA,0,1,2.5\n";
+        crate::data::import(&mut p, "assays", "replace", file).unwrap();
+        let e = &p.log.entries().last().unwrap().event;
+        let csv = p.table("assays").unwrap().to_csv();
+        assert_eq!(
+            e.table_sha256.as_deref(),
+            Some(sha256_hex(csv.as_bytes()).as_str())
+        );
+        assert_eq!(
+            e.file_sha256.as_deref(),
+            Some(sha256_hex(file.as_bytes()).as_str())
+        );
+        assert!(p.unlogged().is_empty());
+        // A logged edit records the table as it now stands.
+        p.save_settings("gold", &[("price".to_string(), "2000".to_string())].into());
+        let settings = p.table("settings").unwrap().sha256();
+        assert_eq!(p.log.last("settings").unwrap().table_sha256, Some(settings));
+        assert!(p.unlogged().is_empty());
+        // A table no change ever logged shows.
+        p.tables.push(Table::new("rock", "", &["x"]));
+        assert_eq!(p.unlogged(), ["rock"]);
+        p.tables.pop();
+        // A change that skips the log shows.
+        p.table_mut("assays").unwrap().rows[0][3] = "25".into();
+        assert_eq!(p.unlogged(), ["assays"]);
+    }
+
+    #[test]
+    fn the_sample_matches_its_log() {
+        assert!(Project::demo().unlogged().is_empty());
+    }
 
     #[test]
     fn a_new_company_starts_with_nothing_invented() {

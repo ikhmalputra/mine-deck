@@ -4,7 +4,7 @@
 //! Tables are kept as text so nothing is lost on import; the centres read the
 //! columns they need as numbers and say which rows they could not read.
 
-use mine_deck_platform::canonical_json;
+use mine_deck_engines::ledger::{Entry, Ledger};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -53,6 +53,11 @@ impl Table {
             write_csv_row(&mut s, r);
         }
         s
+    }
+
+    /// SHA-256 of the table as exported CSV: what the change log records.
+    pub fn sha256(&self) -> String {
+        sha256_hex(self.to_csv().as_bytes())
     }
 }
 
@@ -158,6 +163,14 @@ pub fn parse_csv(text: &str) -> Result<(Vec<String>, Vec<Vec<String>>), String> 
     Ok((header, rows))
 }
 
+/// SHA-256 of some bytes, as lowercase hex.
+pub fn sha256_hex(bytes: &[u8]) -> String {
+    Sha256::digest(bytes)
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect()
+}
+
 /// One change to the data, as recorded in the log.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Change {
@@ -168,64 +181,60 @@ pub struct Change {
     pub action: String,
     pub detail: String,
     pub rows: usize,
+    /// SHA-256 of the table as exported CSV after the change: none once it is
+    /// dropped, and none in logs saved before the deck kept it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table_sha256: Option<String>,
+    /// SHA-256 of the file an import read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub file_sha256: Option<String>,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct LogEntry {
-    pub change: Change,
-    pub prev: String,
-    pub hash: String,
-}
-
-const GENESIS: &str = "0000000000000000000000000000000000000000000000000000000000000000";
-
-fn hash_of(prev: &str, c: &Change) -> String {
-    let mut h = Sha256::new();
-    h.update(prev.as_bytes());
-    h.update(canonical_json(c).expect("changes serialise").as_bytes());
-    h.finalize().iter().map(|b| format!("{b:02x}")).collect()
-}
-
-/// Append-only, SHA-256 chained log of every change, the same construction as
-/// the E1 custody ledger.
+/// The change log: every change to the data, chained in the E1 ledger.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
-pub struct ChangeLog {
-    entries: Vec<LogEntry>,
-}
+#[serde(transparent)]
+pub struct ChangeLog(Ledger<Change>);
 
 impl ChangeLog {
-    pub fn record(&mut self, table: &str, action: &str, detail: String, rows: usize) {
-        let prev = self
-            .entries
-            .last()
-            .map_or(GENESIS.to_string(), |e| e.hash.clone());
-        let change = Change {
-            seq: self.entries.len() as u64 + 1,
+    pub fn record(
+        &mut self,
+        table: &str,
+        action: &str,
+        detail: String,
+        rows: usize,
+        table_sha256: Option<String>,
+        file_sha256: Option<String>,
+    ) {
+        let seq = self.0.entries().len() as u64 + 1;
+        self.0.append(Change {
+            seq,
             at: now_utc(),
             actor: "deck user".into(),
             table: table.into(),
             action: action.into(),
             detail,
             rows,
-        };
-        let hash = hash_of(&prev, &change);
-        self.entries.push(LogEntry { change, prev, hash });
+            table_sha256,
+            file_sha256,
+        });
     }
 
-    pub fn entries(&self) -> &[LogEntry] {
-        &self.entries
+    pub fn entries(&self) -> &[Entry<Change>] {
+        self.0.entries()
     }
 
     /// `Err(i)` names the first entry that does not verify.
     pub fn verify(&self) -> Result<(), usize> {
-        let mut prev = GENESIS.to_string();
-        for (i, e) in self.entries.iter().enumerate() {
-            if e.prev != prev || e.hash != hash_of(&prev, &e.change) {
-                return Err(i);
-            }
-            prev = e.hash.clone();
-        }
-        Ok(())
+        self.0.verify()
+    }
+
+    /// The last logged change to `table`, if any.
+    pub fn last(&self, table: &str) -> Option<&Change> {
+        self.entries()
+            .iter()
+            .rev()
+            .map(|e| &e.event)
+            .find(|c| c.table == table)
     }
 }
 
@@ -271,10 +280,15 @@ mod tests {
     #[test]
     fn log_detects_tampering() {
         let mut l = ChangeLog::default();
-        l.record("assays", "edit", "x".into(), 1);
-        l.record("assays", "edit", "y".into(), 1);
+        l.record("assays", "edit", "x".into(), 1, None, None);
+        l.record("assays", "edit", "y".into(), 1, Some("ab".into()), None);
         assert_eq!(l.verify(), Ok(()));
-        l.entries[0].change.detail = "z".into();
+        let seqs: Vec<u64> = l.entries().iter().map(|e| e.event.seq).collect();
+        assert_eq!(seqs, [1, 2]);
+        l.0.entries_mut()[1].event.table_sha256 = Some("cd".into());
+        assert_eq!(l.verify(), Err(1));
+        l.0.entries_mut()[1].event.table_sha256 = Some("ab".into());
+        l.0.entries_mut()[0].event.detail = "z".into();
         assert_eq!(l.verify(), Err(0));
     }
 }

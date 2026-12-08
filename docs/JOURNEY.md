@@ -158,7 +158,7 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   with lab certificates.
 - **Engines now:** E3 QA/QC (real), E4 datums (real), E6 HVSR (real), E5 overlay (real),
   E7 where-next for samples (real), E38 soil anomalies (real, H10), E39 stream catchments
-  (real, H11), E8 fleet (demo), E32 rig (demo), E1 ledger (unwired).
+  (real, H11), E1 ledger on every change (real), E8 fleet (demo), E32 rig (demo).
 - **E38 result (H10):** on the 200 sample districts it finds a signal in 92 of 92 gold districts,
   with the strongest anomaly on the gold in all 92, and false-alarms in 5 of 108 barren ones. With
   no signal the page names no target, so H8's barren districts with a target fell from 108 to 5.
@@ -274,7 +274,8 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   - the route report and the concept study;
   - the permit path status (R1);
   - the open risks.
-- **New:** no engine. Wire E1 to every import. Add one export.
+- **New:** no engine. Add one export. E1 already chains every import with its file and table
+  hashes (S4c).
 - **Gate:** the end of discovery.
 
 ## New engines and tables
@@ -345,8 +346,10 @@ A new company has no past to test the deck against. The sample district gives it
 6. **Wire unreached engines only when a row needs them:**
    - E14 and E15 pit (J8);
    - E16 comminution (J7, J8);
-   - E34 MWD (J5);
-   - E1 ledger (J3, J9).
+   - E34 MWD (J5).
+
+   E1 ledger is wired (S4): the change log is the ledger, and each entry holds the hash of its
+   table and of any imported file.
 
    E20 metal stays out, because it comes after discovery.
 7. **Operations pages stay as they are.** Royalty audit, lots, closure, watch and claims sit
@@ -362,7 +365,7 @@ commodities in the same slice.
 | S1 | All | New company start, no demo mixing, Selinsing under "How we know", DEMO.md rewritten with every J0–J9 row | Nothing new | S–M |
 | S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
-| S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11). E1 on import is open | S2 | M |
+| S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |

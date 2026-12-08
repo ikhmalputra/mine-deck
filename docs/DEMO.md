@@ -37,6 +37,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J3.2 | Soil anomalies levelled and thresholded | `/discovery?place=tenement` | `Threshold: gold above the median` | synthetic |
 | J3.3 | Stream samples traced to their catchments | `/discovery?place=tenement` | `Stream catchments (E39)` | synthetic |
 | J3.4 | HVSR gives the depth to fresh rock | `/discovery?place=tenement` | `passive seismic` | synthetic |
+| J3.5 | Every import chained in the E1 ledger with the hash of its file and table | `/data?tab=log` | `tables match the log` | synthetic |
 | J4.1 | Targets ranked, and where to sample next | `/discovery?place=tenement` | `Ranked targets` | synthetic |
 | J4.2 | The stage gate: the next stage's cost and its chance to pay | — | `stage gate` | missing |
 | J5.1 | A new company's Exploration says what to load first | `/exploration` | `No drill holes yet` | real |
