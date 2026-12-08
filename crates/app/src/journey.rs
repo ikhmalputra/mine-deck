@@ -393,7 +393,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
     steps
 }
 
-/// The word for the chance that the test does as well on random features.
+/// The word for the chance that sites on random ground score as well.
 fn level(p_guess: f64) -> &'static str {
     match p_guess {
         x if x < 0.01 => "good",
@@ -416,7 +416,7 @@ pub fn where_to_test() -> Step {
     let t = target();
     let n = m.held.rank.len();
     let k = m.held.rank.iter().filter(|&&r| r < 0.2).count();
-    let pg = peninsula::noise_chance(k);
+    let pg = peninsula::luck(k);
     let (low, high) = m.moved;
     Step {
         title: "Where to test",
@@ -427,9 +427,9 @@ pub fn where_to_test() -> Step {
         confidence: if t.peninsula {
             Confidence {
                 // Judged at the weakest place the suture line could be.
-                level: level(peninsula::noise_chance(low)),
+                level: level(peninsula::luck(low)),
                 reason: format!(
-                    "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; the same test on random features does that well in {:.0}% of 200 runs. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
+                    "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; with the sites moved to random ground, the same test does that well about {:.0}% of the time (200 runs). But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
                     pg * 100.0,
                     peninsula::SUTURE_ERROR_KM
                 ),

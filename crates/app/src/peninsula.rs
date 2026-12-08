@@ -36,21 +36,23 @@ pub const L2: f64 = 10.0;
 pub const BOOT: u32 = 40;
 /// How far (km) the traced suture may be wrong.
 pub const SUTURE_ERROR_KM: f64 = 10.0;
-/// Pure-noise runs of the hold-out: `counts[k]` runs caught k hidden sites
-/// in the best 20%. Written by `the_saved_noise_runs_are_what_the_run_gives`.
-const NOISE_RUNS: &str = include_str!("../fixtures/e5_noise/result.json");
+/// The hold-out with the site groups moved to random ground: `counts[k]`
+/// runs caught k hidden sites in the best 20%. Written by
+/// `the_saved_moved_site_runs_are_what_the_run_gives`.
+const MOVED_RUNS: &str = include_str!("../fixtures/e5_moved_sites/result.json");
 
-/// Share of the noise runs that caught at least `k` hidden sites in the best
-/// 20%: the chance of the real score when the features carry nothing.
-pub fn noise_chance(k: usize) -> f64 {
-    let v: Value = serde_json::from_str(NOISE_RUNS).expect("noise runs parse");
+/// The chance that sites on random ground score at least `k` hidden sites in
+/// the best 20%. One is added to the hits and to the runs, so a score that
+/// no run reached reads as "under 1 in 201", not as zero.
+pub fn luck(k: usize) -> f64 {
+    let v: Value = serde_json::from_str(MOVED_RUNS).expect("moved-site runs parse");
     let c: Vec<f64> = v["counts"]
         .as_array()
         .expect("counts")
         .iter()
         .map(|x| x.as_f64().expect("count"))
         .collect();
-    c[k.min(c.len())..].iter().sum::<f64>() / c.iter().sum::<f64>()
+    (c[k.min(c.len())..].iter().sum::<f64>() + 1.0) / (c.iter().sum::<f64>() + 1.0)
 }
 
 /// What each feature is, as the page names it.
@@ -593,7 +595,7 @@ pub fn section() -> Markup {
             }
             div.stats {
                 (stat("Hidden sites in the best 10% of ground", &format!("{found10:.0} of {n}"), &format!("guessing finds about {:.0}", n as f64 * 0.1)))
-                (stat("Hidden sites in the best 20%", &format!("{caught20} of {n}"), &format!("guessing finds about {:.0}; on random features the test finds {caught20} or more in {:.0}% of 200 runs", n as f64 * 0.2, noise_chance(caught20) * 100.0)))
+                (stat("Hidden sites in the best 20%", &format!("{caught20} of {n}"), &format!("guessing finds about {:.0}; with the sites moved to random ground the test finds {caught20} or more about {:.0}% of the time (200 runs)", n as f64 * 0.2, luck(caught20) * 100.0)))
                 (stat("Median rank of a hidden site", &pct(h.median()), "guessing gives top 50%"))
                 (stat("New leads", &m.leads.len().to_string(), "best 10% of ground, 20 km from any listed site, at most 2 per degree square"))
             }
@@ -617,7 +619,7 @@ pub fn section() -> Markup {
                         (format!("{SUTURE_ERROR_KM:.0}")) " km, and moved that far the count runs from " (m.moved.0) " to " (m.moved.1) "."
                     }
                     p.small.muted {
-                        "Can open data make this test stronger? Checked on 8 December 2026: more Malaysian gold place names (GSM papers, GeoNames) all fall in groups the test already has. Thailand's open gold points (DMR, 237, CC BY) hold at most 4 independent groups on any belt that may continue the Bentong–Raub suture, too few for a fair test. A stronger test needs survey data that is not public."
+                        "Can open data make this test stronger? Checked on 8 December 2026: more Malaysian gold place names (GSM papers, GeoNames) all fall in groups the test already has. Thailand's open gold points (DMR, 237, CC BY) hold at most 4 independent groups on any belt that may continue the Bentong–Raub suture, and 9 on all of them together. A fair test needs 10. A stronger test needs survey data that is not public."
                     }
                 }
                 div {
@@ -710,31 +712,64 @@ mod tests {
         }
     }
 
-    /// Noise runs of the hold-out: each replaces every feature with random
-    /// draws, keeps the real sites, and counts the hidden sites caught.
-    fn noise_counts(pb: &Problem, runs: u64) -> Vec<u32> {
+    /// Runs of the hold-out on sites that carry no signal. Each run keeps the
+    /// real features and moves every group of sites, in its own shape, to a
+    /// random place on the peninsula. Random features would be too kind:
+    /// real ground is smooth, so near sites are found or missed together.
+    fn moved_counts(pb: &Problem, group: &[usize], runs: u32) -> Vec<u32> {
+        let n = pb.x.len();
+        let ng = group.iter().max().map_or(0, |g| g + 1);
         let mut counts = vec![0u32; pb.sites.len() + 1];
-        for seed in 1..=runs {
-            let mut r = mine_deck_platform::SplitMix64::new(seed);
-            let noise = Problem {
-                x: pb
-                    .x
-                    .iter()
-                    .map(|row| row.iter().map(|_| r.next_normal()).collect())
-                    .collect(),
-                ..pb.clone()
-            };
-            let h = learn::held_out(&noise, LINK_KM, BUFFER_KM).expect("held out");
-            counts[h.rank.iter().filter(|&&r| r < 0.20).count()] += 1;
+        let mut r = mine_deck_platform::SplitMix64::new(20_261_208);
+        let (mut done, mut tries) = (0, 0);
+        while done < runs {
+            tries += 1;
+            assert!(tries <= 100 * runs, "too few draws land: {done} of {tries}");
+            let mut sites = vec![usize::MAX; pb.sites.len()];
+            let mut on_land = true;
+            for g in 0..ng {
+                let members: Vec<usize> = (0..group.len()).filter(|&i| group[i] == g).collect();
+                let from = pb.xy[pb.sites[members[0]]];
+                let to = pb.xy[((r.next_f64() * n as f64) as usize).min(n - 1)];
+                for &i in &members {
+                    let p = pb.xy[pb.sites[i]];
+                    let q = (to.0 + p.0 - from.0, to.1 + p.1 - from.1);
+                    let (k, d) = (0..n)
+                        .map(|k| (k, (pb.xy[k].0 - q.0).hypot(pb.xy[k].1 - q.1)))
+                        .min_by(|a, b| a.1.total_cmp(&b.1))
+                        .expect("cells");
+                    // A moved site must land on a cell (cells are 2.8 km) of its own.
+                    on_land &= d <= 3.0 && !sites.contains(&k);
+                    sites[i] = k;
+                }
+            }
+            if !on_land {
+                continue;
+            }
+            let h = learn::held_out(
+                &Problem {
+                    sites,
+                    ..pb.clone()
+                },
+                LINK_KM,
+                BUFFER_KM,
+            )
+            .expect("held out");
+            // Two groups that land together would be one group: draw again.
+            if h.groups() != ng {
+                continue;
+            }
+            counts[h.rank.iter().filter(|&&x| x < 0.20).count()] += 1;
+            done += 1;
         }
         counts
     }
 
-    /// The saved noise runs are fair: on average they catch what guessing
-    /// does (20% of the hidden sites), and the chance reads off them.
+    /// The saved runs are fair: on average they catch what guessing does
+    /// (20% of the hidden sites), and the chance reads off them.
     #[test]
-    fn the_noise_runs_catch_what_guessing_does() {
-        let v: Value = serde_json::from_str(NOISE_RUNS).unwrap();
+    fn the_moved_site_runs_catch_what_guessing_does() {
+        let v: Value = serde_json::from_str(MOVED_RUNS).unwrap();
         let c: Vec<f64> = v["counts"]
             .as_array()
             .unwrap()
@@ -746,38 +781,37 @@ mod tests {
         assert_eq!(c.len(), model().sites.len() + 1);
         let mean = c.iter().enumerate().map(|(k, n)| k as f64 * n).sum::<f64>() / runs;
         assert!((3.3..=4.7).contains(&mean), "mean catch {mean}");
-        assert_eq!(noise_chance(0), 1.0);
-        assert_eq!(noise_chance(c.len()), 0.0);
+        assert_eq!(luck(0), 1.0);
+        // No run caught them all, but 200 runs cannot show a chance of zero.
+        assert_eq!(luck(c.len()), 1.0 / 201.0);
         let k = 8;
-        assert_eq!(noise_chance(k), c[k..].iter().sum::<f64>() / runs);
+        assert_eq!(luck(k), (c[k..].iter().sum::<f64>() + 1.0) / 201.0);
     }
 
-    /// Slow: `cargo test --release -p mine-deck-app -- --ignored the_saved_noise`.
+    /// Slow: `cargo test --release -p mine-deck-app -- --ignored the_saved_moved`.
     /// With WRITE_RESULT=1 it writes the result instead of checking it.
     #[test]
     #[ignore]
-    fn the_saved_noise_runs_are_what_the_run_gives() {
+    fn the_saved_moved_site_runs_are_what_the_run_gives() {
         let pb = problem(model());
-        assert_eq!(
-            pb.fit_all().unwrap().weights,
-            model().fit.weights,
-            "the helper rebuilds load's problem"
-        );
         let now = serde_json::to_string_pretty(&serde_json::json!({
-            "about": "Hold-out runs with every feature replaced by random draws; counts[k] runs caught k of the hidden sites in the best 20% of ground.",
+            "about": "Hold-out runs on the real features with every group of sites moved, in its own shape, to random ground; counts[k] runs caught k of the hidden sites in the best 20% of ground.",
             "runs": 200,
-            "counts": noise_counts(&pb, 200),
+            "counts": moved_counts(&pb, &model().held.group, 200),
         }))
         .unwrap();
         if std::env::var("WRITE_RESULT").is_ok() {
             std::fs::write(
-                concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/e5_noise/result.json"),
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/fixtures/e5_moved_sites/result.json"
+                ),
                 format!("{now}\n"),
             )
             .expect("write");
             return;
         }
-        assert_eq!(now, NOISE_RUNS.trim_end());
+        assert_eq!(now, MOVED_RUNS.trim_end());
     }
 
     /// The yardstick on a planted rule: 20 sites put where a known mix of the
@@ -785,6 +819,11 @@ mod tests {
     #[test]
     fn the_hold_out_finds_a_planted_rule() {
         let pb = problem(model());
+        assert_eq!(
+            pb.fit_all().unwrap().weights,
+            model().fit.weights,
+            "the helper rebuilds load's problem"
+        );
         // Near the suture, on Palaeozoic sediments, on north-south grain.
         let rule = |x: &[f64]| -x[7] + x[4] + x[8];
         let mut order: Vec<usize> = (0..pb.x.len()).collect();

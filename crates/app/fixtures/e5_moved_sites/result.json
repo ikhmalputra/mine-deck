@@ -1,0 +1,27 @@
+{
+  "about": "Hold-out runs on the real features with every group of sites moved, in its own shape, to random ground; counts[k] runs caught k of the hidden sites in the best 20% of ground.",
+  "counts": [
+    7,
+    29,
+    31,
+    33,
+    30,
+    18,
+    16,
+    13,
+    9,
+    9,
+    3,
+    2,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0,
+    0
+  ],
+  "runs": 200
+}
