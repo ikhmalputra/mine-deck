@@ -41,7 +41,7 @@ struct BlockModel {
 
 fn block_models(p: &Project) -> Vec<BlockModel> {
     let s = Settings::from(&HashMap::new());
-    [Method::Kriging, Method::Idw]
+    [Method::Vein, Method::Kriging, Method::Idw]
         .map(|method| {
             let m = p.model_with(method);
             let b = &m.blocks;
@@ -199,7 +199,7 @@ mod tests {
         assert_eq!(q.planned, p.planned);
         assert_eq!(q.log.entries(), p.log.entries());
         assert_eq!(q.log.verify(), Ok(()));
-        for method in [Method::Kriging, Method::Idw] {
+        for method in [Method::Vein, Method::Kriging, Method::Idw] {
             let (a, b) = (p.model_with(method), q.model_with(method));
             assert!(a.grades.iter().flatten().count() > 100);
             assert_eq!(a.blocks, b.blocks);

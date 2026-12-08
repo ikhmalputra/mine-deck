@@ -394,9 +394,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (tool(1, "Choose the lowest grade worth mining", "Rock poorer than this is left out. The gold shape and the ounces change to match.", html! {
                         (slider("cutoff", "Lowest grade", s.cutoff, 0.2, 3.0, 0.1, "g/t"))
                         div.chips {
-                            label title="Ordinary block kriging, which follows the dipping zone" { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriging" } }
-                            label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                             label title="Kriging that estimates the vein and the rock around it apart (E42)" { input type="radio" name="est" value="vein" checked[s.method == Method::Vein]; span { "Vein domain" } }
+                            label title="Ordinary block kriging without a vein domain, kept for comparison" { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriging" } }
+                            label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                         }
                     }))
                     (tool(2, "Choose what you see", "Turn parts off to look at one thing at a time.", html! {
@@ -944,17 +944,16 @@ mod tests {
     }
 
     #[test]
-    fn the_vein_domain_is_a_third_estimator() {
+    fn the_vein_domain_is_the_default_estimator() {
         let p = Project::demo();
-        let h = page(&p, &q(&[("est", "vein")])).into_string();
+        let h = page(&p, &q(&[])).into_string();
         assert!(h.contains(r#"value="vein" checked"#));
         let m = p.model_with(Method::Vein);
         assert!(h.contains(&vein_note(&m)));
         assert!(h.contains("Top-cut: none") || h.contains("are capped at"));
         assert!(h.contains("By search pass"));
-        assert!(!page(&p, &q(&[]))
-            .into_string()
-            .contains("Vein domain (E42)"));
+        let ok = page(&p, &q(&[("est", "ok")])).into_string();
+        assert!(ok.contains(r#"value="ok" checked"#) && !ok.contains("Vein domain (E42)"));
     }
 
     #[test]

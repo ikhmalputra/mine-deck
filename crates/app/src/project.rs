@@ -56,8 +56,9 @@ impl Method {
     pub fn from_query(v: Option<&String>) -> Method {
         match v.map(String::as_str) {
             Some("idw") => Method::Idw,
-            Some("vein") => Method::Vein,
-            _ => Method::Kriging,
+            Some("ok") => Method::Kriging,
+            // The default since H14: it beat kriging on the sample districts.
+            _ => Method::Vein,
         }
     }
 
@@ -431,9 +432,9 @@ impl Project {
         }
     }
 
-    /// The kriged block model, rebuilt only when the data changes.
+    /// The default block model (the vein domain), rebuilt only when the data changes.
     pub fn model(&self) -> Arc<Model> {
-        self.model_with(Method::Kriging)
+        self.model_with(Method::Vein)
     }
 
     /// The block model by a chosen method, rebuilt only when the data changes.
@@ -1207,8 +1208,13 @@ mod vein_tests {
     #[test]
     fn the_vein_domain_keeps_kriging_s_classes_and_mixes_each_block() {
         let p = Project::demo();
-        let (ok, v) = (p.model(), p.model_with(Method::Vein));
-        assert_eq!(Method::from_query(Some(&"vein".to_string())), Method::Vein);
+        let (ok, v) = (p.model_with(Method::Kriging), p.model());
+        let q = |v: &str| Method::from_query(Some(&v.to_string()));
+        assert_eq!(
+            (q("vein"), q("ok"), q("idw")),
+            (Method::Vein, Method::Kriging, Method::Idw)
+        );
+        assert_eq!(Method::from_query(None), Method::Vein, "the default");
         assert_eq!(
             (&v.blocks, &v.variance, &v.pass, &v.support, &v.variogram),
             (

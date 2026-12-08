@@ -356,7 +356,8 @@ pub mod score {
         let (p, _) = crate::sample::project(seed);
         let d = p.district.clone().expect("a district");
         let dr = p.drilling();
-        let m = p.model();
+        // H13 was frozen on kriging, the default then.
+        let m = build_model(&dr, Method::Kriging);
         let rules = crate::choose_page::rules(&Default::default());
         let none = Row {
             used: false,
@@ -556,8 +557,10 @@ mod tests {
         assert_eq!(upgraded(&m, &m, 0.5, &rules), 0.0);
         // Only gold at or above the cut-off counts.
         assert_eq!(upgraded(&m, &after, 100.0, &rules), 0.0);
-        // Same blocks, same variogram: only the new holes' support moved them.
-        assert_eq!(after.blocks, m.blocks);
+        // Same block size, same variogram: only the new holes' support moved them.
+        // (A hole at the grid's edge may add a column of blocks.)
+        let size = |b: &mine_deck_engines::estimate::Blocks| (b.dx, b.dy, b.dz);
+        assert_eq!(size(&after.blocks), size(&m.blocks));
         assert_eq!(after.variogram, m.variogram);
     }
 }

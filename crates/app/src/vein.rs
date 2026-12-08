@@ -58,6 +58,7 @@ pub fn page() -> Markup {
                 tr { td { "Top-cut kept by its rule" } td.n { (yes(&r["cap_kept"])) } }
             } }
             p { b { "What it means: " } (text(&r["meaning"])) }
+            p.small.muted { "After this result the owner made the vein domain the deck's default estimator; kriging stays as a choice. " a href="/engines/district" { "H8" } " records the change as its fourth run." }
         }
         div.card style="margin-top:14px" {
             h2 { "The rules" }
@@ -110,7 +111,7 @@ pub mod score {
             bias: [0.0; 3],
             capped: false,
         };
-        let base = p.model();
+        let base = build(&dr, Method::Kriging, None, false);
         if dr.holes.len() < 3 || crate::sample::score::true_metal(&d, &base, CUTOFF, DENSITY) <= 0.0
         {
             return row;

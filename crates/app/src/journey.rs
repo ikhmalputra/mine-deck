@@ -1525,8 +1525,8 @@ mod tests {
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
         assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
-        // At US$1,800/oz the call is a coin-flip (230 of 500 runs pay), so drilling has value.
-        let q = HashMap::from([("price".to_string(), "1800".to_string())]);
+        // At US$2,000/oz the call is a coin-flip (216 of 500 runs pay), so drilling has value.
+        let q = HashMap::from([("price".to_string(), "2000".to_string())]);
         p.save_settings("gold", &q);
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();

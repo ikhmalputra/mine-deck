@@ -255,8 +255,9 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   stay kriging's. On 87 sample districts it beats kriging: median error 7% against 12% with no
   new holes, 14% against 18% after the deck's five holes, and P50 is 1.04 times the truth against
   1.12. It fails its pre-registered mark, because the deck's holes still make its estimate worse.
-  The top-cut never applied: no district's vein grades were skewed enough. Kriging stays the
-  default until the owner decides. Density by regolith waits for a density table to test it on.
+  The top-cut never applied: no district's vein grades were skewed enough. On this result the
+  owner made the vein domain the default; kriging stays as a choice, and H8's fourth run records
+  the change. Density by regolith waits for a density table to test it on.
 
 ### J7 · Metallurgical test work
 
