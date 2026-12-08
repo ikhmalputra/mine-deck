@@ -780,7 +780,8 @@ pub fn page() -> Markup {
                     tr { td { "Median P50 ÷ true oxide" } td.n { (c["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) } }
                     tr { td { "Districts with no clay above cut-off where the deck still reports some" } td.n { b { (share(&c["false_alarm"])) } } }
                 } }
-                p.small.muted { "The auger goes on a 100 m grid over the mapped granite, to fresh rock. The range comes from the REE page's resampling of the holes. Still open: any one metre above the 500 ppm cut-off counts as clay, so on barren granite the background with lab noise crosses it, and the deck reports clay that is not there." }
+                p.small.muted { "The auger goes on a 100 m grid over the mapped granite, to fresh rock. The range comes from the REE page's resampling of the holes." }
+                p.small.muted { "Run history: the first run counted any one metre above the 500 ppm cut-off as clay. On barren granite the background with lab noise crosses it, so the deck reported clay that was not there in 72 of 105 districts, and the range held the truth in 80 of 95. The page now counts only runs above cut-off at least 3 m thick: false alarms fell to 2 of 105, and the range holds the truth in 91 of 95. This page shows the run after the fix." }
             }
         }
         div.card style="margin-top:14px" {
@@ -827,6 +828,15 @@ mod tests {
             let (x, y) = (r[1].parse().unwrap(), r[2].parse().unwrap());
             !d.in_reserve(x, y)
         }));
+    }
+
+    /// District 7 has no clay; on the first run one noisy metre at a time
+    /// added up to over a thousand tonnes of oxide.
+    #[test]
+    fn a_barren_granite_reports_no_clay() {
+        let r = super::score::score_ree(7);
+        assert!(!r.clay && r.holes > 100);
+        assert!(!r.reports, "{r:?}");
     }
 
     #[test]

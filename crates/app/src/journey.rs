@@ -283,7 +283,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
             reason: format!("From {} auger holes, the high case is {spread:.1} times the low case.", o.holes),
         },
         next: "Auger between the holes to narrow the range, and twin a few with core to check the auger grades.".into(),
-        source: format!("E18 clay resource: {} resamples of the auger holes at a {:.0} ppm TREO cut-off", o.reals.len(), o.cutoff),
+        source: format!("E18 clay resource: {} resamples of the auger holes at a {:.0} ppm TREO cut-off, in runs at least {:.0} m thick", o.reals.len(), o.cutoff, o.min_m),
         working: "/processing?tab=ree",
         inputs,
     };

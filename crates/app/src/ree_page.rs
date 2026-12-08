@@ -29,6 +29,8 @@ const SEED: u64 = 20_261_207;
 pub struct Settings {
     pub from_data: bool,
     pub cutoff: f64,
+    /// Thinnest run above cut-off that counts as clay, m.
+    pub min_m: f64,
     pub spacing: f64,
     pub density: f64,
     pub hand_mt: f64,
@@ -68,6 +70,7 @@ impl Settings {
         Settings {
             from_data: has_data && q.get("feed").is_none_or(|v| v == "data"),
             cutoff: g("rcut", 500.0).max(0.0),
+            min_m: g("rmin", 3.0).clamp(0.0, 20.0),
             spacing: g("spacing", 100.0).clamp(10.0, 1000.0),
             density: g("rdens", 1.6).clamp(1.0, 2.6),
             hand_mt: g("rmt", 12.0).max(0.1),
@@ -287,6 +290,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         @if s.from_data {
                             p.small.muted { "Table " code { (TABLE) } ": every element, the leachable share and thorium, interval by interval." }
                             (slider("rcut", "TREO cut-off", s.cutoff, 0.0, 1500.0, 25.0, "ppm"))
+                            (slider("rmin", "Thinnest clay run that counts", s.min_m, 0.0, 10.0, 1.0, "m"))
                             (slider("spacing", "Auger grid spacing", s.spacing, 25.0, 400.0, 5.0, "m"))
                             (slider("rdens", "Clay dry density", s.density, 1.2, 2.2, 0.05, "t/m³"))
                         } @else {
@@ -385,7 +389,7 @@ fn base_clay(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]
     match data.filter(|_| s.from_data) {
         Some(h) => {
             let refs: Vec<&[ClayInterval]> = h.iter().map(|x| x.3.as_slice()).collect();
-            ree::clay(&refs, s.cutoff, s.spacing * s.spacing, s.density)
+            ree::clay(&refs, s.cutoff, s.min_m, s.spacing * s.spacing, s.density)
         }
         None => hand_clay(s),
     }
@@ -433,8 +437,16 @@ fn resource(
         Some(h) => {
             let refs: Vec<&[ClayInterval]> = h.iter().map(|x| x.3.as_slice()).collect();
             (
-                ree::clay(&refs, s.cutoff, area, s.density),
-                ree::clay_realisations(&refs, s.cutoff, area, s.density, REALISATIONS, SEED),
+                ree::clay(&refs, s.cutoff, s.min_m, area, s.density),
+                ree::clay_realisations(
+                    &refs,
+                    s.cutoff,
+                    s.min_m,
+                    area,
+                    s.density,
+                    REALISATIONS,
+                    SEED,
+                ),
             )
         }
         None => (hand_clay(s), Vec::new()),
@@ -463,6 +475,7 @@ fn npvs(s: &Settings, base: &Clay, reals: &[Clay]) -> Vec<f64> {
 pub struct Outlook {
     pub holes: usize,
     pub cutoff: f64,
+    pub min_m: f64,
     pub base: Clay,
     pub reals: Vec<Clay>,
     pub fe: ree::FrontEndResult,
@@ -500,6 +513,7 @@ pub fn outlook(p: &Project, q: &HashMap<String, String>) -> Option<Outlook> {
     Some(Outlook {
         holes: data.len(),
         cutoff: s.cutoff,
+        min_m: s.min_m,
         th_limit,
         th_to_mrec: s.fe.th_to_mrec,
         pair: SPLITS[s.split].pair,
@@ -641,8 +655,8 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
         @if let Some(h) = data.filter(|_| s.from_data) {
             div.grid.g2e {
                 div.card {
-                    div.row style="justify-content:space-between" { h2 style="margin:0" { "The clay blanket" } span.small.muted { "TREO × thickness above cut-off, per auger hole" } }
-                    (PreEscaped(clay_map(h, s.cutoff)))
+                    div.row style="justify-content:space-between" { h2 style="margin:0" { "The clay blanket" } span.small.muted { "TREO × thickness in runs above cut-off, per auger hole" } }
+                    (PreEscaped(clay_map(h, s.cutoff, s.min_m)))
                 }
                 div.card {
                     h2 { "Resource across " (REALISATIONS) " bootstrap realisations " (badge("screen")) }
@@ -661,7 +675,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
                         tr { td { "Leachable TREO in place" } td.n { (format!("{} t", svg::short(base.tonnes * base.treo_ppm * base.leachable / 1e6))) } }
                         tr { td { "Years at this throughput" } td.n { (format!("{:.1}", base.tonnes / s.fe.tonnes)) } }
                     } }
-                    p.small.muted { "Each hole stands for its square of the auger grid. The bootstrap resamples holes, so the spread says how much the answer depends on which holes were drilled. A screening estimate, not a reportable resource. Distribution, leachable share and thorium below all come from the samples." }
+                    p.small.muted { "Only runs above cut-off at least as thick as the thinnest run count, so one noisy metre is not clay. Each hole stands for its square of the auger grid. The bootstrap resamples holes, so the spread says how much the answer depends on which holes were drilled. A screening estimate, not a reportable resource. Distribution, leachable share and thorium below all come from the samples." }
                 }
             }
         }
@@ -1177,7 +1191,7 @@ fn money(v: f64) -> String {
     }
 }
 
-fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64) -> String {
+fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64, min_m: f64) -> String {
     let (mut x0, mut x1, mut y0, mut y1) = (
         f64::INFINITY,
         f64::NEG_INFINITY,
@@ -1195,8 +1209,8 @@ fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64) -> String 
     let gt: Vec<f64> = h
         .iter()
         .map(|(_, _, _, iv)| {
-            iv.iter()
-                .filter(|i| i.treo() >= cutoff)
+            ree::runs(iv, cutoff, min_m)
+                .iter()
                 .map(|i| i.treo() * (i.to - i.from))
                 .sum::<f64>()
         })
