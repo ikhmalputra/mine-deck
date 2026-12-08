@@ -464,7 +464,8 @@ fn background_threshold(sorted: &[f64]) -> Option<f64> {
 /// threshold, the top quarter stands in.
 /// In that plane the range is fitted along rakes 0° to 165° (15° steps,
 /// ±22.5° cones); the longest is the major axis, the semi-major is at right
-/// angles to it in the plane, and the minor is normal to the plane.
+/// angles to it in the plane, and the minor is normal to the plane, in a
+/// ±45° cone.
 /// Directions with too few pairs take the omnidirectional range.
 pub fn fit_anisotropic(points: &[Point], lag: f64, n_lags: usize) -> Anisotropic {
     let omni = fit_spherical(
@@ -500,7 +501,10 @@ pub fn fit_anisotropic(points: &[Point], lag: f64, n_lags: usize) -> Anisotropic
         .copied()
         .fold((0.0, 0.0), |a, b| if b.1 > a.1 { b } else { a });
     let (ma, se, mi) = axes(azimuth, dip, rake);
-    let (major, semi, minor) = (along(ma), along(se), along(mi));
+    // Across a vein the short pairs are down the holes, which rarely run
+    // within 22.5° of the normal.
+    let minor = directional(points, lag, n_lags, Direction::Axis { u: mi, tol: 45.0 });
+    let (major, semi) = (along(ma), along(se));
     let major_range = major_range.max(1e-6);
     let model = Variogram {
         range: major_range,
@@ -764,6 +768,58 @@ pub fn krige_blocks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Holes cut a 3 m vein at 28° off its normal, sampled every 2 m. The
+    /// range across the vein must come from those down-hole pairs, which a
+    /// 22.5° cone round the normal leaves out.
+    #[test]
+    fn the_range_across_a_thin_vein_is_short() {
+        let mut r = mine_deck_platform::SplitMix64::new(5);
+        let (strike, dip) = (69.0f64.to_radians(), 63.0f64.to_radians());
+        let dd = strike + std::f64::consts::FRAC_PI_2;
+        // Unit vectors: along strike, down dip, and the plane's normal.
+        let along = (strike.sin(), strike.cos(), 0.0);
+        let down = (dd.sin() * dip.cos(), dd.cos() * dip.cos(), -dip.sin());
+        let normal = (dd.sin() * dip.sin(), dd.cos() * dip.sin(), dip.cos());
+        // Holes run 28° off the normal, tilted down dip.
+        let t = 28.0f64.to_radians();
+        let hole = (
+            normal.0 * t.cos() + down.0 * t.sin(),
+            normal.1 * t.cos() + down.1 * t.sin(),
+            normal.2 * t.cos() + down.2 * t.sin(),
+        );
+        let mut pts = Vec::new();
+        for i in 0..9 {
+            for j in 0..3 {
+                let (u, v) = (40.0 * f64::from(i) - 160.0, 50.0 * f64::from(j) + 30.0);
+                let o = (
+                    u * along.0 + v * down.0,
+                    u * along.1 + v * down.1,
+                    u * along.2 + v * down.2,
+                );
+                for k in -15..=15 {
+                    let s = 2.0 * f64::from(k);
+                    let p = (o.0 + s * hole.0, o.1 + s * hole.1, o.2 + s * hole.2);
+                    let d = p.0 * normal.0 + p.1 * normal.1 + p.2 * normal.2;
+                    let rich = 1.0 + 0.5 * (u / 80.0).sin();
+                    let g = 0.01 + 3.0 * rich * (-(d / 3.0).powi(2) / 2.0).exp();
+                    pts.push(Point {
+                        x: p.0,
+                        y: p.1,
+                        z: p.2,
+                        grade: g * (0.5 * r.next_normal() - 0.125).exp(),
+                    });
+                }
+            }
+        }
+        let a = fit_anisotropic(&pts, 10.0, 14);
+        let across = a.model.range * a.model.vert_ratio;
+        assert!(
+            across < 0.25 * a.model.range && across > 4.0,
+            "across {across:.1} m of {:?}",
+            a.model
+        );
+    }
 
     /// A narrow vein is a small share of the composites: the plane must come
     /// from the vein, not from the richest of the background.

@@ -941,11 +941,9 @@ mod tests {
         assert!((v.dip - shear.dip_deg).abs() < 3.0, "{v:?} vs {shear:?}");
     }
 
-    /// Known gap: the across-plane range is fitted on 10 m lags, so a vein
-    /// about 3 m thick takes the full range, and kriging loses to inverse
-    /// distance on the sample (correlation 0.54 against 0.61).
+    /// The across-plane range comes from down-hole pairs; in a 22.5° cone
+    /// there were none, the range took the full range and kriging lost.
     #[test]
-    #[ignore = "E10 cannot resolve a vein thinner than its 10 m lag"]
     fn the_sample_kriging_beats_idw_on_held_out_holes() {
         let m = Project::demo().model_with(project::Method::Kriging);
         let (ok, iw) = (m.xval_ok.unwrap(), m.xval_idw.unwrap());

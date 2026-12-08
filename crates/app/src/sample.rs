@@ -592,7 +592,7 @@ pub fn page() -> Markup {
             h2 { "What the district shares with the deck" }
             ul { @for s in &shared { li { (s) } } }
             p.small.muted { "The sample button opens district " (SEED) ": the lowest seed that holds gold and whose first target is a hit, so the later steps have something to show. The score above covers all 200." }
-            p.small.muted { "Run history: the first run found that E10 fitted the vein plane through background (77° dip against a true 63°). After that fix (commit 4ffbdfc) the range held the truth in 77 of 87 hits, against 82 before; the first-target results do not use kriging and did not change. This page shows the run after the fix. Still open: E10 fits the range across the vein on 10 m lags, too coarse for a vein about 3 m thick, so on the sample kriging loses to inverse distance." }
+            p.small.muted { "Run history: the first run found that E10 fitted the vein plane through background (77° dip against a true 63°). After that fix (commit 4ffbdfc) the range held the truth in 77 of 87 hits, against 82 before; the first-target results do not use kriging and did not change. The second run found that E10 looked for pairs across the vein only within 22.5° of its normal. The holes cross the vein further off the normal than that, so no short pairs were found, the range across the vein took the full range, and on the sample kriging lost to inverse distance (correlation 0.54 against 0.61). It now looks within 45°: the range holds the truth in 82 of 87 hits, and on the sample kriging beats inverse distance (0.84 against 0.61). This page shows the run after both fixes." }
         }
     }
 }
