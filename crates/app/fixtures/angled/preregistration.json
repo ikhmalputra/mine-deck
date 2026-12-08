@@ -1,0 +1,33 @@
+{
+  "proof": "H15 · Infill holes across the vein, version 1: do the deck's five infill holes, angled across the vein instead of vertical, stop making the gold estimate worse? Scored on the 200 simulated licences of H8, H13 and H14 (docs/JOURNEY.md, J6, row 2 of the error pass)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "15ffd4f",
+  "seen_before_freeze": "The H8 to H14 pre-registrations and results. A diagnosis on seeds 1 to 20 (8 used districts), with the vein domain: vertical deck holes raised P50 / true gold from a median near 1.06 to near 1.19, with the excess in blocks truly below the cut-off and in blocks the new holes added; lab noise and the variogram refit were not the cause; capping composites per hole at 4 was not a cure. The same five columns drilled angled across the vein (azimuth strike + 270, plunge 55, aimed at the column's richest block) gave P50 / true gold of 0.85, 1.11, 1.04, 1.08, 1.10, 1.08, 1.03 and 1.07 on seeds 1, 2, 4, 9, 10, 12, 13 and 19. Nothing in this proof was changed after that look",
+  "pass_mark": "The angled holes pass when, over the used districts, (a) the median error after the deck's angled holes is no larger than with no new holes, and (b) it is smaller than after the same five columns drilled vertical. Either way the result is reported with its confidence bands",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's holes, as at commit 15ffd4f",
+  "used": "H13's rule: districts with at least 3 holes whose kriged base model holds true gold at or above 0.5 g/t",
+  "estimator": "The deck's default, the vein domain (E42, H14), with its top-cut rule",
+  "base": "The Exploration page's model and 500 realisations at its defaults: cut-off 0.5 g/t, density 2.6 +- 0.08 t/m3, volume +- 15%",
+  "aim": "For a chosen plan column: when the model's vein plane rests on at least 10 mineralised composites, the hole is aimed at the centre of the column's richest estimated block, plunging 55 degrees toward the plane's strike + 270 degrees, collared up the dip where that line meets the deck's collar surface (three passes), and drilled 40 m past the target, in whole 10 m. Without a plane, or with no estimated block in the column, the hole is vertical as in H13",
+  "arms": {
+    "none": "The base model",
+    "deck": "The five plan columns with the most gold at stake (exploration::where_next at 0.5 g/t and 2.6 t/m3), at least three blocks apart, each drilled by the aim rule",
+    "vertical": "The same five columns drilled vertical, as in H13",
+    "random": "Five plan columns that hold an estimated block, drawn at random (stream kind 10), at least three blocks apart, each drilled by the aim rule"
+  },
+  "holes": "From the true surface at the planned collar, along the planned azimuth and dip. 1 m samples, assayed as H8's holes (true grade times lognormal sigma 0.7, 0.001 g/t, below 0.005 read as 0.0025), each arm on a fresh stream of kind 9. The model is rebuilt with the new holes, variograms refitted",
+  "forecast": "As H13, for the deck's angled holes: sampled with the base model's block grades, the model rebuilt by kriging on the base variogram; the upgrade is the share of the base model's Inferred gold at or above the cut-off that the other model classes Measured or Indicated",
+  "report": {
+    "error_none, error_deck, error_vertical, error_random": "Median over used districts of |P50 - true gold| / true gold, the truth on each model's own blocks",
+    "deck_beats_none, deck_beats_vertical, deck_beats_random": "Used districts where the deck's error is below the other arm's, Wilson 95% intervals",
+    "bias_deck, bias_vertical": "Median P50 / true gold after the deck's holes, angled and vertical",
+    "hole_m_deck, hole_m_vertical": "Median mean hole length, m",
+    "upgrade_predicted, upgrade_drilled, upgrade_gap": "As H13, for the angled holes"
+  },
+  "deck": "The resource classes page plans the five holes angled across the vein, with collar, azimuth, dip and length, and values them at their own lengths",
+  "shared_with_the_deck": [
+    "The vein plane is one plane for the whole model; a district with two mineralised shears gets one aim",
+    "The richest block is the model's guess of where the vein crosses the column",
+    "The sample world's vein has no sharp edge, and every shear in it is mapped"
+  ]
+}
