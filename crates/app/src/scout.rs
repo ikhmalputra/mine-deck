@@ -95,20 +95,22 @@ pub fn plan_card(p: &Project, rank: usize, target: (f64, f64)) -> Markup {
                         " (" (format!("{:.0}–{:.0}%", chance["lo"].as_f64().unwrap_or(0.0) * 100.0, chance["hi"].as_f64().unwrap_or(0.0) * 100.0)) ") on the simulated licences (H12). Real ground has unmapped and barren shears, so expect less."
                     }
                     p.small { (holes.len()) " holes, one on each section 80 m apart across the nearest mapped shear (strike " (format!("{:03.0}", s.strike())) "°, dip " (format!("{:.0}", s.dip_deg)) "°). Each is aimed to cut the shear " (DEPTH) " m below its collar: " (format!("{metres:.0}")) " m in all." }
-                    table.t {
-                        thead { tr { th { "Hole" } th.n { "East" } th.n { "North" } th.n { "Azimuth" } th.n { "Dip" } th.n { "Length" } th.n { "Down the hole to shear" } th.n { "True width" } } }
-                        tbody { @for (k, h) in holes.iter().enumerate() {
-                            tr {
-                                td { "P" (k + 1) }
-                                td.n { (format!("{:.0}", h.x)) }
-                                td.n { (format!("{:.0}", h.y)) }
-                                td.n { (format!("{:03.0}°", h.azimuth)) }
-                                td.n { (format!("{:.0}°", h.dip)) }
-                                td.n { (format!("{:.0} m", h.length)) }
-                                td.n { (format!("{:.0} m", h.cut_at)) }
-                                td.n { (format!("{:.0}%", h.true_ratio * 100.0)) }
-                            }
-                        } }
+                    div.scroll {
+                        table.t {
+                            thead { tr { th { "Hole" } th.n { "East" } th.n { "North" } th.n { "Azimuth" } th.n { "Dip" } th.n { "Length" } th.n { "To shear, down hole" } th.n { "True width" } } }
+                            tbody { @for (k, h) in holes.iter().enumerate() {
+                                tr {
+                                    td { "P" (k + 1) }
+                                    td.n { (format!("{:.0}", h.x)) }
+                                    td.n { (format!("{:.0}", h.y)) }
+                                    td.n { (format!("{:03.0}°", h.azimuth)) }
+                                    td.n { (format!("{:.0}°", h.dip)) }
+                                    td.n { (format!("{:.0} m", h.length)) }
+                                    td.n { (format!("{:.0} m", h.cut_at)) }
+                                    td.n { (format!("{:.0}%", h.true_ratio * 100.0)) }
+                                }
+                            } }
+                        }
                     }
                     p.small { "On 200 simulated licences (H12), this fence found an intercept of at least " (BAR) " g·m in " (of(&r["discovery_hit"])) " licences where the first target was right, and in " (of(&r["false_discovery"])) " barren ones. " a href="/engines/scout" { "How we know →" } }
                     p.small.muted { "True width: the share of an intercept's length that is the vein's thickness. The planner takes the ground as flat at each collar." }
@@ -431,6 +433,8 @@ mod tests {
         let t = crate::sample::first_target(&p).unwrap();
         let h = plan_card(&p, 3, t).into_string();
         assert!(h.contains("Drill plan for T3 (E40)"));
+        // Eight columns are wider than the side panel: the table scrolls.
+        assert!(h.contains("<div class=\"scroll\"><table class=\"t\"><thead><tr><th>Hole</th>"));
         let d = p.district.clone().unwrap();
         let holes = plan(&crate::sample::nearest_shear(&d, t.0, t.1), t);
         for (k, x) in holes.iter().enumerate() {
