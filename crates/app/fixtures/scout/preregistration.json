@@ -1,0 +1,42 @@
+{
+  "proof": "H12 · E40 drill planner and E41 discovery test, version 1: do four scout holes on the deck's first target find the gold? Scored on the 200 simulated licences of H8 (docs/JOURNEY.md, J5, S5a)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "9a9b0e4",
+  "seen_before_freeze": "The H8, H10, H11 and clay pre-registrations and results. The district's rules, including shoot tops 0 to 60 m below surface, which set the 80 m aim depth. E40 against exact geometry and E2 desurvey, and the fence on the sample district's first target (seed 2) checked for geometry only, with no assay drawn. E41 on hand-made intervals. The break-even cut-off at the Processing defaults: 0.460 g/t. No scout hole has been drilled on any district.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), as at commit 9a9b0e4",
+  "plan": {
+    "target": "T1, the Discovery page's first target at its default settings, as H8 defines it. No T1: no holes, no call",
+    "shear": "The mapped shear whose trace is nearest to T1",
+    "sections": "Four sections square to strike, at T1's point on the trace plus -120, -40, +40 and +120 m along strike",
+    "hole": "One hole per section, from the dip side, azimuth strike + 270 degrees, dip -55 degrees, collared so it meets the shear plane 80 m below the collar on flat ground (E40). Length: to the plane plus 40 m, up to the next 10 m",
+    "ground": "No check that a collar is inside the licence or outside the reserve. Holes with such a collar are drilled and counted"
+  },
+  "field": {
+    "collar": "At the true surface height",
+    "assays": "1 m intervals from the collar to the hole's length, straight. Gold = the true grade at each interval's midpoint times lognormal(sigma 0.7), rounded to 0.001 g/t, as H8's holes. Below 0.005 reads as 0.0025, as the Exploration page reads it. Its own random stream (kind 8)"
+  },
+  "rules": {
+    "cutoff": "E41 break-even: operating cost per tonne / (price per gram x payable x recovery x (1 - royalty)), at the Processing page's defaults: US$32/t, US$2,500/oz, 99.5% payable, the default plant's recovery, 5% royalty",
+    "intercepts": "E9 rules at that cut-off: up to 2 m of internal waste, at least 2 m long, grade length-weighted",
+    "call": "A discovery when any intercept in the four holes reaches 10 gram-metres (grade x downhole length)",
+    "truth_call": "The same rules on the true grade of the same metres, without lab noise",
+    "deck": "The tenement page shows the fence on T1 with each hole's collar, azimuth, dip, length and true-width ratio, and the metres. The Exploration page runs E41 on the holes the company has loaded and lists JORC Table 1 sections 1 and 2"
+  },
+  "report": {
+    "named": "Districts where the page names a T1",
+    "discovery_named": "Calls / districts with a T1, Wilson 95% interval: the chance a company that follows the deck sees a discovery",
+    "discovery_gold": "Calls / gold districts with a T1",
+    "discovery_hit": "Calls / districts whose T1 is a hit (H8)",
+    "false_discovery": "Calls / barren districts with a T1",
+    "truth_gold": "Truth calls / gold districts with a T1: what the fence could find without lab noise",
+    "agreement": "Districts with a T1 where the call and the truth call agree",
+    "metres_median": "Median metres in the fence",
+    "off_ground": "Districts with a collar outside the licence or in the reserve"
+  },
+  "shared_with_the_deck": [
+    "The shear's trace and dip are mapped exactly. A real structure's dip is a guess until the first hole cuts it",
+    "The ground is flat for the planner; the district's surface is not, so a hole meets the plane near, not at, 80 m below surface",
+    "Holes run straight. Real holes lift and drift, which the downhole survey records"
+  ]
+}
