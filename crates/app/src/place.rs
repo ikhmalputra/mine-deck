@@ -215,6 +215,9 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                 div.actions { (sample_button(if ree { "/?c=ree" } else { "/" })) }
             }
         }
+        @if let Some(st) = spot.and_then(|(lon, lat)| states::at(lon, lat)) {
+            (crate::permits::card(st, c))
+        }
     }
 }
 

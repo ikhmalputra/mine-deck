@@ -48,7 +48,7 @@ the deck for later and as proof under "How we know". They get no new work now.
 
 | Stage | The company asks | Field work | Engines now | New | Gate output | Screen step |
 | --- | --- | --- | --- | --- | --- | --- |
-| J0 Region | Which commodity, and which part of Malaysia? | None (desk) | E5 learned gold model; REE rule | E35 open ground, E36 REE score | 1–3 areas to apply for | 1 Where to test |
+| J0 Region | Which commodity, and which part of Malaysia? | None (desk) | E5 learned gold model; E36 REE score | E35 open ground | 1–3 areas to apply for | 1 Where to test |
 | J1 Ground | How do we get the right to explore there? | Applications | None | R1 tenure and permit table | Licence or partner deal | 1 Where to test |
 | J2 Desk study | Inside our licence, where does field work go first? | Buy JMG data, imagery | E5 overlay, E31 watch, E4 | None (wiring) | Approved recon plan | 1 Where to test |
 | J3 Recon | Is there a signal, and where is it strongest? | Stream, soil, rock, auger, HVSR, ground mag | E1, E3, E4, E6, E8, E5, E7 | E38 anomalies, E39 catchments | Targets, or drop the licence | 2 Your data |
@@ -81,15 +81,18 @@ money?
 - **REE:** ion-adsorption clay over weathered granite. JMG's potential areas in the NRES business
   model are Pahang 1,000 km², Perak 1,350 km² and Kedah 1,005 km².
 - **The company brings:** budget, commodity, the states it will work in, and its appetite for risk.
-- **Engines now:** E5 learned gold model over all Malaysia, with spatial hold-out (fixed). For REE,
-  only the `ree_fits` rule in `journey.rs` exists: Mesozoic granite with slope in a band.
-- **New:** E35 open ground (masks); E36 REE regional score.
+- **Engines now:** E5 learned gold model over all Malaysia, with spatial hold-out (fixed). E36 REE
+  regional score over all Malaysia (fixed, H9). Step 1 picks the best cell in all of Malaysia for
+  each commodity.
+- **New:** E35 open ground (masks).
 - **Answer on screen:** "These five areas, ranked." Each area shows its rank range, its open area
   in km² and what blocks the rest.
 - **Gate:** the company picks one to three areas to apply for.
 - **How we know:** E5 ranks known gold sites that it did not train on. E36 ranks the JMG
   follow-up areas (Bukit Enggang, Baling, Slim River, Kerling, Kuala Pilah, Muar), which the score
-  design must not see.
+  design must not see. Result (H9): five of the six reach the top score, but so does ground near
+  about a third of the peninsula, so none is in the best 20%. The high-score area per state follows
+  JMG's state areas (Spearman 0.62, permutation p 0.03). E36 narrows the region, not the spot.
 - **Limits:** cells are 0.025° (about 2.8 km). The model uses public layers only, with no JMG
   geochemistry. The REE labels are town-level, so a learned REE model is not possible yet.
 
@@ -109,8 +112,9 @@ must we do first?
   Guidelines dated 1 October 2026 allow exceptions for R&D and processing only. Samples that go
   to a lab abroad need JMG export clearance.
 - **The company brings:** the chosen areas, company details and a partner choice.
-- **Engines now:** none. `royalty.rs` holds rate rows, but the rates are not public.
-- **New:** R1, the tenure and permit table. This is a rule table, not an engine. Each row covers one
+- **Engines now:** R1 in `permits.rs`, shown on step 1 for the spot's state and commodity.
+  `royalty.rs` holds rate rows, but the rates are not public.
+- **R1:** the tenure and permit table. This is a rule table, not an engine. Each row covers one
   state, commodity and stage. It gives the licence, the agency, the order of steps, the documents
   and the known blockers. Each row cites its source and its date, and it says "confirm with
   PTG or a lawyer".
@@ -349,7 +353,7 @@ commodities in the same slice.
 | --- | --- | --- | --- | --- |
 | S1 | All | New company start, no demo mixing, Selinsing under "How we know", DEMO.md rewritten with every J0–J9 row | Nothing new | S–M |
 | S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
-| S3 | J0–J1 | E35 open ground, E36 REE score, R1 table | S2 for proof | M |
+| S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |

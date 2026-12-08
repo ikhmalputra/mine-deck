@@ -27,6 +27,7 @@ mod mine;
 mod minerals_page;
 mod ops_page;
 mod peninsula;
+mod permits;
 mod place;
 mod processing;
 mod project;
