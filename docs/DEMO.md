@@ -73,3 +73,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H12 | E40 scout fence and E41 discovery test on the 200 sample districts | `/engines/scout` | `Scout drilling: do four holes find the gold` | real |
 | H13 | The next five holes against five at random on the 200 sample districts | `/engines/infill` | `The next five holes: do they teach the most` | real |
 | H14 | The vein domain against kriging on the 200 sample districts | `/engines/vein` | `The vein domain: does it make the ounces more accurate` | real |
+| H15 | Infill holes angled across the vein against vertical ones on the 200 sample districts | `/engines/angled-holes` | `Infill holes across the vein` | real |

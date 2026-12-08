@@ -84,8 +84,9 @@ pub fn page() -> Markup {
 #[cfg(test)]
 pub mod score {
     use super::*;
+    use crate::infill::score::vertical_sites;
     use crate::infill::score::{assayed, err, p50, CUTOFF, DENSITY};
-    use crate::infill::{collar_height, sites, with};
+    use crate::infill::{collar_height, with};
     use crate::project::{build, Method};
     use crate::sample::score::{band, round, SEEDS};
     use mine_deck_engines::economics::percentile;
@@ -125,7 +126,8 @@ pub mod score {
         for (k, (method, cap)) in arms.into_iter().enumerate() {
             let m = build(&dr, method, None, cap);
             row.capped |= m.cap.is_some();
-            let deck = sites(&m, CUTOFF, DENSITY, collar_height(&dr));
+            // H14 froze H13's vertical holes.
+            let deck = vertical_sites(&m, collar_height(&dr));
             let mut r = crate::sample::stream(&d, 9);
             let after = build(&with(&dr, assayed(&d, &deck, &mut r)), method, None, cap);
             let truth = crate::sample::score::true_metal(&d, &m, CUTOFF, DENSITY);

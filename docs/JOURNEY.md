@@ -258,6 +258,13 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   The top-cut never applied: no district's vein grades were skewed enough. On this result the
   owner made the vein domain the default; kriging stays as a choice, and H8's fourth run records
   the change. Density by regolith waits for a density table to test it on.
+- **Angled infill holes result (H15):** H13's harm came from vertical holes. A vertical hole slides
+  down the dipping vein, and its long run of rich samples spreads into blocks below the cut-off.
+  The deck now aims each infill hole across the model's vein plane at its column's richest block
+  (strike + 270, plunge 55, 40 m past it). On 87 sample districts the median error after the
+  deck's holes is 7%, the same as with no new holes, against 14% for the same spots drilled
+  vertical. The holes no longer do harm, but the spots beat random ones in only 45 of 87, and the
+  forecast upgrade ran low (28% forecast, 33% drilled).
 
 ### J7 · Metallurgical test work
 

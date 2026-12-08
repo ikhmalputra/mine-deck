@@ -7,6 +7,7 @@
 #![allow(missing_docs)]
 #![allow(clippy::type_complexity, clippy::too_many_arguments)]
 
+mod angled;
 mod assure_pages;
 mod choose_page;
 mod claims_page;
@@ -171,6 +172,18 @@ async fn infill_proof() -> Html<String> {
         "How we know",
         false,
         infill::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn angled_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Infill holes across the vein",
+        "How we know",
+        false,
+        angled::page(),
     );
     Html(page.into_string())
 }
@@ -634,6 +647,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/scout", get(scout_proof))
         .route("/engines/infill", get(infill_proof))
         .route("/engines/vein", get(vein_proof))
+        .route("/engines/angled-holes", get(angled_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))

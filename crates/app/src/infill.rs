@@ -26,31 +26,82 @@ pub fn result() -> serde_json::Value {
 /// Holes in a batch.
 pub const N: usize = 5;
 
-/// A planned vertical hole.
+/// Infill holes plunge this much across the vein, degrees (as E40's first holes).
+pub const PLUNGE: f64 = 55.0;
+/// Drilled past the target, m.
+pub const TAIL: f64 = 40.0;
+
+/// A planned hole.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Site {
+    /// Collar, m.
     pub x: f64,
     pub y: f64,
-    /// Collar height, m.
     pub z: f64,
-    /// Down to the deepest sample so far, in whole 10 m.
+    /// Clockwise from north, degrees.
+    pub azimuth: f64,
+    /// Negative downwards, degrees.
+    pub dip: f64,
+    /// In whole 10 m.
     pub length: f64,
     /// Chance the column's most uncertain block beats the cut-off.
     pub p: f64,
 }
 
-/// The batch: the `N` spaced columns with the most gold at stake, drilled
-/// vertically from `surface` down to the deepest sample so far, in whole 10 m.
+/// The batch: the `N` spaced columns with the most gold at stake, each
+/// drilled across the vein (`aimed`).
 pub fn sites(m: &Model, cutoff: f64, density: f64, surface: impl Fn(f64, f64) -> f64) -> Vec<Site> {
     crate::exploration::where_next(m, cutoff, density, N)
         .into_iter()
-        .map(|s| site(m, s.x, s.y, surface(s.x, s.y), s.p))
+        .map(|s| aimed(m, s.x, s.y, &surface, s.p))
         .collect()
 }
 
+/// A hole across the model's vein plane through the richest block of the
+/// column at `(x, y)`: plunging `PLUNGE` toward the plane's strike + 270,
+/// collared up the dip on `surface`, `TAIL` m past the block, in whole 10 m.
+/// Vertical (`vertical`) without a plane or an estimated block. H15: a
+/// vertical hole slides down a dipping vein and spreads its long run of
+/// rich samples into blocks below the cut-off.
+pub(crate) fn aimed(m: &Model, x: f64, y: f64, surface: &impl Fn(f64, f64) -> f64, p: f64) -> Site {
+    let b = &m.blocks;
+    let (i, j) = ((x - b.x0) / b.dx, (y - b.y0) / b.dy);
+    let richest = (i >= 0.0 && j >= 0.0 && (i as usize) < b.nx && (j as usize) < b.ny)
+        .then(|| {
+            let col = j as usize * b.nx + i as usize;
+            (0..b.nz)
+                .filter_map(|k| m.grades[k * b.nx * b.ny + col].map(|g| (g, k * b.nx * b.ny + col)))
+                .max_by(|a, c| a.0.total_cmp(&c.0))
+        })
+        .flatten();
+    let (Some((_, n)), true) = (richest, m.aniso.plane_points >= 10) else {
+        return vertical(m, x, y, surface(x, y), p);
+    };
+    let zt = b.centre(n).2;
+    let azimuth = (m.variogram.azimuth + 270.0).rem_euclid(360.0);
+    let (sa, ca) = azimuth.to_radians().sin_cos();
+    let (sp, cp) = PLUNGE.to_radians().sin_cos();
+    // The collar height depends on where the collar is: three passes settle it.
+    let (mut cx, mut cy, mut h) = (x, y, surface(x, y));
+    for _ in 0..3 {
+        let l = (h - zt).max(0.0) / sp;
+        (cx, cy) = (x - l * cp * sa, y - l * cp * ca);
+        h = surface(cx, cy);
+    }
+    Site {
+        x: cx,
+        y: cy,
+        z: h,
+        azimuth,
+        dip: -PLUNGE,
+        length: (((h - zt).max(0.0) / sp + TAIL) / 10.0).ceil() * 10.0,
+        p,
+    }
+}
+
 /// A vertical hole at `(x, y)` from height `z` down to the deepest sample so
-/// far, in whole 10 m, so the block grid does not grow.
-fn site(m: &Model, x: f64, y: f64, z: f64, p: f64) -> Site {
+/// far, in whole 10 m, so the block grid does not grow (H13's holes).
+pub(crate) fn vertical(m: &Model, x: f64, y: f64, z: f64, p: f64) -> Site {
     let deepest = m
         .composites
         .iter()
@@ -60,6 +111,8 @@ fn site(m: &Model, x: f64, y: f64, z: f64, p: f64) -> Site {
         x,
         y,
         z,
+        azimuth: 0.0,
+        dip: -90.0,
         length: ((z - deepest) / 10.0).floor().max(1.0) * 10.0,
         p,
     }
@@ -71,7 +124,7 @@ pub fn collar_height(d: &Drilling) -> impl Fn(f64, f64) -> f64 {
     move |x, y| collar_surface(&collars, x, y)
 }
 
-/// A vertical hole at a site, sampled every metre with `grade(x, y, z)` at
+/// A straight hole at a site, sampled every metre with `grade(x, y, z)` at
 /// each midpoint. Metres where `grade` gives none are not sampled.
 pub fn drill(id: &str, s: &Site, mut grade: impl FnMut(f64, f64, f64) -> Option<f64>) -> HoleData {
     let collar = Xyz {
@@ -79,10 +132,19 @@ pub fn drill(id: &str, s: &Site, mut grade: impl FnMut(f64, f64, f64) -> Option<
         y: s.y,
         z: s.z,
     };
+    let hole = Hole::desurvey(
+        Collar {
+            at: collar,
+            azimuth: s.azimuth,
+            dip: s.dip,
+        },
+        &[],
+    );
     let intervals = (0..s.length as usize)
         .filter_map(|k| {
             let from = k as f64;
-            grade(s.x, s.y, s.z - from - 0.5).map(|grade| Interval {
+            let c = hole.at(from + 0.5);
+            grade(c.x, c.y, c.z).map(|grade| Interval {
                 from,
                 to: from + 1.0,
                 grade,
@@ -93,14 +155,7 @@ pub fn drill(id: &str, s: &Site, mut grade: impl FnMut(f64, f64, f64) -> Option<
     HoleData {
         id: id.into(),
         collar,
-        hole: Hole::desurvey(
-            Collar {
-                at: collar,
-                azimuth: 0.0,
-                dip: -90.0,
-            },
-            &[],
-        ),
+        hole,
         depth: s.length,
         intervals,
         surveyed: false,
@@ -197,12 +252,12 @@ pub fn card(p: &Project, cutoff: f64, density: f64, rules: &[Rule; 3]) -> Markup
         .collect();
     let after = build_model_with(&with(&d, predicted), Method::Kriging, Some(m.variogram));
     let up = upgraded(&m, &after, cutoff, rules);
-    let r = result();
+    let r = crate::angled::result();
     html! {
         div.card style="margin-top:14px" {
             h2 { "The next five holes " (badge("screen")) }
             p.ans {
-                (batch.len()) " vertical holes here would turn about " (format!("{:.0}%", up * 100.0)) " of today's Inferred gold into Indicated or Measured. "
+                (batch.len()) " holes here would turn about " (format!("{:.0}%", up * 100.0)) " of today's Inferred gold into Indicated or Measured. "
                 @match value(p, &batch) {
                     Some((v, c)) if v > c => { "They are worth about " (money(v)) " to the build-or-walk-away call and cost " (money(c)) " to drill: drill them." }
                     Some((v, c)) => { "They are worth about " (money(v)) " to the build-or-walk-away call and cost " (money(c)) " to drill: stop drilling here, the next batch is worth less than it costs." }
@@ -211,12 +266,12 @@ pub fn card(p: &Project, cutoff: f64, density: f64, rules: &[Rule; 3]) -> Markup
             }
             p.small { "The value counts only what the holes could change in the build-or-walk-away call. It does not count what Indicated gold is worth to a lender or a study." }
             table.t {
-                thead { tr { th { "Hole" } th.n { "East" } th.n { "North" } th.n { "Collar" } th.n { "Length" } th.n { "Chance above cut-off" } } }
+                thead { tr { th { "Hole" } th.n { "East" } th.n { "North" } th.n { "Collar" } th.n { "Azimuth/dip" } th.n { "Length" } th.n { "Chance above cut-off" } } }
                 tbody { @for (k, s) in batch.iter().enumerate() {
-                    tr { td { "N" (k + 1) } td.n { (format!("{:.0}", s.x)) } td.n { (format!("{:.0}", s.y)) } td.n { (format!("{:.0} m", s.z)) } td.n { (format!("{:.0} m", s.length)) } td.n { (format!("{:.0}%", s.p * 100.0)) } }
+                    tr { td { "N" (k + 1) } td.n { (format!("{:.0}", s.x)) } td.n { (format!("{:.0}", s.y)) } td.n { (format!("{:.0} m", s.z)) } td.n { (format!("{:03.0}/{:.0}", s.azimuth, s.dip)) } td.n { (format!("{:.0} m", s.length)) } td.n { (format!("{:.0}%", s.p * 100.0)) } }
                 } }
             }
-            p.small { b { "Read the ounces after these holes with care. " } "On " (r["used"]) " simulated licences (H13) the forecast held (" (pct(&r["upgrade_predicted"])) " forecast, " (pct(&r["upgrade_drilled"])) " after drilling), but the holes made the gold estimate less accurate: median error " (pct(&r["error_deck"])) " against " (pct(&r["error_none"])) " with no new holes. They beat five random holes in " (of(&r["deck_beats_random"])) ". The block model has no vein domain yet. " a href="/engines/infill" { "How we know →" } }
+            p.small { b { "The holes cross the vein, so they do not spoil the estimate. " } "On " (r["used"]) " simulated licences (H15) the median error after them is " (pct(&r["error_deck"])) " against " (pct(&r["error_none"])) " with no new holes; the same spots drilled vertical gave " (pct(&r["error_vertical"])) ". But the spots are no better than random yet: they beat five random holes in " (of(&r["deck_beats_random"])) ", and the forecast ran low (" (pct(&r["upgrade_predicted"])) " forecast, " (pct(&r["upgrade_drilled"])) " after drilling). " a href="/engines/angled-holes" { "How we know →" } }
             p.small.muted { "Spots: the plan columns with the most gold at stake (the chance a block beats the cut-off times the chance it does not, times its gold), at least three blocks apart. Forecast: the holes sampled with the model's own grades and the model rebuilt on today's variogram. Value: E7 on the deposit's mean grade at the Processing page's costs; it does not know where the holes go." }
         }
     }
@@ -247,7 +302,7 @@ pub fn page() -> Markup {
                 tr { td { "Median gap between forecast and drilled" } td.n { (format!("{:.0} points", r["upgrade_gap"].as_f64().unwrap_or(0.0) * 100.0)) } }
             } }
             p { b { "What it means: " } (text(&r["meaning"])) }
-            p.small.muted { "Run history: after the result, a check on 18 districts found the kriged estimate itself rises with the deck's holes (district 4: 1.14 to 1.57 times the truth), so the cause is the model, not the range's bootstrap. This page shows the first run." }
+            p.small.muted { "Run history: after the result, a check on 18 districts found the kriged estimate itself rises with the deck's holes (district 4: 1.14 to 1.57 times the truth), so the cause is the model, not the range's bootstrap. This page shows the first run, with the vertical holes it froze. The cause was the vertical holes: since " a href="/engines/angled-holes" { "H15" } " the deck aims them across the vein." }
         }
         div.card style="margin-top:14px" {
             h2 { "The rules" }
@@ -329,24 +384,32 @@ pub mod score {
             .collect()
     }
 
+    /// H13's batch: the deck's columns, drilled vertical.
+    pub(crate) fn vertical_sites(m: &Model, surface: impl Fn(f64, f64) -> f64) -> Vec<Site> {
+        crate::exploration::where_next(m, CUTOFF, DENSITY, N)
+            .into_iter()
+            .map(|s| vertical(m, s.x, s.y, surface(s.x, s.y), s.p))
+            .collect()
+    }
+
     /// Five columns of the model with an estimated block, drawn at random,
     /// at least as far apart as the deck's.
-    fn random_sites(m: &Model, surface: impl Fn(f64, f64) -> f64, r: &mut SplitMix64) -> Vec<Site> {
+    pub(crate) fn random_columns(m: &Model, r: &mut SplitMix64) -> Vec<(f64, f64)> {
         let b = &m.blocks;
         let cols = b.nx * b.ny;
         let mut open: Vec<usize> = (0..cols)
             .filter(|c| (0..b.nz).any(|k| m.grades[k * cols + c].is_some()))
             .collect();
         let gap = 3.0 * b.dx.max(b.dy);
-        let mut out: Vec<Site> = Vec::new();
+        let mut out: Vec<(f64, f64)> = Vec::new();
         while out.len() < N && !open.is_empty() {
             let c = open.swap_remove((r.next_u64() % open.len() as u64) as usize);
             let (x, y) = (
                 b.x0 + (c % b.nx) as f64 * b.dx + b.dx / 2.0,
                 b.y0 + (c / b.nx) as f64 * b.dy + b.dy / 2.0,
             );
-            if out.iter().all(|s| (s.x - x).hypot(s.y - y) >= gap) {
-                out.push(site(m, x, y, surface(x, y), 0.0));
+            if out.iter().all(|s| (s.0 - x).hypot(s.1 - y) >= gap) {
+                out.push((x, y));
             }
         }
         out
@@ -367,7 +430,7 @@ pub mod score {
         if dr.holes.len() < 3 || crate::sample::score::true_metal(&d, &m, CUTOFF, DENSITY) <= 0.0 {
             return none;
         }
-        let deck = sites(&m, CUTOFF, DENSITY, collar_height(&dr));
+        let deck = vertical_sites(&m, collar_height(&dr));
         let predicted: Vec<HoleData> = deck
             .iter()
             .enumerate()
@@ -377,7 +440,11 @@ pub mod score {
         let mut r = crate::sample::stream(&d, 9);
         let voi = build_model(&with(&dr, assayed(&d, &deck, &mut r)), Method::Kriging);
         let mut q = crate::sample::stream(&d, 10);
-        let control = random_sites(&m, collar_height(&dr), &mut q);
+        let surface = collar_height(&dr);
+        let control: Vec<Site> = random_columns(&m, &mut q)
+            .into_iter()
+            .map(|(x, y)| vertical(&m, x, y, surface(x, y), 0.0))
+            .collect();
         let random = build_model(&with(&dr, assayed(&d, &control, &mut r)), Method::Kriging);
         Row {
             used: true,
@@ -468,7 +535,7 @@ mod tests {
         let up = upgraded(&m, &after, 0.5, &rules);
         let h = card(&p, 0.5, 2.6, &rules).into_string();
         let want = format!(
-            "5 vertical holes here would turn about {:.0}% of today's Inferred gold",
+            "5 holes here would turn about {:.0}% of today's Inferred gold",
             up * 100.0
         );
         assert!(h.contains(&want), "{want}");
@@ -485,9 +552,7 @@ mod tests {
             h.contains(&format!("cost {} to drill: {call}", money(c))),
             "{call}"
         );
-        assert!(
-            h.contains("<td>N5</td>") && h.contains("Read the ounces after these holes with care.")
-        );
+        assert!(h.contains("<td>N5</td>") && h.contains("the spots are no better than random yet"));
         assert!(h.contains("It does not count what Indicated gold is worth to a lender"));
         assert!(card(&Project::company(), 0.5, 2.6, &rules)
             .into_string()
@@ -495,27 +560,76 @@ mod tests {
     }
 
     #[test]
-    fn the_sites_are_spaced_vertical_holes_to_the_model_base() {
+    fn the_holes_cross_the_vein_at_their_column_s_richest_block() {
         let p = Project::demo();
         let (d, m) = (p.drilling(), p.model());
+        let surface = collar_height(&d);
         let s = sites(&m, 0.5, 2.6, collar_height(&d));
         assert_eq!(s.len(), N);
         let want = crate::exploration::where_next(&m, 0.5, 2.6, N);
+        let b = &m.blocks;
+        let (strike, dip) = (m.variogram.azimuth, m.variogram.dip);
         for (a, w) in s.iter().zip(&want) {
-            assert_eq!((a.x, a.y, a.p), (w.x, w.y, w.p));
-            assert_eq!(a.z, collar_height(&d)(a.x, a.y));
-            let deepest = m
-                .composites
-                .iter()
-                .map(|c| c.z)
-                .fold(f64::INFINITY, f64::min);
-            let bottom = a.z - a.length;
-            assert!(
-                bottom >= deepest && bottom < deepest + 10.0,
-                "{bottom} {deepest}"
+            assert_eq!(a.p, w.p);
+            assert_eq!(
+                (a.azimuth, a.dip),
+                ((strike + 270.0).rem_euclid(360.0), -PLUNGE)
             );
-            assert_eq!(a.length % 10.0, 0.0);
+            assert!(
+                (a.z - surface(a.x, a.y)).abs() < 0.5,
+                "collar on the ground"
+            );
+            let col = ((w.y - b.y0) / b.dy) as usize * b.nx + ((w.x - b.x0) / b.dx) as usize;
+            let zt = (0..b.nz)
+                .filter_map(|k| m.grades[k * b.nx * b.ny + col].map(|g| (g, k)))
+                .max_by(|x, y| x.0.total_cmp(&y.0))
+                .map(|(_, k)| b.centre(k * b.nx * b.ny + col).2)
+                .expect("an estimated block");
+            let to = (a.z - zt) / PLUNGE.to_radians().sin();
+            let h = drill("N", a, |_, _, _| None).hole;
+            let at = h.at(to);
+            assert!((at.z - zt).abs() < 1e-6);
+            assert!(
+                (at.x - w.x).hypot(at.y - w.y) < 2.0,
+                "{at:?} {} {}",
+                w.x,
+                w.y
+            );
+            assert_eq!(a.length, ((to + TAIL) / 10.0).ceil() * 10.0);
+            // Across the vein, not down it.
+            let r = mine_deck_engines::drill_plan::true_width(1.0, a.azimuth, a.dip, strike, dip);
+            assert!(r > 0.8, "{r}");
         }
+    }
+
+    #[test]
+    fn without_a_vein_plane_the_holes_are_vertical() {
+        let barren = |x: f64, y: f64| {
+            let s = Site {
+                x,
+                y,
+                z: 100.0,
+                azimuth: 0.0,
+                dip: -90.0,
+                length: 6.0,
+                p: 0.0,
+            };
+            drill("B", &s, |_, _, _| Some(0.01))
+        };
+        let d = Drilling {
+            holes: vec![barren(0.0, 0.0), barren(60.0, 0.0), barren(0.0, 60.0)],
+            issues: Vec::new(),
+            below_detection: 0,
+        };
+        let m = crate::project::build_model(&d, Method::Kriging);
+        assert!(m.aniso.plane_points < 10);
+        let flat = |_: f64, _: f64| 100.0;
+        assert_eq!(
+            aimed(&m, 30.0, 30.0, &flat, 0.5),
+            vertical(&m, 30.0, 30.0, 100.0, 0.5)
+        );
+        let v = vertical(&m, 30.0, 30.0, 100.0, 0.5);
+        assert_eq!((v.azimuth, v.dip, v.length), (0.0, -90.0, 10.0));
     }
 
     #[test]
@@ -527,18 +641,19 @@ mod tests {
         assert_eq!(h.depth, s.length);
         assert!(!h.intervals.is_empty() && h.intervals.len() <= s.length as usize);
         for i in &h.intervals {
-            let z = s.z - (i.from + i.to) / 2.0;
-            assert_eq!(Some(i.grade), block_at(&m, s.x, s.y, z));
+            let c = h.hole.at((i.from + i.to) / 2.0);
+            assert_eq!(Some(i.grade), block_at(&m, c.x, c.y, c.z));
             assert_eq!(i.to - i.from, 1.0);
         }
-        // Each metre is sampled at its middle.
+        // Each metre is sampled at its middle, along the hole.
         let at = drill("N1", &s, |_, _, z| Some(z));
         assert_eq!(at.intervals.len(), s.length as usize);
+        let sin = PLUNGE.to_radians().sin();
         for i in &at.intervals {
-            assert_eq!(i.grade, s.z - (i.from + i.to) / 2.0);
+            assert!((i.grade - (s.z - (i.from + i.to) / 2.0 * sin)).abs() < 1e-9);
         }
         let bottom = h.hole.at(s.length);
-        assert!((bottom.x - s.x).abs() < 1e-9 && (bottom.z - (s.z - s.length)).abs() < 1e-9);
+        assert!((bottom.z - (s.z - s.length * sin)).abs() < 1e-9);
     }
 
     #[test]
