@@ -131,7 +131,7 @@ pub fn page(p: &Project, n: usize) -> Markup {
                     }
                     div.ramp {}
                     div.ends { span #legend-lo { "Bottom half" } span #legend-hi { "Best 1%" } }
-                    p.unsure { i {} "Grey: refits move the rank 20 points or more, or were not run (Sabah, Sarawak)" }
+                    p.unsure { i {} "Grey: refits move the rank 20 points or more (not run on Sabah, Sarawak)" }
                 }
                 div.cam role="group" aria-label="Camera" {
                     button type="button" data-cam="in" aria-label="Zoom in" { "+" }

@@ -30,12 +30,13 @@
     return t < 0.45 ? mix(C.low, C.mid, t / 0.45) : t < 0.75 ? mix(C.mid, C.core, (t - 0.45) / 0.3) : mix(C.core, C.rust, (t - 0.75) / 0.25);
   }
   // The refits move most cells' rank by 8 to 28 points; grey scales across that span.
-  // Sabah and Sarawak have no refits, so they show as fully unsure.
+  // Sabah and Sarawak have no refits: the sure lens shows them as unsure, but the
+  // chance lens shows their rank ungreyed, as the Discovery map does.
   var SD_LO = 0.08, SD_HI = 0.28;
-  function colour(rank, sd) {
+  function colour(rank, sd, refit) {
     var u = clamp((sd - SD_LO) / (SD_HI - SD_LO), 0, 1);
     if (state.lens === 'sure') return mix(C.sure, C.doubt, u);
-    return mix(ramp(chance(rank)), C.unsure, u * 0.6);
+    return mix(ramp(chance(rank)), C.unsure, u * 0.6 * refit);
   }
 
   // ---------- sampling one grid, in metres ----------
@@ -51,7 +52,7 @@
   }
   function grid(d) {
     var g = d.grid;
-    return { d: d, g: g, mask: blur(d.rank.map(function (r) { return r === null ? 0 : 1; }), g.nx, g.ny), x1: g.x0 + g.nx * g.dx, y1: g.y0 + g.ny * g.dy, fx: function (x) { return (x - g.x0) / g.dx - 0.5; }, fy: function (y) { return (y - g.y0) / g.dy - 0.5; } };
+    return { d: d, g: g, refit: d.sd.map(function (v, k) { return v === null && d.rank[k] !== null ? 0 : 1; }), mask: blur(d.rank.map(function (r) { return r === null ? 0 : 1; }), g.nx, g.ny), x1: g.x0 + g.nx * g.dx, y1: g.y0 + g.ny * g.dy, fx: function (x) { return (x - g.x0) / g.dx - 0.5; }, fy: function (y) { return (y - g.y0) / g.dy - 0.5; } };
   }
   function cell(G, arr, i, j, fill) { i = clamp(i, 0, G.g.nx - 1); j = clamp(j, 0, G.g.ny - 1); var v = arr[j * G.g.nx + i]; return v === null ? fill : v; }
   function linear(G, arr, x, y, fill) {
@@ -82,7 +83,8 @@
     if (l < 0.35) return C.sea;
     var r = both(function (G, x, y) { return linear(G, G.d.rank, x, y, 1); }, x, y);
     var sd = both(function (G, x, y) { return linear(G, G.d.sd, x, y, SD_HI); }, x, y);
-    return mix(C.sea, colour(r, sd), clamp((l - 0.35) / 0.3, 0, 1));
+    var refit = both(function (G, x, y) { return linear(G, G.refit, x, y, 0); }, x, y);
+    return mix(C.sea, colour(r, sd, refit), clamp((l - 0.35) / 0.3, 0, 1));
   }
 
   // Grid lines: the country's cell centres, with the patch's finer ones in its span.
