@@ -54,7 +54,8 @@ a { color: inherit; text-underline-offset: 3px; }
 .lens button[aria-pressed="true"] { background: var(--core); color: var(--ink); }
 
 /* The answer card: a tray's label card, pale, with a rust head. */
-.card { position: fixed; right: var(--edge); top: 50%; transform: translateY(-50%); width: min(400px, calc(100vw - 2 * var(--edge)));
+/* Hung under the lens and kept clear of the legend: a centred card ran into it once the answer grew. */
+.card { position: fixed; right: var(--edge); top: calc(var(--edge) + 60px); max-height: calc(100vh - var(--edge) - 60px - 220px); overflow-y: auto; width: min(400px, calc(100vw - 2 * var(--edge)));
   background: var(--core); color: var(--ink); border-radius: 3px; box-shadow: 0 10px 32px rgba(0, 0, 0, .5); }
 .card header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--rust); border-radius: 3px 3px 0 0; }
 .card header .num { font-size: 40px; line-height: 1; color: var(--ink); }
