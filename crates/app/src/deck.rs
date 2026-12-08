@@ -53,6 +53,11 @@ pub fn tray(p: &Project, i: usize, s: &Step) -> Tray {
     Tray { state, note, href }
 }
 
+/// The first sentence of an answer, for the strip. Decimal points have no space after them.
+pub fn short(answer: &str) -> &str {
+    answer.find(". ").map_or(answer, |k| &answer[..=k])
+}
+
 /// Core segments filled in the current tray, out of [`SEGMENTS`].
 pub const SEGMENTS: usize = 9;
 pub fn fill(level: &str) -> usize {
@@ -90,7 +95,7 @@ pub fn page(p: &Project, n: usize) -> Markup {
                     div.hud {}
                 }
                 p #scene-desc .vh {
-                    "Ground from 3.8° to 4.65° north and 101.25° to 102.25° east, about 110 by 95 km. "
+                    "All of Malaysia in 3-D, then closer ground " (area().2.to_lowercase()) ". "
                     "Brighter rust means the model ranks the ground higher for gold; grey means it is unsure. "
                     "The test cell is at " (format!("{:.3}°N {:.3}°E", t.lat, t.lon)) ", "
                     (format!("{:.0}", t.near_km)) " km " (t.bearing) " of " (t.near) ". "
@@ -100,31 +105,6 @@ pub fn page(p: &Project, n: usize) -> Markup {
                     h1 { "Mine Deck" }
                     p { (area().2) }
                     @if p.demo { span.tag { "Demo data: steps 2 to 5 run on an invented tenement" } }
-                }
-                div.lens role="group" aria-label="Colour the ground by" {
-                    button type="button" data-lens="chance" aria-pressed="true" { "Chance of gold" }
-                    button type="button" data-lens="sure" aria-pressed="false" { "How sure" }
-                }
-                section.card aria-labelledby="card-h" {
-                    header {
-                        b.num { (n) }
-                        h2 #card-h { (s.title) }
-                        span.basis { (journey::basis(p, s.inputs)) }
-                    }
-                    dl {
-                        dt { "Answer" }
-                        dd.ans { (s.answer) }
-                        dt { "Confidence" }
-                        dd.conf { b { (s.confidence.level) } " " (s.confidence.reason) }
-                        dt { "Next" }
-                        dd { (s.next) }
-                    }
-                    footer {
-                        @if let Some((k, title, href)) = next {
-                            a.go href=(href) { "Step " (k) ": " (title) }
-                        }
-                        a.how href=(s.working) { "How we know" }
-                    }
                 }
                 nav.rail aria-label="The five steps" {
                     ol {
@@ -144,16 +124,48 @@ pub fn page(p: &Project, n: usize) -> Markup {
                         }
                     }
                 }
-                aside.legend aria-label="Legend" {
-                    h2 #legend-h { "Chance of gold" }
+                aside.lens aria-label="Colour the ground by" {
+                    div.pick role="group" aria-label="Colour the ground by" {
+                        button type="button" data-lens="chance" aria-pressed="true" { "Chance of gold" }
+                        button type="button" data-lens="sure" aria-pressed="false" { "How sure" }
+                    }
                     div.ramp {}
                     div.ends { span #legend-lo { "Bottom half" } span #legend-hi { "Best 1%" } }
-                    p.unsure { i {} "Greyed where refits move the rank 20 points or more" }
+                    p.unsure { i {} "Grey: refits move the rank 20 points or more (not run on Sabah, Sarawak)" }
                 }
                 div.cam role="group" aria-label="Camera" {
                     button type="button" data-cam="in" aria-label="Zoom in" { "+" }
                     button type="button" data-cam="out" aria-label="Zoom out" { "−" }
                     button type="button" data-cam="fit" { "Fit this step" }
+                    button type="button" data-cam="all" { "All Malaysia" }
+                }
+                section.strip aria-labelledby="strip-h" {
+                    b.num aria-hidden="true" { (n) }
+                    h2 #strip-h .vh { "Step " (n) ": " (s.title) }
+                    p.ans { (short(&s.answer)) }
+                    span class={ "conf " (s.confidence.level) } { (s.confidence.level) }
+                    button.why type="button" aria-controls="why" aria-expanded="false" { "Why" }
+                    @if let Some((k, title, href)) = next {
+                        a.go href=(href) { "Step " (k) ": " (title) }
+                    }
+                }
+                aside #why .drawer hidden aria-labelledby="why-h" {
+                    header {
+                        h2 #why-h { (n) " " (s.title) }
+                        span.basis { (journey::basis(p, s.inputs)) }
+                        button.shut type="button" aria-label="Close" { "×" }
+                    }
+                    dl {
+                        dt { "Answer" }
+                        dd.full { (s.answer) }
+                        dt { "Confidence" }
+                        dd.conf { b { (s.confidence.level) } " " (s.confidence.reason) }
+                        dt { "Next" }
+                        dd { (s.next) }
+                        dt { "Source" }
+                        dd.src { (s.source) }
+                    }
+                    a.how href=(s.working) { "How we know" }
                 }
                 div #live .vh aria-live="polite" {}
                 script src="/assets/stage.js" {}
@@ -163,33 +175,34 @@ pub fn page(p: &Project, n: usize) -> Markup {
     }
 }
 
-/// Step 1's ground: the box round the target and its surroundings from the
-/// Malaysia model, in metres east and north (see `peninsula::km`).
-pub fn corridor() -> Value {
+/// Metres east and north of a point (see `peninsula::km`).
+fn xy(lon: f64, lat: f64) -> (f64, f64) {
+    let (x, y) = peninsula::km(lon, lat);
+    (x * 1000.0, y * 1000.0)
+}
+
+/// Model cells from column `i0` and the row south of `j_s` on: `nx` by `ny`
+/// grid points `stride` cells apart, running south to north. Sea is null.
+fn ground(i0: usize, j_s: usize, nx: usize, ny: usize, stride: usize) -> Value {
     let m = peninsula::model();
-    let (lon, lat, _) = area();
-    let (lon0, lon1) = (lon.0 - 0.2, lon.1 + 0.2);
-    let (lat0, lat1) = (lat.0 - 0.2, lat.1 + 0.2);
     let c = peninsula::CELL;
-    let i0 = ((lon0 - peninsula::LON0) / c).floor() as usize;
-    let i1 = ((lon1 - peninsula::LON0) / c).ceil() as usize;
-    // Rows run south to north, so j counts down from the southern edge.
-    let j_s = ((peninsula::LAT1 - lat0) / c).ceil() as usize;
-    let j_n = ((peninsula::LAT1 - lat1) / c).floor() as usize;
-    let (nx, ny) = (i1 - i0, j_s - j_n);
-    let mut at = std::collections::HashMap::new();
-    for (k, cell) in m.cells.iter().enumerate() {
-        at.insert((cell.i, cell.j), k);
-    }
+    let at: std::collections::HashMap<_, _> = m
+        .cells
+        .iter()
+        .enumerate()
+        .map(|(k, cell)| ((cell.i, cell.j), k))
+        .collect();
+    let r4 = |v: f64| (v * 1e4).round() / 1e4;
     let (mut rank, mut elev, mut sd) = (vec![], vec![], vec![]);
     for gy in 0..ny {
         for gx in 0..nx {
-            match at.get(&(i0 + gx, j_s - 1 - gy)) {
+            let j = (j_s - 1).checked_sub(gy * stride);
+            match j.and_then(|j| at.get(&(i0 + gx * stride, j))) {
                 Some(&k) => {
-                    rank.push(json!(m.rank[k]));
+                    rank.push(json!(r4(m.rank[k])));
                     elev.push(json!(m.cells[k].x[0].exp().round()));
                     sd.push(if m.boot_sd[k].is_finite() {
-                        json!(m.boot_sd[k])
+                        json!(r4(m.boot_sd[k]))
                     } else {
                         Value::Null
                     });
@@ -202,38 +215,80 @@ pub fn corridor() -> Value {
             }
         }
     }
-    let xy = |lon: f64, lat: f64| {
-        let (x, y) = peninsula::km(lon, lat);
-        (x * 1000.0, y * 1000.0)
-    };
     let west = peninsula::LON0 + i0 as f64 * c;
     let south = peninsula::LAT1 - j_s as f64 * c;
+    let step = c * stride as f64;
     let (x0, y0) = xy(west, south);
-    let (x1, y1) = xy(west + nx as f64 * c, south + ny as f64 * c);
-    let inside = |lon: f64, lat: f64| {
-        lon > west && lon < west + nx as f64 * c && lat > south && lat < south + ny as f64 * c
-    };
-    let sites: Vec<Value> = m
-        .sites
+    let (x1, y1) = xy(west + nx as f64 * step, south + ny as f64 * step);
+    json!({
+        "grid": { "x0": x0, "y0": y0, "dx": (x1 - x0) / nx as f64, "dy": (y1 - y0) / ny as f64, "nx": nx, "ny": ny,
+                  "west": west, "south": south, "step": step },
+        "rank": rank, "elev": elev, "sd": sd,
+    })
+}
+
+/// The test cell, in metres and degrees.
+fn target_json() -> Value {
+    let t = journey::target();
+    let (tx, ty) = xy(t.lon, t.lat);
+    json!({ "x": tx, "y": ty, "lon": t.lon, "lat": t.lat, "rank": t.rank, "near": t.near, "near_km": t.near_km,
+            "half": peninsula::CELL * 111.32 * 4.0f64.to_radians().cos() * 500.0 })
+}
+
+/// Listed gold sites in both regions that pass `keep(lon, lat)`, in metres.
+fn sites(keep: impl Fn(f64, f64) -> bool) -> Vec<Value> {
+    let m = peninsula::model();
+    m.sites
         .iter()
         .chain(&m.east_sites)
-        .filter(|s| inside(s.lon, s.lat))
+        .filter(|s| keep(s.lon, s.lat))
         .map(|s| {
             let (x, y) = xy(s.lon, s.lat);
             json!({ "name": s.name, "status": s.status, "x": x, "y": y })
         })
-        .collect();
-    let t = journey::target();
-    let (tx, ty) = xy(t.lon, t.lat);
+        .collect()
+}
+
+/// All of Malaysia at every second model cell: the ground the opening shot flies over.
+pub fn country() -> Value {
+    const STRIDE: usize = 2;
+    let mut v = ground(
+        0,
+        peninsula::NY,
+        peninsula::NX / STRIDE,
+        peninsula::NY / STRIDE,
+        STRIDE,
+    );
+    v["sites"] = json!(sites(|_, _| true));
+    v["target"] = target_json();
+    v
+}
+
+/// Step 1's ground at full detail: the box round the target and its nearest
+/// site, with a margin, in metres east and north.
+pub fn corridor() -> Value {
+    let (lon, lat, _) = area();
+    let (lon0, lon1) = (lon.0 - 0.2, lon.1 + 0.2);
+    let (lat0, lat1) = (lat.0 - 0.2, lat.1 + 0.2);
+    let c = peninsula::CELL;
+    let i0 = ((lon0 - peninsula::LON0) / c).floor() as usize;
+    let i1 = ((lon1 - peninsula::LON0) / c).ceil() as usize;
+    // Rows run south to north, so j counts down from the southern edge.
+    let j_s = ((peninsula::LAT1 - lat0) / c).ceil() as usize;
+    let j_n = ((peninsula::LAT1 - lat1) / c).floor() as usize;
+    let (nx, ny) = (i1 - i0, j_s - j_n);
+    let mut v = ground(i0, j_s, nx, ny, 1);
+    let (w, so) = (
+        peninsula::LON0 + i0 as f64 * c,
+        peninsula::LAT1 - j_s as f64 * c,
+    );
+    let (e, n) = (w + nx as f64 * c, so + ny as f64 * c);
+    v["sites"] = json!(sites(|x, y| x > w && x < e && y > so && y < n));
     let (cx0, cy0) = xy(lon.0, lat.0);
     let (cx1, cy1) = xy(lon.1, lat.1);
-    json!({
-        "grid": { "x0": x0, "y0": y0, "dx": (x1 - x0) / nx as f64, "dy": (y1 - y0) / ny as f64, "nx": nx, "ny": ny },
-        "rank": rank, "elev": elev, "sd": sd, "sites": sites,
-        "corridor": [cx0, cy0, cx1, cy1],
-        "target": { "x": tx, "y": ty, "lon": t.lon, "lat": t.lat, "rank": t.rank, "near": t.near, "near_km": t.near_km,
-                    "half": c * 111.32 * 4.0f64.to_radians().cos() * 500.0 }
-    })
+    v["corridor"] = json!([cx0, cy0, cx1, cy1]);
+    v["target"] = target_json();
+    v
 }
 
 #[cfg(test)]
@@ -292,6 +347,84 @@ mod tests {
         assert!(fill("low") < fill("fair") && fill("fair") < fill("good"));
         assert_eq!(fill("good"), SEGMENTS);
         assert!(fill("low") > 0);
+    }
+
+    #[test]
+    fn step_one_answers_in_one_strip_with_the_rest_behind_why() {
+        let p = Project::demo();
+        let s = &journey::steps(&p)[0];
+        let h = page(&p, 1).into_string();
+        // The strip says the first sentence of the answer and the confidence word.
+        let strip = &h[h.find(r#"class="strip""#).expect("answer strip")..];
+        let strip = &strip[..strip.find("</section>").unwrap()];
+        assert!(strip.contains(short(&s.answer)), "short answer missing");
+        assert!(short(&s.answer).len() < s.answer.len());
+        assert!(strip.contains(s.confidence.level));
+        assert!(
+            strip.contains(r#"aria-controls="why""#) && strip.contains(r#"aria-expanded="false""#)
+        );
+        assert!(strip.contains("Step 2"));
+        // The Why drawer holds the whole case, closed at first.
+        let why = &h[h.find(r#"id="why""#).expect("why drawer")..];
+        assert!(h.contains(r#"id="why" hidden"#) || h.contains(r#"hidden id="why""#));
+        for part in [&s.answer, &s.confidence.reason, &s.next, &s.source] {
+            assert!(why.contains(part.as_str()), "why drawer misses {part}");
+        }
+        assert!(
+            !h.contains(r#"class="card""#),
+            "the old answer card is gone"
+        );
+        assert!(
+            h.contains(r#"data-cam="all""#),
+            "a way back to all of Malaysia"
+        );
+        assert!(h.contains("/scene/country.json") || h.contains("/assets/deck.js"));
+    }
+
+    #[test]
+    fn the_short_answer_is_the_first_sentence() {
+        assert_eq!(
+            short("Test at 2.487°N 102.312°E, 92 km west. The model puts it high."),
+            "Test at 2.487°N 102.312°E, 92 km west."
+        );
+        assert_eq!(short("One sentence only"), "One sentence only");
+    }
+
+    #[test]
+    fn the_country_scene_covers_all_of_malaysia_round_the_target() {
+        let v = country();
+        let g = &v["grid"];
+        let (nx, ny) = (g["nx"].as_u64().unwrap(), g["ny"].as_u64().unwrap());
+        let f = |k: &str| g[k].as_f64().unwrap();
+        let rank = v["rank"].as_array().unwrap();
+        assert_eq!(rank.len() as u64, nx * ny);
+        assert_eq!(v["elev"].as_array().unwrap().len(), rank.len());
+        assert_eq!(v["sd"].as_array().unwrap().len(), rank.len());
+        // Coarse enough to draw at once, but the whole model grid.
+        assert!(nx * ny < 65_000, "{nx} x {ny}");
+        let span_km = nx as f64 * f("dx") / 1000.0;
+        assert!(span_km > 2000.0, "spans {span_km} km");
+        // Land on the peninsula and in Borneo; Borneo starts east of 109.5°E.
+        let (bx, _) = peninsula::km(109.5, 2.0);
+        let col = |x: f64| ((x - f("x0")) / f("dx")) as u64;
+        let land = |east: bool| {
+            rank.iter()
+                .enumerate()
+                .any(|(k, r)| !r.is_null() && ((col(bx * 1000.0) <= k as u64 % nx) == east))
+        };
+        assert!(land(false) && land(true));
+        // Every listed site, both regions, and the target inside the grid.
+        let m = peninsula::model();
+        assert_eq!(
+            v["sites"].as_array().unwrap().len(),
+            m.sites.len() + m.east_sites.len()
+        );
+        let (tx, ty) = (
+            v["target"]["x"].as_f64().unwrap(),
+            v["target"]["y"].as_f64().unwrap(),
+        );
+        assert!(tx > f("x0") && tx < f("x0") + nx as f64 * f("dx"));
+        assert!(ty > f("y0") && ty < f("y0") + ny as f64 * f("dy"));
     }
 
     #[test]

@@ -531,7 +531,7 @@
       drag = null;
     });
     c.addEventListener('pointerleave', function () { if (self.onleave) self.onleave(); });
-    c.addEventListener('wheel', function (e) { e.preventDefault(); self.touched = true; self.introT = undefined; self.goal.dist = clamp(self.goal.dist * Math.exp(e.deltaY * 0.0012), 20, 50000); }, { passive: false });
+    c.addEventListener('wheel', function (e) { e.preventDefault(); self.touched = true; self.introT = undefined; self.goal.dist = clamp(self.goal.dist * Math.exp(e.deltaY * 0.0012), 20, self.maxDist || 50000); }, { passive: false });
     c.addEventListener('dblclick', function () { if (self.home) { self.goal = JSON.parse(JSON.stringify(self.home)); } });
     window.addEventListener('resize', function () { self.dirty = true; });
   };

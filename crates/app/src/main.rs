@@ -703,6 +703,14 @@ fn app(state: Shared) -> Router {
         .route("/", get(home))
         .route("/step/{n}", get(step))
         .route(
+            "/scene/country.json",
+            get(|| async {
+                static C: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+                let body = C.get_or_init(|| deck::country().to_string()).as_str();
+                ([(header::CONTENT_TYPE, "application/json")], body).into_response()
+            }),
+        )
+        .route(
             "/scene/corridor.json",
             get(|| async { json(deck::corridor()) }),
         )
