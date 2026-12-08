@@ -1,0 +1,39 @@
+{
+  "proof": "H11 · E39 stream catchments, version 1: do stream sediments find the gold, and does the catchment of the strongest one hold it? Scored on the 200 simulated licences of H8 (docs/JOURNEY.md, J3, S4b)",
+  "frozen_on": "2026-12-08",
+  "frozen_at_commit": "36d13e2",
+  "seen_before_freeze": "The H8, H10 and clay pre-registrations and results. The new valley terrain: a map of the sample district's drainage (seed 2) and pit counts over all 200 districts, with no gold shown. The E39 engine against Esri's worked grid. E39 has not run on any stream table.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), with the valley terrain of commit 36d13e2",
+  "field": {
+    "sites": "Candidates in this order: each channel's second point (100 m above its mouth or junction), channels in the district's order; then each trunk's points from 500 m above its mouth, every 400 m. A candidate is taken when it is outside the reserve and at least 300 m from every site already taken, up to 20 sites",
+    "truth_catchment": "D8 on the true surface sampled at the centres of a 25 m grid, pits filled (E39's own fill). Each site sits on the grid cell of greatest flow within one cell of it",
+    "gold": "au_ppb = (2 x lognormal(sigma 0.5) + E) x lognormal(sigma 0.4), where E is the mean, over the site's whole catchment, of the shoots' part of the soil gold at each cell centre: the soil formula without its background noise. Hawkes (1976): sediment metal is the area-weighted mean of the soil metal upstream",
+    "stream_table": "sample_id, x, y, au_ppb, one row per site, 0.1 ppb",
+    "dem_table": "x, y, z on a 30 m grid with cell centres from 15 m: the true surface plus correlated error, sd 2 m (normal noise per cell, averaged over the 5 x 5 cells around it, times 10), 0.1 m"
+  },
+  "rules": {
+    "input": "The stream table's rows with a position and positive au_ppb, and the dem table read as a regular grid. Without both, E39 does not run",
+    "terrain": "Fill pits (priority flood with a small step), D8 directions, flow accumulation",
+    "snap": "Each sample moves to the DEM cell of greatest flow within 2 cells (60 m)",
+    "threshold": "z = (ln au - median) / (1.4826 x MAD) over all stream samples, one domain: catchments cross rock units. A sample is anomalous when z > 2. No shuffle test: a licence has too few stream samples for one",
+    "sub_catchment": "The DEM cells whose flow reaches a sample before any other sample",
+    "follow_up": "The anomalous sample with the highest z. Its sub-catchment is where to take soil next. No anomalous sample: no stream signal",
+    "source_size": "Hawkes: source area = catchment area x (au - background) / (source grade - background), background the median stream gold, source grade 100 ppb gold in soil. Shown for each anomalous sample",
+    "deck": "The tenement page shows a streams card: the catchment map, each sample's catchment area, gold, z and source size, and the sub-catchment to follow up. It does not change the targets"
+  },
+  "report": {
+    "signal_gold": "Gold districts with an anomalous stream sample / gold districts, with a Wilson 95% interval",
+    "located": "Gold districts whose follow-up sub-catchment holds a DEM cell centre within 50 m (in plan) of a shoot's footprint, as H8 defines it / gold districts",
+    "chance_located": "Over gold districts with a signal: the mean share of their samples' sub-catchments that hold a footprint by the same test. What picking a sub-catchment at random would give",
+    "false_alarm": "Barren districts with an anomalous stream sample / barren districts. With about 15 samples and a z > 2 rule, expect a high rate: this measures it",
+    "follow_up_km2": "The median area of the follow-up sub-catchment",
+    "sites": "The median number of stream samples per district"
+  },
+  "shared_with_the_deck": [
+    "Every channel is a real stream the crew can find, and every site sits on one",
+    "The DEM error is unbiased and smooth. A real 30 m DEM under rainforest reads the canopy top, metres to tens of metres above the ground, and misplaces small streams",
+    "Gold reaches the stream in exact proportion to the area upstream. Real stream gold is dominated by a few particles (the nugget effect), and fine sediment is sorted by the flow",
+    "The background between catchments is independent noise; real catchments differ by rock"
+  ]
+}
