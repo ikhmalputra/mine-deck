@@ -210,6 +210,14 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   the bar for a discovery. Next: ten holes at 50 m spacing."
 - **Gate:** discovery goes to resource drilling. Otherwise: the next target, or drop.
 - **How we know:** the early batches of the Selinsing replay (Proof A), and the sample district.
+- **E40 and E41 result (H12):** E40 plans four holes on the next target, one on each of four
+  sections 80 m apart, aimed to cut the mapped shear 80 m down (about 560 m). E41 calls a
+  discovery when an intercept at the break-even cut-off (0.46 g/t at the Processing defaults)
+  reaches 10 gram-metres. On the 200 sample districts the fence finds the gold in 86 of 87
+  licences whose first target is right, and in 86 of the 97 with a first target. Lab noise never
+  changed a call. The world is kind: every shear is mapped and none is a barren look-alike, so 89%
+  is the top of the range. E40 plans only where a structure is mapped; the deck has no structure
+  table for a company's own ground yet. The REE auger grid waits for the REE target ranking.
 
 ### J6 · Resource drilling
 
@@ -366,7 +374,7 @@ commodities in the same slice.
 | S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
-| S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |
+| S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12) | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |

@@ -38,6 +38,7 @@ mod replay_page;
 mod route_page;
 mod sample;
 mod scene;
+mod scout;
 mod soil_signal;
 mod space;
 mod spot;
@@ -156,6 +157,18 @@ async fn soil_signal_proof() -> Html<String> {
         "How we know",
         false,
         soil_signal::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn scout_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Scout drilling",
+        "How we know",
+        false,
+        scout::page(),
     );
     Html(page.into_string())
 }
@@ -592,6 +605,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/ree-score", get(ree_score_proof))
         .route("/engines/soil-signal", get(soil_signal_proof))
         .route("/engines/stream-catchments", get(streams_proof))
+        .route("/engines/scout", get(scout_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))

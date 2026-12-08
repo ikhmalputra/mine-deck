@@ -47,7 +47,7 @@ pub const TABLES: [&str; 10] = [
 
 /// A measurement stream for one kind of request, so one survey's noise does
 /// not move with another's.
-fn stream(d: &District, kind: u64) -> SplitMix64 {
+pub(crate) fn stream(d: &District, kind: u64) -> SplitMix64 {
     SplitMix64::new(d.seed.wrapping_mul(1_000_003) ^ kind)
 }
 
@@ -599,7 +599,7 @@ pub mod score {
     use serde_json::json;
 
     /// A hit: the first target within this distance of a shoot's footprint, m.
-    const HIT_M: f64 = 200.0;
+    pub(crate) const HIT_M: f64 = 200.0;
 
     /// The scored seeds.
     pub const SEEDS: std::ops::RangeInclusive<u64> = 1..=200;

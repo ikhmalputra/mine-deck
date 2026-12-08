@@ -21,6 +21,8 @@ pub struct Settings {
     pub offset: f64,
     pub width: f64,
     pub icut: f64,
+    /// The discovery bar, g·m.
+    pub bar: f64,
     pub cutoff: f64,
     pub density: f64,
     pub density_sd: f64,
@@ -36,6 +38,7 @@ impl Settings {
             offset: g("offset", 0.0),
             width: g("width", 60.0).clamp(10.0, 400.0),
             icut: g("icut", 0.5).max(0.0),
+            bar: g("bar", crate::scout::BAR).max(0.0),
             cutoff: g("cutoff", 0.5).max(0.0),
             density: g("density", 2.6).max(0.5),
             density_sd: g("density_sd", 0.08).max(0.0),
@@ -483,6 +486,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         }
                         p.small.muted { (ints.len()) " intercepts. Up to 2 m of internal waste, at least 2 m long." }
                     }
+                    h3 { "Discovery test" }
+                    (slider("bar", "Discovery bar", s.bar, 2.0, 50.0, 1.0, "g·m"))
+                    div.out #ex-disc { (crate::scout::test_card(p, &d, &m, s.bar)) }
                 }
                 div.card {
                     h2 { "How wide the range is" }
@@ -906,6 +912,16 @@ mod tests {
         assert_eq!(about(1_254_000.0), "1,300,000");
         assert_eq!(about(87.0), "87");
         assert_eq!(about(0.0), "0");
+    }
+
+    #[test]
+    fn the_discovery_bar_follows_its_slider() {
+        let p = Project::demo();
+        assert!(page(&p, &q(&[]))
+            .into_string()
+            .contains("a discovery. Next"));
+        let h = page(&p, &q(&[("bar", "1000000")])).into_string();
+        assert!(h.contains("no discovery yet"));
     }
 
     #[test]

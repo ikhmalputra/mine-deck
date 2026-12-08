@@ -60,7 +60,8 @@ pub struct Hole {
     pub collar_only: bool,
 }
 
-fn direction(azimuth: f64, dip: f64) -> [f64; 3] {
+/// Unit vector down a straight hole (east, north, up).
+pub fn direction(azimuth: f64, dip: f64) -> [f64; 3] {
     let (a, d) = (azimuth.to_radians(), dip.to_radians());
     [d.cos() * a.sin(), d.cos() * a.cos(), d.sin()]
 }

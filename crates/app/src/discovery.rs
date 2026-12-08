@@ -536,6 +536,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         }
                         @if let Some(f) = &r.soil { (crate::soil_signal::card(f)) }
                         @if let Some(f) = crate::streams::found(p) { (crate::streams::card(&f)) }
+                        @if let (Some(t), false) = (next, r.quiet()) { (crate::scout::plan_card(p, t.rank, (t.x, t.y))) }
                     }
                     (tool(1, "Say how much each clue counts", "Move a slider and the map, the targets and the answer change together.", html! {
                         @for ((key, label, about), w) in LAYERS.iter().zip(s.weights) {
@@ -743,6 +744,8 @@ mod tests {
         // as in most gold districts of H11.
         assert!(h.contains("Stream catchments (E39)"), "no card");
         assert!(h.contains("No stream sample is above the threshold"));
+        // The drill plan is for the target the headline names.
+        assert!(h.contains(&format!("Drill plan for T{} (E40)", best.rank)));
     }
 
     /// H8 found the page names a target on every barren licence; E38 lets it stop.

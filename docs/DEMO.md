@@ -42,8 +42,8 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J4.2 | The stage gate: the next stage's cost and its chance to pay | — | `stage gate` | missing |
 | J5.1 | A new company's Exploration says what to load first | `/exploration` | `No drill holes yet` | real |
 | J5.2 | The first holes and their intercepts | `/exploration` | `Significant intercepts` | synthetic |
-| J5.3 | The drill planner for the first target | — | `drill plan` | missing |
-| J5.4 | The discovery test on the first intercepts | — | `discovery test` | missing |
+| J5.3 | The drill planner for the next target | `/discovery?place=tenement` | `Drill plan for T` | synthetic |
+| J5.4 | The discovery test on the first intercepts | `/exploration` | `That reaches the 10 g·m bar: a discovery` | synthetic |
 | J5.5 | A rig hole streams MWD | — | `MWD` | missing |
 | J6.1 | The deposit with its range | `/exploration` | `How wide the range is` | synthetic |
 | J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | synthetic |
@@ -69,3 +69,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H9 | The rare-earth score against JMG's follow-up sites and state areas | `/engines/ree-score` | `JMG's own areas` | real |
 | H10 | E38 tells a gold signal in soil from noise on the 200 sample districts | `/engines/soil-signal` | `Soil anomalies: signal or noise` | real |
 | H11 | E39 stream samples on the 200 sample districts: signal, follow-up and false alarms | `/engines/stream-catchments` | `Stream catchments: do streams lead to the gold` | real |
+| H12 | E40 scout fence and E41 discovery test on the 200 sample districts | `/engines/scout` | `Scout drilling: do four holes find the gold` | real |
