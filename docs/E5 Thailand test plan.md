@@ -1,6 +1,26 @@
 # E5: test the gold model on Thai ground of the same type (plan)
 
-Status: proposed on 8 December 2026. Not started. It needs Ikhmal's OK.
+Status: stopped at the step 0 gate on 8 December 2026. The result is below; steps 1 to 4 are not
+done.
+
+## Result of step 0
+
+- The DMR layer `MIN_OCC` is listed on data.dmr.go.th as dataset `minocc` under Creative
+  Commons Attribution. Its 237 gold points were read on 8 December 2026.
+- Points within 6 km merge into centres, and centres within 25 km form groups, as in E5. Counted
+  as an upper bound, with every point in a zone taken as the right type:
+
+| Zone (provinces) | Points | Centres | Groups |
+| --- | --- | --- | --- |
+| Sa Kaeo–Chanthaburi (Sa Kaeo, Prachinburi, Chachoengsao, Chanthaburi, Rayong) | 20 | 12 | 4 |
+| Nan–Uttaradit (Phrae; Nan and Uttaradit have none) | 35 | 6 | 1 |
+| Inthanon (Chiang Mai, Lamphun, Mae Hong Son) | 10 | 5 | 4 |
+| All of Thailand, any type | 237 | 94 | 24 |
+
+- No candidate zone reaches 10 groups, even before the typing drops any point. The zones sit on
+  different sutures, so they cannot be added together. The gate fails, and the typing is not
+  needed.
+- The stop is recorded on the E5 page. A stronger E5 test needs survey data that is not public.
 
 ## Why
 

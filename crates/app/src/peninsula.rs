@@ -616,6 +616,9 @@ pub fn section() -> Markup {
                         "Distance to the suture and north–south grain were added on 7 December 2026, with the pass mark fixed first: 8 of 20 hidden sites in the best 20%, up from 5. The result is exactly on the pass mark. The line is only good to about "
                         (format!("{SUTURE_ERROR_KM:.0}")) " km, and moved that far the count runs from " (m.moved.0) " to " (m.moved.1) "."
                     }
+                    p.small.muted {
+                        "Can open data make this test stronger? Checked on 8 December 2026: more Malaysian gold place names (GSM papers, GeoNames) all fall in groups the test already has. Thailand's open gold points (DMR, 237, CC BY) hold at most 4 independent groups on any belt that may continue the Bentong–Raub suture, too few for a fair test. A stronger test needs survey data that is not public."
+                    }
                 }
                 div {
                     h3 { "Sabah and Sarawak: scored, not trained" }
