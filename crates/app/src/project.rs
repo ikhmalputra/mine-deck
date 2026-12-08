@@ -66,6 +66,7 @@ impl Method {
 }
 
 /// One hole, read from the tables.
+#[derive(Clone)]
 pub struct HoleData {
     pub id: String,
     pub collar: Xyz,
@@ -438,7 +439,13 @@ impl Project {
     }
 }
 
-fn build_model(d: &Drilling, method: Method) -> Model {
+pub(crate) fn build_model(d: &Drilling, method: Method) -> Model {
+    build_model_with(d, method, None)
+}
+
+/// The block model, on `fixed` instead of the fitted variogram when given:
+/// how a what-if adds samples without refitting on predicted grades.
+pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Variogram>) -> Model {
     let mut composites = Vec::new();
     let mut hole_of = Vec::new();
     for (hi, h) in d.holes.iter().enumerate() {
@@ -513,7 +520,7 @@ fn build_model(d: &Drilling, method: Method) -> Model {
     // azimuth with the longest range). A geologist can still overrule it per
     // domain; the deck shows every direction so they can.
     let aniso = kriging::fit_anisotropic(&composites, LAG, N_LAGS);
-    let variogram = aniso.model;
+    let variogram = fixed.unwrap_or(aniso.model);
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
     let (grades, variance, pass, support) = match method {

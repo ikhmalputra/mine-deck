@@ -20,6 +20,7 @@ mod field;
 mod fleet_page;
 mod holes;
 mod home;
+mod infill;
 mod journey;
 mod layout;
 mod live;
@@ -157,6 +158,18 @@ async fn soil_signal_proof() -> Html<String> {
         "How we know",
         false,
         soil_signal::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn infill_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "The next five holes",
+        "How we know",
+        false,
+        infill::page(),
     );
     Html(page.into_string())
 }
@@ -606,6 +619,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/soil-signal", get(soil_signal_proof))
         .route("/engines/stream-catchments", get(streams_proof))
         .route("/engines/scout", get(scout_proof))
+        .route("/engines/infill", get(infill_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))

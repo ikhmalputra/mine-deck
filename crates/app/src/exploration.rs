@@ -216,7 +216,7 @@ pub(crate) fn planned_path(pl: &Planned, z0: f64, step: f64) -> Vec<(f64, f64, f
     out
 }
 
-fn block_at(m: &Model, x: f64, y: f64, z: f64) -> Option<f64> {
+pub(crate) fn block_at(m: &Model, x: f64, y: f64, z: f64) -> Option<f64> {
     let b = &m.blocks;
     let i = ((x - b.x0) / b.dx).floor();
     let j = ((y - b.y0) / b.dy).floor();

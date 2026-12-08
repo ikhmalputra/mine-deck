@@ -47,7 +47,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J5.5 | A rig hole streams MWD | — | `MWD` | missing |
 | J6.1 | The deposit with its range | `/exploration` | `How wide the range is` | synthetic |
 | J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | synthetic |
-| J6.3 | The next five holes, and when to stop | — | `next five holes` | missing |
+| J6.3 | The next five holes, and when to stop | `/exploration/classes` | `The next five holes` | synthetic |
 | J6.4 | Domains, top-cut and density | — | `top-cut` | missing |
 | J7.1 | A new company's Processing says what to test first | `/processing` | `No test work yet` | real |
 | J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | synthetic |
@@ -70,3 +70,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H10 | E38 tells a gold signal in soil from noise on the 200 sample districts | `/engines/soil-signal` | `Soil anomalies: signal or noise` | real |
 | H11 | E39 stream samples on the 200 sample districts: signal, follow-up and false alarms | `/engines/stream-catchments` | `Stream catchments: do streams lead to the gold` | real |
 | H12 | E40 scout fence and E41 discovery test on the 200 sample districts | `/engines/scout` | `Scout drilling: do four holes find the gold` | real |
+| H13 | The next five holes against five at random on the 200 sample districts | `/engines/infill` | `The next five holes: do they teach the most` | real |

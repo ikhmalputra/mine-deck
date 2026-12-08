@@ -620,7 +620,12 @@ pub mod score {
 
     /// True gold above cut-off in the estimated blocks: each block's grade is the
     /// mean of 4 × 4 × 2 points.
-    fn true_metal(d: &District, m: &crate::project::Model, cutoff: f64, density: f64) -> f64 {
+    pub(crate) fn true_metal(
+        d: &District,
+        m: &crate::project::Model,
+        cutoff: f64,
+        density: f64,
+    ) -> f64 {
         let b = &m.blocks;
         let mut metal = 0.0;
         for (n, g) in m.grades.iter().enumerate() {

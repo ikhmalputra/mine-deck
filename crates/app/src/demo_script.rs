@@ -248,6 +248,7 @@ fn every_page_loads_for_a_new_company_and_on_the_sample() {
         "/engines/soil-signal",
         "/engines/stream-catchments",
         "/engines/scout",
+        "/engines/infill",
         "/field-plan.csv?c=gold",
         "/field-plan.gpx?c=ree",
         "/discovery",

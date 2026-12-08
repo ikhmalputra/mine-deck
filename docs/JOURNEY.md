@@ -241,6 +241,14 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **How we know:** Proof C (twins: VOI against a regular grid), the Selinsing replay, and kriging
   against GSLIB.
 - **Limits:** this is not a code-compliant resource. A Competent Person signs that.
+- **Next five holes result (H13):** the resource classes page shows the five plan columns with
+  the most gold at stake, the share of today's Inferred gold they would turn Indicated, and E7's
+  value of the batch against its cost. On 87 sample districts the forecast holds (23% forecast,
+  23% after drilling), but the holes make the ounces less accurate: median error 18% against 12%
+  with no new holes, and they beat five random holes in 16 of 87. They go to the shoot's edges,
+  where a 3 to 6 m vein in 20 m blocks spreads new high grades into poorer blocks. The card says
+  so. E42 needs a vein domain, and H13 is its yardstick. E11's save and open is in; S6a needs no
+  more of the block store.
 
 ### J7 · Metallurgical test work
 
@@ -379,7 +387,7 @@ commodities in the same slice.
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
-| S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
+| S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13) | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
 

@@ -803,7 +803,7 @@ pub(crate) fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route:
 
 /// Step 5 values the plant step 4 picks: its recovery, and its costs and
 /// payability against the gravity + CIL plant the gold page models.
-fn valued_route(p: &Project) -> (Option<route::Verdict>, processing::Settings) {
+pub(crate) fn valued_route(p: &Project) -> (Option<route::Verdict>, processing::Settings) {
     let mut gs = processing::Settings::for_project(p, &p.saved("gold"));
     let v = routes(p).2.into_iter().find(|v| v.excluded.is_none());
     if let Some(v) = &v {

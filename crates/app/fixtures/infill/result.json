@@ -1,0 +1,24 @@
+{
+  "deck_beats_none": {
+    "hi": 0.304,
+    "k": 18,
+    "lo": 0.135,
+    "n": 87
+  },
+  "deck_beats_random": {
+    "hi": 0.278,
+    "k": 16,
+    "lo": 0.116,
+    "n": 87
+  },
+  "districts": 200,
+  "error_deck": 0.177,
+  "error_none": 0.122,
+  "error_random": 0.12,
+  "meaning": "The forecast holds: the deck says its five holes turn 23% of today's Inferred gold Indicated, and after they are drilled it is 23% (median gap 8 points). The holes do not make the ounces more accurate. They make them less: the median error goes from 12% with no new holes to 18%, while five random holes leave it at 12%. The deck's holes beat random ones in 16 of 87 licences. The deck sends holes to the edges of the shoot, where a 3 to 6 m vein estimated in 20 m blocks spreads the new high grades into poorer blocks. A vein domain (E42) is the usual cure; H13 is its yardstick.",
+  "preregistration_hash": "afa16c8779d337e4",
+  "upgrade_drilled": 0.23,
+  "upgrade_gap": 0.083,
+  "upgrade_predicted": 0.227,
+  "used": 87
+}

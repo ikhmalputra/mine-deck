@@ -326,6 +326,7 @@ pub fn classes_page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         p.small.muted { "Distance is from the middle of a block to the nearest sample in a hole. A block reached only by the wider second search is never better than Inferred." }
                         p.small.muted { "UNFC codes are from the CRIRSCO to UNFC bridging document of 2015; the 2025 update has not been checked. The deck proposes classes. Only a Competent Person classifies for public reporting. It does not test the prospects for economic extraction, use simulation spread, or smooth blocks into domains." }
                     }
+                    (crate::infill::card(p, s.cutoff, s.density, &r))
                 }
             }
         }
