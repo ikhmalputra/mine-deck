@@ -20,7 +20,7 @@ use serde_json::{json, Value};
 use crate::discovery::{self, GRID, LAYERS};
 use crate::project::Project;
 use crate::store::num;
-use crate::{data, demo, processing};
+use crate::{data, processing};
 
 fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
@@ -108,11 +108,9 @@ pub const SEED: u64 = 7;
 
 /// The mapped rock unit at a point: the sample's map, or none for a company.
 pub fn rock_at(p: &Project, x: f64, y: f64) -> &'static str {
-    if p.demo {
-        demo::lithology(x, y)
-    } else {
-        "Unmapped"
-    }
+    p.district
+        .as_ref()
+        .map_or("Unmapped", |d| d.lithology(x, y))
 }
 
 pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
@@ -125,11 +123,9 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .map(|c| {
             let (x, y) = GRID.centre(c);
             // A company's ground has no surface or map until it loads one.
-            if p.demo {
-                (demo::surface(x, y) * 10.0).round() / 10.0
-            } else {
-                0.0
-            }
+            p.district
+                .as_ref()
+                .map_or(0.0, |d| (d.surface(x, y) * 10.0).round() / 10.0)
         })
         .collect();
     let rocks = [
@@ -173,11 +169,17 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         .iter()
         .map(|n| json!({ "rank": n.rank, "x": n.x, "y": n.y, "value": r3(n.value) }))
         .collect();
-    let shears: Vec<Value> = demo::shears()
+    let shears: Vec<Value> = p
+        .district
         .iter()
-        .filter(|_| p.demo)
-        .map(|s| json!({ "name": s.name, "a": [s.a.0, s.a.1], "b": [s.b.0, s.b.1] }))
+        .flat_map(|d| d.shears.iter())
+        .enumerate()
+        .map(|(k, s)| json!({ "name": format!("Shear {}", k + 1), "a": [s.a.0, s.a.1], "b": [s.b.0, s.b.1] }))
         .collect();
+    let nogo: Vec<[f64; 2]> = match (&p.district, s.nogo) {
+        (Some(d), true) => d.reserve.iter().map(|(x, y)| [*x, *y]).collect(),
+        _ => Vec::new(),
+    };
     json!({
         "grid": { "nx": GRID.nx, "ny": GRID.ny, "x0": GRID.x0, "y0": GRID.y0, "cell": GRID.cell },
         "terrain": terrain,
@@ -196,7 +198,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         "soil": r.ev.soil_points.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "collars": collars.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "shears": shears,
-        "nogo": if s.nogo && p.demo { demo::NO_GO.iter().map(|(x, y)| [*x, *y]).collect::<Vec<_>>() } else { Vec::new() },
+        "nogo": nogo,
     })
 }
 

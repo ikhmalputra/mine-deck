@@ -32,8 +32,8 @@ Every live view is drawn by one small WebGL renderer written for the app (`stage
 sky lighting, shadows, haze, forested hills and valleys around every site, a benched pit, an x-ray
 pass for the orebody), with the
 same HUD: caption, KPI tiles, legend, timeline and a slide-in Adjust drawer.
-See [`docs/CENTRES.md`](docs/CENTRES.md). It starts as a new company with no data. An invented
-sample tenement, labelled as such, is one click away. Real mines (Selinsing and others) are proof
+See [`docs/CENTRES.md`](docs/CENTRES.md). It starts as a new company with no data. A sample
+district, simulated with a hidden answer and scored (H8), is one click away. Real mines (Selinsing and others) are proof
 under "How we know". The path it follows is [`docs/JOURNEY.md`](docs/JOURNEY.md).
 
 ## Status

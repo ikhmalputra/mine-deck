@@ -210,7 +210,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                     }
                 }
                 h2 { "See what comes after sampling" }
-                p { "The sample tenement shows the next four steps, to a value and a mine route, on an invented deposit." }
+                p { "The sample district shows the next four steps, to a value and a mine route, on simulated ground with a hidden answer." }
                 div.actions { (sample_button(if ree { "/?c=ree" } else { "/" })) }
             }
         }
@@ -228,12 +228,12 @@ fn not_yet(p: &Project, q: &HashMap<String, String>, tables: &[&str]) -> bool {
     !p.demo && q.is_empty() && !tables.iter().any(|t| p.is_yours(t))
 }
 
-/// A button that opens the sample tenement and comes back to `to`.
+/// A button that opens the sample district and comes back to `to`.
 pub fn sample_button(to: &str) -> Markup {
     html! {
         form.inline method="post" action="/sample" {
             input type="hidden" name="to" value=(to);
-            button { "Try the sample tenement" }
+            button { "Try the sample district" }
         }
     }
 }
@@ -425,7 +425,7 @@ mod tests {
     fn the_sample_and_your_data_show_the_five_steps() {
         let h = crate::journey::page(&Project::demo(), &q(&[])).into_string();
         assert!(h.contains("Is it worth it"), "{h}");
-        assert!(h.contains("an invented deposit that is not at that spot"));
+        assert!(h.contains("a simulated district that is not at that spot"));
         assert!(h.contains("action=\"/company\""));
         let h = crate::journey::page(&with_own(&["soil"]), &q(&[])).into_string();
         assert!(h.contains("Is it worth it") && h.contains("Your five steps"));
@@ -434,13 +434,13 @@ mod tests {
         }
     }
 
-    /// The 3-D view names the sample as invented and the company's as its own.
+    /// The 3-D view names the sample as simulated and the company's as its own.
     #[test]
     fn the_3d_view_says_whose_data_it_is() {
         let label = |p: &Project| exploration(p, &q(&[])).into_string();
-        assert!(label(&Project::demo()).contains("Demo data: invented deposit"));
+        assert!(label(&Project::demo()).contains("Sample district: simulated holes"));
         let own = label(&with_own(&["collars", "assays"]));
-        assert!(own.contains("Your data") && !own.contains("Demo data"));
+        assert!(own.contains("Your data") && !own.contains("Sample district"));
     }
 
     #[test]

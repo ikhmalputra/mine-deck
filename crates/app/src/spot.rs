@@ -9,7 +9,7 @@ use mine_deck_engines::{estimate, prospectivity};
 use crate::discovery::{self, GRID, LAYERS};
 use crate::peninsula::{self, CELL, LAT1, LON0};
 use crate::project::Project;
-use crate::{demo, journey, live, states};
+use crate::{journey, live, states};
 
 /// Ground this close (km) to a listed site is that site's ground (`build.py` MERGE_KM).
 const LISTED_KM: f64 = 6.0;
@@ -244,7 +244,7 @@ pub fn tenement(p: &Project, q: &HashMap<String, String>, x: f64, y: f64) -> Opt
         })
         .fold(f64::INFINITY, f64::min);
 
-    let reserve = s.nogo && p.demo && demo::in_polygon(&demo::NO_GO, x, y);
+    let reserve = s.nogo && p.district.as_ref().is_some_and(|d| d.in_reserve(x, y));
     let sample_here = r.next.iter().any(|n| (n.x - x).hypot(n.y - y) < 100.0);
     let action = if reserve {
         "Keep out: forest reserve. It scores zero while that box is ticked."
@@ -283,6 +283,7 @@ pub fn tenement(p: &Project, q: &HashMap<String, String>, x: f64, y: f64) -> Opt
 mod tests {
     use super::*;
     use crate::peninsula::{self, Cell};
+    use mine_deck_engines::prospectivity::Target;
 
     fn card_of(pick: impl Fn(usize, &Cell) -> bool) -> String {
         let m = peninsula::model();
@@ -363,24 +364,49 @@ mod tests {
             .into_string()
     }
 
+    /// The sample's ranked targets, and whether a hole has tested each.
+    fn targets() -> Vec<(Target, bool)> {
+        let p = Project::demo();
+        let r = crate::discovery::run(&p, &crate::discovery::Settings::from(&HashMap::new()))
+            .expect("a map");
+        let holes = crate::discovery::collars(&p);
+        r.targets
+            .into_iter()
+            .map(|t| {
+                let tested = crate::discovery::tested(&holes, t.x, t.y);
+                (t, tested)
+            })
+            .collect()
+    }
+
     #[test]
     fn a_drilled_target_shows_what_was_found_and_the_way_down() {
-        // T2 of the demo tenement sits over the deposit.
-        let h = tenement_card(1625.0, 1275.0, &[]);
-        assert!(h.contains("T2") && h.contains("Soil gold"), "{h}");
+        // The sample's holes went to its first target.
+        let (t, _) = targets()
+            .into_iter()
+            .find(|(_, tested)| *tested)
+            .expect("a drilled target");
+        let h = tenement_card(t.x, t.y, &[]);
+        let name = format!("T{}", t.rank);
+        assert!(h.contains(&name) && h.contains("Soil gold"), "{h}");
         assert!(h.contains("within 300 m") && h.contains("g/t"), "{h}");
         assert!(h.contains("Already drilled"), "{h}");
-        assert!(
-            h.contains("href=\"/exploration?at=1625,1275&amp;from=T2\""),
-            "{h}"
+        let link = format!(
+            "href=\"/exploration?at={:.0},{:.0}&amp;from={name}\"",
+            t.x, t.y
         );
+        assert!(h.contains(&link), "{link} in {h}");
     }
 
     #[test]
     fn an_untested_target_has_no_deposit_to_dive_into() {
-        let h = tenement_card(2875.0, 1025.0, &[]);
+        let (t, _) = targets()
+            .into_iter()
+            .find(|(t, tested)| !tested && t.p_top >= 0.5)
+            .expect("an untested target");
+        let h = tenement_card(t.x, t.y, &[]);
         assert!(
-            h.contains("T3") && h.contains("no hole within 300 m"),
+            h.contains(&format!("T{}", t.rank)) && h.contains("no hole within 300 m"),
             "{h}"
         );
         assert!(h.contains("Plan a first hole"), "{h}");
@@ -389,14 +415,36 @@ mod tests {
 
     #[test]
     fn the_forest_reserve_and_the_weights_are_honoured() {
-        let n = crate::demo::NO_GO.len() as f64;
-        let (x, y) = crate::demo::NO_GO
+        // The sample has no reserve, so use the first scored district that has one.
+        let p = (1..)
+            .map(|k| crate::sample::project(k).0)
+            .find(|p| !p.district.as_ref().unwrap().reserve.is_empty())
+            .expect("a district with a reserve");
+        let reserve = &p.district.as_ref().unwrap().reserve;
+        let n = reserve.len() as f64;
+        let (x, y) = reserve
             .iter()
             .fold((0.0, 0.0), |a, p| (a.0 + p.0 / n, a.1 + p.1 / n));
-        assert!(tenement_card(x, y, &[]).contains("Keep out"));
-        assert!(!tenement_card(x, y, &[("nogo", "off")]).contains("Keep out"));
+        let card = |q: &[(&str, &str)]| {
+            let q = q
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            tenement(&p, &q, x, y).expect("a card").into_string()
+        };
+        assert!(card(&[]).contains("Keep out"));
+        assert!(!card(&[("nogo", "off")]).contains("Keep out"));
+        // The map closes the reserve: no score, so no target, inside it.
+        let r = crate::discovery::run(&p, &crate::discovery::Settings::from(&HashMap::new()))
+            .expect("a map");
+        let g = crate::discovery::GRID;
+        let c = ((y - g.y0) / g.cell) as usize * g.nx + ((x - g.x0) / g.cell) as usize;
+        assert_eq!(r.map.mean[c], 0.0);
+        let d = p.district.as_ref().unwrap();
+        assert!(r.targets.iter().all(|t| !d.in_reserve(t.x, t.y)));
         // A clue weighted zero, with no doubt about it, adds nothing.
-        let h = tenement_card(1625.0, 1275.0, &[("w_soil", "0"), ("sd", "0")]);
+        let (t, _) = targets()[0].clone();
+        let h = tenement_card(t.x, t.y, &[("w_soil", "0"), ("sd", "0")]);
         assert!(h.contains("+0.00"), "{h}");
         assert!(tenement(&Project::demo(), &HashMap::new(), -10.0, 100.0).is_none());
         assert!(tenement(&Project::demo(), &HashMap::new(), f64::NAN, 100.0).is_none());

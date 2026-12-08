@@ -270,6 +270,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let f = s.fe;
     let (ne, ns) = stages(&s, data.as_deref());
     html! {
+        @if p.demo && !p.is_yours(TABLE) {
+            p.note { b { "Demo, invented. " } "The sample district's rare-earth clay is invented until the district grows rare earths (slice S2b)." }
+        }
         (sx_hero())
         form.live action="/processing" {
             input type="hidden" name="tab" value="ree";

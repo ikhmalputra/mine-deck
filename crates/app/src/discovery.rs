@@ -5,10 +5,9 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::hvsr;
 use mine_deck_engines::prospectivity::{self, Grid, Layer, Map, NextSample, Target};
+use mine_deck_engines::{district, hvsr};
 
-use crate::demo;
 use crate::layout::{badge, slider};
 use crate::project::Project;
 use crate::space::{key, space, tool, trust, Space};
@@ -56,7 +55,7 @@ pub const LAYERS: [(&str, &str, &str); 6] = [
     (
         "magnetics",
         "Magnetic low",
-        "Demagnetised ground, where fluids altered the rock (your survey from the geophysics table, kind mag, when loaded; otherwise the demo field)",
+        "Demagnetised ground, where fluids altered the rock (geophysics table, kind mag); flat until a survey is loaded",
     ),
     (
         "ip",
@@ -82,6 +81,16 @@ impl Settings {
             nogo: q.get("nogo").is_none_or(|v| v != "off"),
             top_pct: g("top", 5.0).clamp(1.0, 30.0),
         }
+    }
+}
+
+/// How favourable each rock unit is for orogenic gold, 0–1 (geologist's call).
+pub fn rock_favourability(unit: &str) -> f64 {
+    match unit {
+        "Metasediment" => 0.85,
+        "Volcanics" => 0.65,
+        "Alluvium" => 0.35,
+        _ => 0.15,
     }
 }
 
@@ -191,9 +200,9 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
             }
         }
     }
-    // The shears, rock units, fallback magnetics and no-go zone belong to the
-    // sample tenement: a company's ground never gets them.
-    let demo_ground = p.demo;
+    // The shears, rock units and reserve come from the sample district's map:
+    // a company's ground never gets them.
+    let map = p.district.as_ref();
     let flat = || vec![0.5; GRID.len()];
     let au_grid = interpolate(&au);
     let covered: Vec<bool> = au_grid.iter().map(Option::is_some).collect();
@@ -201,52 +210,41 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
     let mut values: Vec<Vec<f64>> = vec![
         anomaly(&au_grid),
         anomaly(&interpolate(&ars)),
-        if demo_ground {
-            (0..GRID.len())
+        match map {
+            Some(d) => (0..GRID.len())
                 .map(|c| {
                     let (x, y) = GRID.centre(c);
-                    let d = demo::shears()
+                    let near = d
+                        .shears
                         .iter()
                         .map(|s| s.trace_distance(x, y))
                         .fold(f64::INFINITY, f64::min);
-                    (-d / 300.0).exp()
+                    (-near / 300.0).exp()
                 })
-                .collect()
-        } else {
-            flat()
+                .collect(),
+            None => flat(),
         },
-        if demo_ground {
-            (0..GRID.len())
+        match map {
+            Some(d) => (0..GRID.len())
                 .map(|c| {
                     let (x, y) = GRID.centre(c);
-                    demo::rock_favourability(demo::lithology(x, y))
+                    rock_favourability(d.lithology(x, y))
                 })
-                .collect()
-        } else {
-            flat()
+                .collect(),
+            None => flat(),
         },
-        {
-            let mag = survey(p, "mag");
-            let m: Vec<Option<f64>> = if mag.is_empty() && !demo_ground {
-                vec![None; GRID.len()]
-            } else if mag.is_empty() {
-                (0..GRID.len())
-                    .map(|c| {
-                        let (x, y) = GRID.centre(c);
-                        Some(-demo::magnetics(x, y))
-                    })
-                    .collect()
-            } else {
-                idw(&mag).into_iter().map(|v| v.map(|v| -v)).collect()
-            };
-            ranked(&m)
-        },
+        ranked(
+            &idw(&survey(p, "mag"))
+                .into_iter()
+                .map(|v| v.map(|v| -v))
+                .collect::<Vec<_>>(),
+        ),
         ranked(&idw(&survey(p, "ip"))),
     ];
-    if s.nogo && demo_ground {
+    if let (true, Some(d)) = (s.nogo, map) {
         for c in 0..GRID.len() {
             let (x, y) = GRID.centre(c);
-            if demo::in_polygon(&demo::NO_GO, x, y) {
+            if d.in_reserve(x, y) {
                 for v in values.iter_mut() {
                     v[c] = 0.0;
                 }
@@ -439,13 +437,13 @@ pub fn tested(collars: &[(f64, f64)], x: f64, y: f64) -> bool {
 }
 
 pub fn map_frame(w: f64) -> Frame {
-    Frame::fit(0.0, demo::WIDTH, 0.0, demo::HEIGHT, w, 34.0)
+    Frame::fit(0.0, district::WIDTH, 0.0, district::HEIGHT, w, 34.0)
 }
 
 /// The two places Discovery looks at: real Malaysia, and one tenement.
 fn places(p: &Project, tenement: bool) -> Markup {
     let name = if p.demo {
-        "Sample tenement"
+        "Sample district"
     } else {
         "Your tenement"
     };
@@ -486,7 +484,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let next = untested.iter().max_by(|a, b| a.score.total_cmp(&b.score));
     let sure = r.targets.iter().filter(|t| t.p_top >= 0.95).count();
     let source = if p.demo {
-        ("demo", "Demo data: invented tenement, not a real place")
+        ("synthetic", "Sample district: simulated, scored")
     } else {
         ("yours", "Your data")
     };
@@ -571,7 +569,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                                 tr {
                                     td { (t.rank) } td.n { (format!("{:.0}", t.x)) } td.n { (format!("{:.0}", t.y)) }
                                     td.n { (format!("{:.2}", t.score)) } td.n { (format!("{:.2}", t.sd)) } td.n { (format!("{:.0}%", t.p_top * 100.0)) }
-                                    td { (demo::lithology(t.x, t.y)) }
+                                    td { (crate::live::rock_at(p, t.x, t.y)) }
                                     td { @if tested(&collars, t.x, t.y) { span.pill.pass { "drilled" } } @else { span.pill.warn { "untested" } } }
                                 }
                             }
@@ -706,7 +704,7 @@ mod tests {
             .max_by(|a, b| a.score.total_cmp(&b.score))
             .expect("the demo has an untested target");
         let h = page(&p, &tenement()).into_string();
-        assert!(h.contains("data-view=\"tenement\"") && h.contains("Demo data"));
+        assert!(h.contains("data-view=\"tenement\"") && h.contains("Sample district: simulated"));
         // The headline names the same pin the map shows.
         let want = format!(
             "Test T{} next, at {:.0} E, {:.0} N",
@@ -723,7 +721,9 @@ mod tests {
         let err = |law: &mine_deck_engines::hvsr::Law| {
             r.stations
                 .iter()
-                .map(|&(x, y, f)| (law.depth(f) / demo::regolith_depth(x, y) - 1.0).abs())
+                .map(|&(x, y, f)| {
+                    (law.depth(f) / p.district.as_ref().unwrap().regolith_depth(x, y) - 1.0).abs()
+                })
                 .sum::<f64>()
                 / r.stations.len() as f64
         };

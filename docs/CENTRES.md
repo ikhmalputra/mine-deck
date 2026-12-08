@@ -23,12 +23,12 @@ and 10 have four question pages, linked from it (see *Operations questions* belo
 Until you load data, the Deck is one real place (`place.rs`): the spot to test next, with its
 latitude and longitude, its distance from a listed gold site, a close-up map with state names and
 a peninsula inset, how far to trust it, and the field plan. It shows no ounces and no value,
-because nothing has been sampled there. The five steps appear on the sample tenement and as soon
+because nothing has been sampled there. The five steps appear on the sample district and as soon
 as you load any table.
 
 The server holds two projects (`Desk` in `project.rs`): the company's own, which starts empty, and
-the sample tenement, which is invented. **Try the sample tenement** opens the sample, with the
-demo banner; **Back to your company** closes it. Every import goes to the company's project, so
+the sample district. **Try the sample district** opens the sample, with its banner; **Back to your
+company** closes it. Every import goes to the company's project, so
 no sample table mixes into a company's answers. **Start a new company** (Data centre) clears the
 company's project only.
 
@@ -37,8 +37,8 @@ company's project only.
 Discovery and Exploration share one screen (`space.rs`, drawn by `space.js`): the answer and how
 far to trust it on the left, numbered tools that each say what they do, one 3-D scene on the
 right, and the proof below under "How we know". The scene draws; every number comes from the Rust
-engines. A label on the scene says whether the data are real, demo or yours. Discovery has two
-places, kept apart because the demo tenement is invented and is not on the map of Malaysia.
+engines. A label on the scene says whether the data are real, sample or yours. Discovery has two
+places, kept apart because the sample district is simulated and is not on the map of Malaysia.
 
 **Click any spot** on either place (`spot.rs`, `/discovery/spot`) for a card: why it ranks as it
 does and what to do there. On the map the reasons are what each feature does to the odds against
@@ -77,7 +77,7 @@ Sarawak are scored but not trained on.
   geochemistry and mineral occurrence records are what would lift it; the engine retrains on
   them unchanged.
 
-**Demo tenement** (`?place=tenement`, `discovery.rs`, data from `/discovery/scene.json`). The
+**Tenement** (`?place=tenement`, `discovery.rs`, data from `/discovery/scene.json`). The
 headline names the strongest target no hole has tested. The tools:
 
 - Set the weight of each clue (soil gold, arsenic, shear, rock, magnetic low, IP), how unsure you
@@ -174,7 +174,7 @@ grade or by the release that announced it, with a replay of the three releases. 
 above, from the side or from the start; switches hide the picture, contour lines and planned holes. The engine test stays at
 `/exploration/replay`.
 
-The 3-D view below is for your own holes, and for the sample tenement. Your collars are in local metres with no grid reference, so the 3-D
+The 3-D view below is for your own holes, and for the sample district. Your collars are in local metres with no grid reference, so the 3-D
 view is not pinned to a map.
 
 The 3-D screen leads with the contained gold in words: the middle (P50) of the 500 realisations, with
@@ -358,7 +358,7 @@ Limits of E21 and E22:
 Until the company loads any of the four tables below, the page says "No mine yet": a new company
 reaches it after discovery. Under "How we know", `/operations?proof=selinsing` checks Selinsing's
 last reported quarter with E28 and says, for each step below, that public data cannot check it and
-which tables it needs. A setting or the sample tenement opens the steps.
+which tables it needs. A setting or the sample district opens the steps.
 
 One question, "is the mine delivering?", in three steps (`ops_page.rs`). Each gives an answer, how
 far to trust it, and the one thing to do next. The data are four tables, loaded as CSV in the Data
@@ -439,16 +439,25 @@ Every result carries a badge:
 - **assumption**: a number the user sets (recoveries, reagent rates, price, costs, royalty rate),
   or that nobody has measured yet (E32's rig and ground).
 
-## Demo data
+## The sample district
 
-Until real data is loaded, the app runs on an invented 4 × 3 km tenement in local metres
-(`crates/app/src/demo.rs`). Two north-east shear zones dip to the south-east. Shear A holds a
-drilled gold shoot (23 holes, 3,338 m, 1 m assays with standards, blanks and duplicates). Shear B
-holds a weaker, partly covered shoot that has not been drilled, which the Discovery centre should
-find. The lab data has planted problems to catch: contaminated blanks and a failed standard.
-Screens that use the demo show a "Demo data" banner; Discovery and the 3-D Exploration view carry
-the label on the scene instead. The Deck's one spot and the Selinsing screens in Exploration, Processing and Operations use
-public data only. No number from the demo is a real measurement.
+The sample is a simulated 4 × 3 km licence in local metres with a hidden answer (E45,
+`crates/engines/src/district.rs`). A seed makes the ground, the rocks, two to four mapped shear
+zones, maybe a forest reserve, and, in half of the districts, one to three gold shoots. The deck
+collects the data a company would (`crates/app/src/sample.rs`): soil lines, ground magnetics and
+passive-seismic stations over the licence, then 23 holes on the Discovery page's first target, with
+1 m assays, standards, blanks and duplicates. The lab data has planted problems to catch:
+contaminated blanks, a failed standard and a drifting batch.
+
+The rules are frozen in `crates/app/fixtures/district/preregistration.json`. H8
+(`/engines/district`) scores the deck on 200 districts: whether its first target sits on gold, and
+whether its resource range holds the true gold. The sample button opens district 1, the lowest seed
+that holds gold and whose first target is a hit.
+
+The operator's mine returns and the rare-earth clay are still invented (`crates/app/src/demo.rs`);
+their pages say "Demo, invented". Every sample screen carries the "Sample district" banner, or the
+label on the scene in Discovery and Exploration. The Deck's one spot and the Selinsing screens use
+public data only.
 
 ## How it is built
 

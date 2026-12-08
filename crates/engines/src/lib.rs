@@ -16,6 +16,7 @@ pub mod classification;
 pub mod closure;
 pub mod comminution;
 pub mod datums;
+pub mod district;
 pub mod drillhole;
 pub mod economics;
 pub mod estimate;

@@ -353,7 +353,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let spots = where_next(&p.model(), s.cutoff, s.density, 5);
 
     let source = if p.demo {
-        ("demo", "Demo data: invented deposit, not a real place")
+        ("synthetic", "Sample district: simulated holes, scored")
     } else {
         ("yours", "Your data")
     };
@@ -928,7 +928,7 @@ mod tests {
         oz.sort_by(f64::total_cmp);
         let h = page(&p, &q(&[])).into_string();
         assert!(h.contains("data-view=\"deposit\"") && h.contains("/assets/space.js"));
-        assert!(h.contains("Demo data"));
+        assert!(h.contains("Sample district: simulated"));
         let want = format!(
             "About {} ounces of gold",
             about(economics::percentile(&oz, 0.5))

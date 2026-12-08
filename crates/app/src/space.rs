@@ -105,7 +105,7 @@ main{padding:0;max-width:none}
 #pins button.pin{pointer-events:auto;cursor:pointer}
 #tip{position:absolute;left:0;top:0;pointer-events:none;background:#fff;border:1px solid var(--line);border-radius:10px;padding:9px 11px;font-size:12.5px;line-height:1.45;max-width:280px;box-shadow:0 10px 30px -10px #10203a66;z-index:3}
 .src{position:absolute;left:16px;top:14px;font-weight:700;font-size:12.5px;padding:6px 12px;border-radius:99px;background:#ffe8a3;color:#6b4a00}
-.src.real{background:#d9f7e8;color:#066a41}.src.yours{background:#dbe6ff;color:#0b3aa8}
+.src.real{background:#d9f7e8;color:#066a41}.src.yours{background:#dbe6ff;color:#0b3aa8}.src.synthetic{background:#ece4ff;color:#4b2a9e}
 .how{position:absolute;right:16px;top:14px;font-size:12.5px;color:#566583;background:#ffffffd9;padding:6px 12px;border-radius:99px;pointer-events:none}
 .wkey,.wchart{position:absolute;bottom:16px;background:#fffffff2;border:1px solid var(--line);border-radius:12px;padding:11px 14px;font-size:12.5px}
 .wkey{left:16px;pointer-events:none}.wchart{right:16px;width:340px}

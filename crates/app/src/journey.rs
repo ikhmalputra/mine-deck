@@ -949,6 +949,14 @@ pub fn basis(p: &Project, inputs: &[&str]) -> &'static str {
     match yours {
         n if n == inputs.len() => "your data",
         0 if !inputs.iter().any(has) => "assumed",
+        // The sample district's own tables are simulated and scored; the rest are invented.
+        0 if inputs
+            .iter()
+            .filter(|t| has(t))
+            .all(|t| crate::sample::TABLES.contains(t)) =>
+        {
+            "sample data"
+        }
         0 => "demo data",
         _ => "partly yours",
     }
@@ -995,7 +1003,7 @@ fn ore_tests(p: &Project) -> Option<(route::Diagnostic, Option<f64>, usize)> {
     })
 }
 
-/// Every input the deck reads, and whether it is the user's, the demo's or missing.
+/// Every input the deck reads, and whether it is the user's, the sample district's, invented or missing.
 fn checklist(p: &Project) -> Markup {
     html! {
         table.t {
@@ -1003,13 +1011,13 @@ fn checklist(p: &Project) -> Markup {
             tbody {
                 @for (t, cols, used) in data::INPUTS {
                     @let state = match p.table(t) {
-                        Some(x) if !x.rows.is_empty() => if p.is_yours(t) { "yours" } else { "demo" },
+                        Some(x) if !x.rows.is_empty() => if p.is_yours(t) { "yours" } else if crate::sample::TABLES.contains(&t) { "sample" } else { "invented" },
                         _ => "not loaded",
                     };
                     tr {
                         td style="white-space:normal" { b { (t) } br; span.small.muted { (cols) } }
                         td { (used) }
-                        td { span class={ "pill " (match state { "yours" => "pass", "demo" => "warn", _ => "fail" }) } { (state) } }
+                        td { span class={ "pill " (match state { "yours" | "sample" => "pass", "invented" => "warn", _ => "fail" }) } { (state) } }
                         td { a href={ "/data?tab=import&name=" (t) } { "Load" } }
                     }
                 }
@@ -1027,8 +1035,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     html! {
         style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) }
         @if p.demo {
-            h1 { "The sample tenement" }
-            p.lede { "Step 1 is a real spot. Steps 2 to 5 run on an invented deposit that is not at that spot or anywhere else." }
+            h1 { "The sample district" }
+            p.lede { "Step 1 is a real spot. Steps 2 to 5 run on a simulated district that is not at that spot or anywhere else. Its gold is scored; its mine returns and rare-earth clay are invented." }
             form.inline method="post" action="/company" {
                 input type="hidden" name="to" value={ "/?c=" (if ree { "ree" } else { "gold" }) };
                 button { "← Back to your company" }
@@ -1099,17 +1107,17 @@ mod tests {
             assert!(!s.source.is_empty(), "{}: no source", s.title);
             assert!(s.working.starts_with('/'), "{}", s.title);
         }
-        // Step 1 runs on real public data; the rest on the invented tenement.
+        // Step 1 runs on real public data; the rest on the sample district.
         let p = Project::demo();
         let basis: Vec<_> = s.iter().map(|s| basis(&p, s.inputs)).collect();
         assert_eq!(
             basis,
             [
                 "public data",
-                "demo data",
-                "demo data",
+                "sample data",
+                "sample data",
                 "assumed",
-                "demo data"
+                "sample data"
             ]
         );
     }
@@ -1123,10 +1131,17 @@ mod tests {
         }
         let s = steps(&p);
         assert_eq!(basis(&p, s[2].inputs), "your data");
-        assert_eq!(basis(&p, s[1].inputs), "demo data");
+        assert_eq!(basis(&p, s[1].inputs), "sample data");
+        assert_eq!(basis(&p, &["ree_auger"]), "demo data");
         assert_eq!(basis(&p, &["assays", "qaqc"]), "partly yours");
         let h = page(&p, &HashMap::new()).into_string();
         assert!(h.contains("yours") && h.contains("not loaded"), "{h}");
+        // The input list: the district's tables are the sample's, the clay is invented.
+        let list = checklist(&p).into_string();
+        assert!(
+            list.contains(">sample<") && list.contains(">invented<"),
+            "{list}"
+        );
     }
 
     #[test]
@@ -1413,15 +1428,15 @@ mod tests {
     #[test]
     fn drilling_is_valued_against_its_cost() {
         let mut p = Project::demo();
-        // The demo ore pays in every run: no data can change the call.
+        // The sample's scout holes pay in no run at the default price: no data can change the call.
         let s = steps(&p);
         assert!(s[4].answer.contains("worth at most"), "{}", s[4].answer);
         let gs = processing::Settings::from(&HashMap::new());
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
         assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
-        // At US$1,100/oz the call is a coin-flip, so drilling has value.
-        let q = HashMap::from([("price".to_string(), "1100".to_string())]);
+        // At US$5,200/oz the call is a coin-flip, so drilling has value.
+        let q = HashMap::from([("price".to_string(), "5200".to_string())]);
         p.save_settings("gold", &q);
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
@@ -1446,13 +1461,13 @@ mod tests {
     }
 
     #[test]
-    fn the_page_shows_every_step_and_labels_the_demo() {
+    fn the_page_shows_every_step_and_labels_the_sample() {
         let q = HashMap::from([("practice".to_string(), "1".to_string())]);
         let h = page(&Project::demo(), &q).into_string();
         for t in ["Where to test", "Is it worth it", "Next", "See the working"] {
             assert!(h.contains(t), "missing {t}");
         }
-        assert!(h.contains("demo data"));
+        assert!(h.contains("sample data"));
     }
 
     /// A new area's soil, then `n` holes 60 m apart that each cut 20 m at

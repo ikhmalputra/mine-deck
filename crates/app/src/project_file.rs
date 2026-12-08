@@ -229,7 +229,7 @@ mod tests {
         assert!(refused("").contains("not a mine-deck project"));
 
         // A right checksum is not enough: the change log has its own chain,
-        let relogged = forged(&text, "demo tenement (invented data)", "assayed");
+        let relogged = forged(&text, "(simulated, scored)", "assayed");
         assert!(refused(&relogged).contains("Change log entry 1"));
         // and a short row would crash the pages that index it.
         let short = forged(&text, r#""rows":[["#, r#""rows":[["x"],["#);

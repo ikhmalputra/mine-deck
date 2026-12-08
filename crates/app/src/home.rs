@@ -6,7 +6,7 @@ use mine_deck_engines::reference;
 use crate::layout::badge;
 
 /// Where each engine lives, and how far along it is.
-pub const ENGINES: [(&str, &str, &str, &str); 34] = [
+pub const ENGINES: [(&str, &str, &str, &str); 35] = [
     ("E1", "Custody ledger and lineage", "Data", "ref"),
     ("E2", "Drillhole desurvey and compositing", "Data", "ref"),
     ("E3", "QA/QC", "Data", "rule"),
@@ -116,6 +116,12 @@ pub const ENGINES: [(&str, &str, &str, &str); 34] = [
     ("E32", "Auger rig simulator", "Discovery", "assume"),
     ("E33", "Anchor capacity", "Discovery", "ref"),
     ("E34", "MWD lithology and refusal", "Discovery", "screen"),
+    (
+        "E45",
+        "Sample district (simulated licences with a hidden answer)",
+        "Discovery",
+        "synthetic",
+    ),
 ];
 
 pub fn engines() -> Markup {
@@ -130,7 +136,7 @@ pub fn engines() -> Markup {
     ];
     html! {
         h1 { "Engines" }
-        p.lede { "The 34 engines in the plan, grouped by the centre that uses them. Badged engines are live in this build; the rest are planned." }
+        p.lede { "The " (ENGINES.len()) " engines in the plan, grouped by the centre that uses them. Badged engines are live in this build; the rest are planned." }
         div.grid.g3 {
             @for c in centres {
                 div.card {
@@ -142,6 +148,7 @@ pub fn engines() -> Markup {
                     } }
                     @if c == "Discovery" {
                         p.small { a href="/discovery/fleet" { "Field plan for crews and rigs →" } }
+                        p.small { a href="/engines/district" { "Proof H8 · Sample district →" } " Does the deck find gold it cannot see, and does its range hold it?" }
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }

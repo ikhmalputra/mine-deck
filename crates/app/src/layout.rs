@@ -46,7 +46,7 @@ pub fn page(nav: Nav, title: &str, project: &str, demo: bool, body: Markup) -> M
                 }
                 @if demo {
                     div.demo {
-                        b { "Demo data." } " This is the sample tenement. It and every number on it are invented, so you can see the steps before you have data. "
+                        b { "Sample district." } " Simulated ground with a hidden answer, so you can see the steps before you have data. Its gold data is scored in " a href="/engines/district" { "How we know" } ". The mine returns and the rare-earth clay are invented. "
                         form.inline method="post" action="/company" { input type="hidden" name="to" value="/"; button { "Back to your company" } }
                     }
                 }
@@ -208,7 +208,7 @@ header nav a.on{background:var(--panel2);color:var(--ink);box-shadow:inset 0 -2p
 .ic{opacity:.8}
 .proj{margin-left:auto;color:var(--muted);font-size:12px}
 .demo{background:#3a2d12;color:#f1dca4;padding:7px 20px;font-size:13px;border-bottom:1px solid #5a4420}
-.demo form{display:inline}.demo button{background:none;border:1px solid #f1dca4;border-radius:99px;color:#f1dca4;font:inherit;font-weight:600;padding:2px 10px;cursor:pointer}
+.demo a{color:inherit}.demo form{display:inline}.demo button{background:none;border:1px solid #f1dca4;border-radius:99px;color:#f1dca4;font:inherit;font-weight:600;padding:2px 10px;cursor:pointer}
 main{padding:18px 20px 40px;max-width:1500px;margin:0 auto}
 h1{font-size:22px;margin:4px 0 2px}
 h2{font-size:15px;margin:0 0 10px;color:var(--ink)}

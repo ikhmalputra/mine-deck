@@ -10,8 +10,9 @@ use mine_deck_engines::estimate::{self, Blocks, Idw, Point};
 use mine_deck_engines::kriging::{self, Anisotropic, CrossValidation, Variogram};
 use serde::{Deserialize, Serialize};
 
-use crate::demo;
+use crate::sample;
 use crate::store::{num, ChangeLog, Table};
+use mine_deck_engines::district::District;
 
 /// A drill hole planned in the Exploration centre.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -32,6 +33,8 @@ pub struct Project {
     /// Bumped on every change, so caches know when to rebuild.
     pub revision: u64,
     pub planned: Vec<Planned>,
+    /// The sample's simulated district, with its hidden answer; none for a company.
+    pub district: Option<District>,
     model: Mutex<Vec<(u64, Method, Arc<Model>)>>,
 }
 
@@ -154,22 +157,25 @@ impl Project {
             log,
             revision: 1,
             planned,
+            district: demo.then(|| District::new(sample::SEED)),
             model: Mutex::new(Vec::new()),
         }
     }
 
+    /// The sample: the district's gold data, and the invented mine and
+    /// rare-earth tables.
     pub fn demo() -> Self {
         let mut log = ChangeLog::default();
-        let tables = demo::tables();
+        let (mut tables, invented) = sample::tables();
         for t in &tables {
-            log.record(
-                &t.name,
-                "load",
-                "demo tenement (invented data)".into(),
-                t.rows.len(),
-            );
+            let from = format!("sample district {} (simulated, scored)", sample::SEED);
+            log.record(&t.name, "load", from, t.rows.len());
         }
-        let name = "Demo tenement, Pahang-style ground".into();
+        for t in invented {
+            log.record(&t.name, "load", "demo (invented data)".into(), t.rows.len());
+            tables.push(t);
+        }
+        let name = format!("Sample district {}", sample::SEED);
         Project::from_parts(name, true, tables, log, Vec::new())
     }
 
@@ -781,7 +787,7 @@ pub fn collar_surface(collars: &[Xyz], x: f64, y: f64) -> f64 {
     z / w
 }
 
-/// What the server holds: the company's own project and the sample tenement.
+/// What the server holds: the company's own project and the sample district.
 /// Pages read whichever is open; imports always go to the company.
 pub struct Desk {
     pub company: Project,
@@ -789,7 +795,7 @@ pub struct Desk {
     pub on_sample: bool,
 }
 
-/// A new company, with the sample tenement one click away.
+/// A new company, with the sample district one click away.
 impl Default for Desk {
     fn default() -> Self {
         Desk {

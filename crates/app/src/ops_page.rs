@@ -772,6 +772,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     html! {
         h1 { "Is the mine delivering?" }
         p.lede { "The operator's monthly return, checked against what the deck can see for itself: the pit surveys, the block model and the disturbed ground." }
+        @if p.demo && !p.is_yours("monthly_returns") {
+            p.note { b { "Demo, invented. " } "The pit sits on the sample district's drilled ground, but the operator's returns are invented." }
+        }
         details.deep {
             summary { "What the error bars assume" }
             form.live action="/operations" {
@@ -977,7 +980,8 @@ mod tests {
         let said = delivering_said(&ops, &defaults());
         assert!(said.answer.starts_with("No."), "{}", said.answer);
         assert_eq!(said.confidence.level, "good");
-        let wide = Settings::from(&HashMap::from([("g_err".to_string(), "20".to_string())]));
+        // A grade error wide enough that the range takes in 1.
+        let wide = Settings::from(&HashMap::from([("g_err".to_string(), "40".to_string())]));
         let said = delivering_said(&ops, &wide);
         assert!(said.answer.starts_with("As far as"), "{}", said.answer);
         assert_eq!(said.confidence.level, "poor");

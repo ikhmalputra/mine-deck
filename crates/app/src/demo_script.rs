@@ -13,7 +13,7 @@ const SCRIPT: &str = include_str!("../../../docs/DEMO.md");
 const ENGINES: &str = include_str!("../../engines/src/lib.rs");
 
 /// The engine modules the script allows. Add a name only in the commit that
-/// turns the script row needing it from missing or demo to real.
+/// turns the script row needing it from missing or demo to real or synthetic.
 const ENGINES_AT_FREEZE: &[&str] = &[
     "assure_checks",
     "beneficiation",
@@ -24,6 +24,7 @@ const ENGINES_AT_FREEZE: &[&str] = &[
     "closure",
     "comminution",
     "datums",
+    "district",
     "drillhole",
     "economics",
     "estimate",
@@ -61,13 +62,13 @@ const ENGINES_AT_FREEZE: &[&str] = &[
     "watch",
 ];
 
-/// Words that mark a page as showing invented data: the banner, the demo
-/// project's name in the header, and a table the page says is invented.
-const DEMO_MARKS: &[&str] = &[
-    "<b>Demo data.</b>",
-    "class=\"proj\">Demo tenement",
-    "Demo, invented",
-];
+/// Words that mark a page as showing invented data: a note or a chip that
+/// says the table behind it is invented.
+const DEMO_MARKS: &[&str] = &["Demo, invented", "Demo data:"];
+
+/// Words that mark a page as on the sample district: the banner, or the
+/// source chip on the pages that carry one instead.
+const SYNTHETIC_MARKS: &[&str] = &["<b>Sample district.</b>", "Sample district: simulated"];
 
 /// One row of the script's table.
 #[derive(Debug)]
@@ -115,7 +116,7 @@ fn gaps() -> Vec<String> {
 }
 
 /// Serve the app on a free port, in its own thread: a new company's desk, or
-/// the same desk with the sample tenement open.
+/// the same desk with the sample district open.
 fn serve(sample: bool) -> SocketAddr {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a free port");
     let addr = listener.local_addr().expect("its address");
@@ -161,21 +162,31 @@ fn every_step_shows_what_the_script_says_on_the_data_it_says() {
             }
             continue;
         }
-        let addr = if s.data == "demo" { sample } else { company };
+        if !["real", "synthetic", "demo"].contains(&s.data.as_str()) {
+            wrong.push(format!(
+                "{}: data must be real, synthetic, demo or missing",
+                s.id
+            ));
+            continue;
+        }
+        let addr = if s.data == "real" { company } else { sample };
         let (status, body) = get(addr, &s.url);
-        let demo = DEMO_MARKS.iter().any(|m| body.contains(m));
+        let page = if DEMO_MARKS.iter().any(|m| body.contains(m)) {
+            "demo"
+        } else if SYNTHETIC_MARKS.iter().any(|m| body.contains(m)) {
+            "synthetic"
+        } else {
+            "real"
+        };
         if !status.contains(" 200 ") {
             wrong.push(format!("{} {}: {status}", s.id, s.url));
         } else if !body.contains(&s.shows) {
             wrong.push(format!("{} {}: does not show {:?}", s.id, s.url, s.shows));
-        } else if demo != (s.data == "demo") {
-            let said = if demo { "invented" } else { "not invented" };
+        } else if page != s.data {
             wrong.push(format!(
-                "{} {}: the page is {said}, the script says {}",
+                "{} {}: the page is {page}, the script says {}",
                 s.id, s.url, s.data
             ));
-        } else if !["real", "demo"].contains(&s.data.as_str()) {
-            wrong.push(format!("{}: data must be real, demo or missing", s.id));
         }
     }
     assert!(
@@ -218,7 +229,7 @@ fn the_parser_reads_rows_and_skips_the_rest() {
 }
 
 /// Every page a link can reach loads for a new company with no data, and on
-/// the sample tenement.
+/// the sample district.
 #[test]
 fn every_page_loads_for_a_new_company_and_on_the_sample() {
     const PAGES: &[&str] = &[
@@ -227,6 +238,7 @@ fn every_page_loads_for_a_new_company_and_on_the_sample() {
         "/engines",
         "/engines/claims",
         "/engines/sx",
+        "/engines/district",
         "/field-plan.csv?c=gold",
         "/field-plan.gpx?c=ree",
         "/discovery",

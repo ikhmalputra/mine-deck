@@ -30,7 +30,7 @@ struct Batch {
 }
 
 /// E7's next soil samples, and holes on the ranked targets not yet drilled.
-/// Discovery's map has already closed the demo's forest reserve.
+/// Discovery's map has already closed the sample's forest reserve.
 fn batch(p: &Project) -> Option<Batch> {
     let r = discovery::run(p, &discovery::Settings::from(&HashMap::new()))?;
     // The same IDs as the CSV the lab gets, when the soil is on the map.
@@ -330,7 +330,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{demo, field};
+    use crate::field;
 
     fn q(pairs: &[(&str, &str)]) -> HashMap<String, String> {
         pairs
@@ -378,8 +378,9 @@ mod tests {
         for h in &holes {
             assert!(!discovery::tested(&drilled, h.x, h.y));
         }
+        let d = p.district.as_ref().expect("the sample's district");
         for j in &b.jobs {
-            assert!(!demo::in_polygon(&demo::NO_GO, j.x, j.y), "in the reserve");
+            assert!(!d.in_reserve(j.x, j.y), "in the reserve");
         }
         assert!(b.geo.is_none(), "the demo has no coordinates");
         // Mapped soil keeps the IDs of the CSV the lab gets.
