@@ -12,6 +12,7 @@ mod assure_pages;
 mod choose_page;
 mod claims_page;
 mod data;
+mod deck;
 mod demo;
 #[cfg(test)]
 mod demo_script;
@@ -84,6 +85,22 @@ async fn home(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     let name = if front { "Public data" } else { &p.name };
     let demo = p.demo && !front;
     Html(layout::page(Nav::Deck, "Deck", name, demo, journey::page(&p, &q)).into_string())
+}
+
+/// One step of the journey on the spatial deck.
+async fn step(State(s): State<Shared>, Path(n): Path<usize>) -> Response {
+    let p = s.read().expect("lock");
+    let steps = journey::steps(&p);
+    match n {
+        1 => Html(deck::page(&p, n).into_string()).into_response(),
+        // shortcut: steps 2 to 5 open their old working page until each has its own scene (phase 2).
+        2..=5 => Redirect::to(&deck::tray(&p, n, &steps[n - 1]).href).into_response(),
+        _ => (
+            StatusCode::NOT_FOUND,
+            "There are five steps: /step/1 to /step/5.",
+        )
+            .into_response(),
+    }
 }
 
 async fn engines(State(s): State<Shared>) -> Html<String> {
@@ -287,6 +304,55 @@ async fn sx_js() -> Response {
         include_str!("sxsim.js"),
     )
         .into_response()
+}
+
+const FONTS: [(&str, &[u8]); 8] = [
+    (
+        "barlow-semi-condensed-400-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-400-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-400-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-400-latin-ext.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-600-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-600-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-600-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-600-latin-ext.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-700-latin.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-700-latin.woff2"),
+    ),
+    (
+        "barlow-semi-condensed-700-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-semi-condensed-700-latin-ext.woff2"),
+    ),
+    (
+        "barlow-condensed-700-latin.woff2",
+        include_bytes!("../fonts/barlow-condensed-700-latin.woff2"),
+    ),
+    (
+        "barlow-condensed-700-latin-ext.woff2",
+        include_bytes!("../fonts/barlow-condensed-700-latin-ext.woff2"),
+    ),
+];
+
+async fn font(Path(name): Path<String>) -> Response {
+    match FONTS.iter().find(|(n, _)| *n == name) {
+        Some((_, bytes)) => (
+            [
+                (header::CONTENT_TYPE, "font/woff2"),
+                (header::CACHE_CONTROL, "public, max-age=31536000, immutable"),
+            ],
+            *bytes,
+        )
+            .into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
 }
 
 fn json(v: serde_json::Value) -> Response {
@@ -635,6 +701,16 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
 fn app(state: Shared) -> Router {
     Router::new()
         .route("/", get(home))
+        .route("/step/{n}", get(step))
+        .route(
+            "/scene/corridor.json",
+            get(|| async { json(deck::corridor()) }),
+        )
+        .route(
+            "/assets/deck.js",
+            get(|| async { js(include_str!("deck.js")) }),
+        )
+        .route("/assets/fonts/{name}", get(font))
         .route("/engines", get(engines))
         .route("/field-plan.csv", get(field_csv))
         .route("/field-plan.gpx", get(field_gpx))
@@ -746,6 +822,46 @@ mod tests {
             .iter()
             .map(|(k, v)| (k.to_string(), v.to_string()))
             .collect()
+    }
+
+    #[tokio::test]
+    async fn steps_one_to_five_exist_and_no_others() {
+        let s: Shared = Arc::new(RwLock::new(Desk {
+            on_sample: true,
+            ..Desk::default()
+        }));
+        let ok = step(State(s.clone()), Path(1)).await;
+        assert_eq!(ok.status(), StatusCode::OK);
+        for n in 2..=5 {
+            assert!(step(State(s.clone()), Path(n))
+                .await
+                .status()
+                .is_redirection());
+        }
+        for n in [0, 6, 9] {
+            assert_eq!(
+                step(State(s.clone()), Path(n)).await.status(),
+                StatusCode::NOT_FOUND
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn every_font_the_deck_asks_for_is_served() {
+        let css = include_str!("deck.css");
+        let urls: Vec<&str> = css
+            .split("url(\"/assets/fonts/")
+            .skip(1)
+            .map(|r| &r[..r.find('"').expect("closing quote")])
+            .collect();
+        assert_eq!(urls.len(), FONTS.len(), "deck.css names every font once");
+        for name in urls {
+            let r = font(Path(name.to_string())).await;
+            assert_eq!(r.status(), StatusCode::OK, "{name}");
+            assert_eq!(r.headers()[header::CONTENT_TYPE], "font/woff2");
+        }
+        let miss = font(Path("../main.rs".to_string())).await;
+        assert_eq!(miss.status(), StatusCode::NOT_FOUND);
     }
 
     #[test]

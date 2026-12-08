@@ -1,0 +1,109 @@
+/* Barlow, self-hosted (OFL). latin-ext loads only when a page uses those letters. */
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 400; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-400-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 400; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-400-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-600-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 600; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-600-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Semi Condensed"; font-weight: 700; font-display: swap; src: url("/assets/fonts/barlow-semi-condensed-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("/assets/fonts/barlow-condensed-700-latin.woff2") format("woff2"); unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD; }
+@font-face { font-family: "Barlow Condensed"; font-weight: 700; font-display: swap; src: url("/assets/fonts/barlow-condensed-700-latin-ext.woff2") format("woff2"); unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF; }
+
+/* The spatial deck, in the core shed: charcoal ground, tray-grey hairlines,
+   dry-core label cards, oxidised rust for the one thing that matters now. */
+:root {
+  --char: #2d2c2a; --shed: #242321; --tray: #8a8478; --dim: #a39d91; --core: #d8d2c4;
+  --rust: #c7623a; --rust-hi: #e08a5f; --ink: #141312; --label: #5d584f; --blue: #2c5570;
+  --gap: 16px; --edge: 24px;
+  font-family: "Barlow Semi Condensed", "Barlow", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  --display: "Barlow Condensed", "Barlow Semi Condensed", "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  color-scheme: dark;
+  accent-color: var(--rust);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; }
+body { background: var(--char); color: var(--core); font-size: 15px; line-height: 1.4; overflow: hidden; font-variant-numeric: tabular-nums; }
+::selection { background: var(--rust); color: var(--ink); }
+a { color: inherit; text-underline-offset: 3px; }
+:focus-visible { outline: 2px solid var(--core); outline-offset: 2px; }
+.num { font-family: var(--display); font-weight: 700; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* The scene fills the screen; everything else sits on it. */
+.view { position: fixed; inset: 0; }
+.view canvas { width: 100%; height: 100%; display: block; cursor: grab; }
+.view canvas:active { cursor: grabbing; }
+.view:focus-visible { outline-offset: -4px; }
+.hud { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.lbl { position: absolute; left: 0; top: 0; white-space: nowrap; font-size: 13px; font-weight: 600; color: var(--core);
+  text-shadow: 0 1px 2px var(--ink), 0 0 6px var(--ink); padding-left: 10px; margin-top: -9px; }
+.lbl.target { font-family: var(--display); font-size: 17px; letter-spacing: .04em; text-transform: uppercase; color: var(--rust-hi); }
+
+.panel, .title, .lens, .rail, .legend, .cam {
+  position: fixed; background: rgba(36, 35, 33, .94); border: 1px solid #5d584f; border-radius: 3px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .45);
+}
+
+.title { left: var(--edge); top: var(--edge); padding: 12px 16px; max-width: 360px; }
+.title h1 { font: 700 26px/1 var(--display); letter-spacing: .04em; text-transform: uppercase; }
+.title p { margin-top: 4px; }
+.tag { display: inline-block; margin-top: 8px; padding: 2px 8px; border: 1px dashed var(--tray); color: var(--dim); font-size: 13px; }
+
+.lens { right: var(--edge); top: var(--edge); display: flex; gap: 4px; padding: 4px; }
+.lens button, .cam button { font: inherit; font-weight: 600; color: var(--dim); background: none; border: 1px solid transparent; border-radius: 2px; padding: 7px 14px; cursor: pointer; }
+.lens button:hover, .cam button:hover { border-color: var(--tray); color: var(--core); }
+.lens button[aria-pressed="true"] { background: var(--core); color: var(--ink); }
+
+/* The answer card: a tray's label card, pale, with a rust head. */
+/* Hung under the lens and kept clear of the legend: a centred card ran into it once the answer grew. */
+.card { position: fixed; right: var(--edge); top: calc(var(--edge) + 60px); max-height: calc(100vh - var(--edge) - 60px - 220px); overflow-y: auto; width: min(400px, calc(100vw - 2 * var(--edge)));
+  background: var(--core); color: var(--ink); border-radius: 3px; box-shadow: 0 10px 32px rgba(0, 0, 0, .5); }
+.card header { display: flex; align-items: center; gap: 12px; padding: 10px 18px; background: var(--rust); border-radius: 3px 3px 0 0; }
+.card header .num { font-size: 40px; line-height: 1; color: var(--ink); }
+.card h2 { font: 700 22px/1.05 var(--display); letter-spacing: .03em; text-transform: uppercase; }
+.card .basis { margin-left: auto; font-size: 13px; font-weight: 600; padding: 1px 8px; border: 1px solid var(--ink); border-radius: 2px; }
+.card dl { padding: 6px 18px 4px; }
+.card dt { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--label); margin: 12px 0 3px; }
+.card dd { font-size: 15px; }
+.card .ans { font: 700 22px/1.15 var(--display); letter-spacing: .01em; }
+.card .conf b { display: inline-block; background: var(--char); color: var(--core); padding: 0 8px; margin-right: 4px; border-radius: 2px; text-transform: capitalize; }
+.card footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px 18px; }
+.go { background: var(--rust); color: var(--ink); text-decoration: none; font-weight: 700; font-size: 16px; padding: 10px 18px; border-radius: 2px; }
+.go:hover { background: var(--rust-hi); }
+.how { color: var(--blue); font-weight: 600; }
+.card :focus-visible { outline-color: var(--ink); }
+
+/* The rail: five core trays. Done is solid, waiting is dashed. */
+.rail { left: var(--edge); bottom: var(--edge); padding: 10px; max-width: calc(100vw - 2 * var(--edge) - 340px); }
+.rail ol { list-style: none; display: flex; gap: 10px; }
+.tray a { display: block; width: 172px; height: 100%; padding: 6px 8px 8px; border: 1px solid #5d584f; border-radius: 2px; text-decoration: none; color: var(--dim); }
+.tray a:hover { border-color: var(--tray); color: var(--core); }
+.tray .top { display: flex; align-items: baseline; gap: 7px; }
+.tray .top .num { font-size: 26px; line-height: 1; }
+.tray .top span { font-weight: 600; color: var(--core); font-size: 14px; line-height: 1.15; }
+.tray em { display: block; font-style: normal; font-size: 13px; margin: 3px 0 6px; }
+.slot { display: flex; gap: 2px; height: 16px; padding: 2px; border: 2px solid #5d584f; background: var(--shed); border-radius: 2px; }
+.slot i { flex: 1; }
+.waiting .slot { border-style: dashed; }
+.preview .top span { color: var(--dim); }
+.cur a { border-color: var(--rust); background: rgba(199, 98, 58, .12); color: var(--core); }
+.cur .top .num { color: var(--rust-hi); }
+.cur .slot { border-color: var(--rust); }
+.slot i.on:nth-child(3n+1) { background: var(--rust); }
+.slot i.on:nth-child(3n+2) { background: var(--core); }
+.slot i.on:nth-child(3n) { background: #3b6e8f; }
+
+.legend { right: var(--edge); bottom: calc(var(--edge) + 58px); width: 300px; padding: 12px 14px; }
+.legend h2 { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: .1em; color: var(--dim); margin-bottom: 8px; }
+.ramp { height: 14px; border: 1px solid var(--tray); background: linear-gradient(90deg, #2f2e2b, #6e6a62 45%, #c9c2b3 75%, var(--rust)); }
+.ends { display: flex; justify-content: space-between; font-size: 13px; margin-top: 3px; }
+.unsure { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13px; color: var(--dim); }
+.unsure i { width: 34px; height: 14px; border: 1px solid var(--tray); background: #5e5a53; }
+body[data-lens="sure"] .ramp { background: linear-gradient(90deg, #4a4843, var(--tray) 50%, var(--core)); }
+body[data-lens="sure"] .unsure { display: none; }
+
+.cam { right: var(--edge); bottom: var(--edge); display: flex; gap: 4px; padding: 4px; }
+.cam button { min-width: 36px; }
+
+.nogl #scene-desc { position: fixed; left: var(--edge); top: 140px; width: auto; height: auto; clip-path: none; white-space: normal; max-width: 420px; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
