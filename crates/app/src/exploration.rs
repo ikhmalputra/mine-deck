@@ -502,7 +502,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     h2 { "Model, orientation and proof" }
                     @let v = m.variogram;
                     table.t { tbody {
-                        tr { td { "Plane through the mineralised composites" } td.n { (format!("strike {:03.0}°, dip {:.0}°", v.azimuth, v.dip)) } td.n.muted { (m.aniso.plane_points) " composites in the top quarter by grade" } }
+                        tr { td { "Plane through the mineralised composites" } td.n { (format!("strike {:03.0}°, dip {:.0}°", v.azimuth, v.dip)) } td.n.muted { (m.aniso.plane_points) " composites above background" } }
                         tr { td { "Major axis" } td.n { (format!("{:.0} m", v.range)) } td.n.muted { (format!("rake {:.0}° from strike, in the plane", v.rake)) } }
                         tr { td { "Semi-major axis" } td.n { (format!("{:.0} m", v.range * v.minor_ratio)) } td.n.muted { "in the plane, at right angles" } }
                         tr { td { "Minor axis" } td.n { (format!("{:.0} m", v.range * v.vert_ratio)) } td.n.muted { "across the plane (thickness direction)" } }

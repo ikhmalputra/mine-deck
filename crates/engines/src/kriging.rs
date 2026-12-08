@@ -353,7 +353,7 @@ pub struct Anisotropic {
     pub minor: Vec<Lag>,
     /// Fitted range along each rake tried in the plane (rake, range).
     pub rose: Vec<(f64, f64)>,
-    /// Composites used to find the plane (those in the top quarter of grade).
+    /// Composites used to find the plane (above background and the 75th percentile).
     pub plane_points: usize,
 }
 
@@ -436,9 +436,32 @@ pub fn plane_of(points: &[Point]) -> Option<(f64, f64)> {
     Some((strike, dip))
 }
 
+/// The background threshold of sorted grades: exp(median + 3 × 1.4826 ×
+/// MAD) of the positive grades' logs (Reimann, Filzmoser and Garrett 2005).
+fn background_threshold(sorted: &[f64]) -> Option<f64> {
+    let logs: Vec<f64> = sorted
+        .iter()
+        .filter(|g| **g > 0.0)
+        .map(|g| g.ln())
+        .collect();
+    if logs.len() < 10 {
+        return None;
+    }
+    let mid = |v: &[f64]| v[v.len() / 2];
+    let m = mid(&logs);
+    let mut dev: Vec<f64> = logs.iter().map(|l| (l - m).abs()).collect();
+    dev.sort_by(f64::total_cmp);
+    Some((m + 3.0 * 1.4826 * mid(&dev)).exp())
+}
+
 /// Fit an anisotropic spherical model. Nugget and sill come from the
 /// omnidirectional variogram. The plane is the best-fit plane through the
-/// top quarter of the composites by grade (horizontal if there are too few).
+/// composites above both the 75th percentile and the background threshold,
+/// the median plus three robust spreads (1.4826 × MAD) of log grade
+/// (horizontal if there are too few). A narrow vein is often less than a
+/// quarter of the composites, and the rest of a top quarter would be
+/// background scattered round the drilling. With fewer than ten above the
+/// threshold, the top quarter stands in.
 /// In that plane the range is fitted along rakes 0° to 165° (15° steps,
 /// ±22.5° cones); the longest is the major axis, the semi-major is at right
 /// angles to it in the plane, and the minor is normal to the plane.
@@ -451,11 +474,17 @@ pub fn fit_anisotropic(points: &[Point], lag: f64, n_lags: usize) -> Anisotropic
     let mut grades: Vec<f64> = points.iter().map(|p| p.grade).collect();
     grades.sort_by(f64::total_cmp);
     let q75 = grades.get(grades.len() * 3 / 4).copied().unwrap_or(0.0);
-    let high: Vec<Point> = points
-        .iter()
-        .copied()
-        .filter(|p| p.grade >= q75 && p.grade > 0.0)
-        .collect();
+    let above = |cut: f64| -> Vec<Point> {
+        points
+            .iter()
+            .copied()
+            .filter(|p| p.grade >= cut && p.grade > 0.0)
+            .collect()
+    };
+    let high = match background_threshold(&grades) {
+        Some(t) if above(t.max(q75)).len() >= 10 => above(t.max(q75)),
+        _ => above(q75),
+    };
     let (azimuth, dip) = plane_of(&high).unwrap_or((0.0, 0.0));
     let max_range = lag * n_lags as f64 * 1.5;
     let fit = |l: &[Lag]| fit_range(l, omni.nugget, omni.sill, max_range).unwrap_or(omni.range);
@@ -735,6 +764,39 @@ pub fn krige_blocks(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A narrow vein is a small share of the composites: the plane must come
+    /// from the vein, not from the richest of the background.
+    #[test]
+    fn the_plane_follows_a_narrow_vein_in_background() {
+        let mut r = mine_deck_platform::SplitMix64::new(3);
+        let (strike, dip) = (69.0f64.to_radians(), 63.0f64.to_radians());
+        let along = (strike.sin(), strike.cos(), 0.0);
+        let dd = strike + std::f64::consts::FRAC_PI_2;
+        let down = (dd.sin() * dip.cos(), dd.cos() * dip.cos(), -dip.sin());
+        let mut pts = Vec::new();
+        for _ in 0..60 {
+            let (u, v) = (300.0 * r.next_f64() - 150.0, 150.0 * r.next_f64());
+            pts.push(Point {
+                x: u * along.0 + v * down.0,
+                y: u * along.1 + v * down.1,
+                z: v * down.2,
+                grade: 2.0 + r.next_f64(),
+            });
+        }
+        for _ in 0..1140 {
+            pts.push(Point {
+                x: 400.0 * r.next_f64() - 200.0,
+                y: 400.0 * r.next_f64() - 200.0,
+                z: -150.0 * r.next_f64(),
+                grade: 0.01 * (0.7 * r.next_normal()).exp(),
+            });
+        }
+        let a = fit_anisotropic(&pts, 10.0, 14);
+        let daz = (a.model.azimuth - 69.0).rem_euclid(180.0);
+        assert!(daz.min(180.0 - daz) < 3.0, "{:?}", a.model);
+        assert!((a.model.dip - 63.0).abs() < 3.0, "{:?}", a.model);
+    }
 
     fn unit() -> Variogram {
         Variogram {
