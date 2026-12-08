@@ -757,6 +757,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
         first_holes(p, holes)
     } else {
         let best = disc.as_ref().and_then(|r| discovery::strongest(&r.targets));
+        let quiet = disc.as_ref().is_some_and(|r| r.quiet());
         Step {
             title: "What is there",
             answer: format!(
@@ -773,6 +774,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 reason: "No hole has reached the rock yet.".into(),
             },
             next: match best {
+                _ if quiet => "The soil holds no gold signal (E38): stop sampling here. Drop the licence, or test the ground another way.".into(),
                 Some(t) => format!("Drill the strongest target first: collar a hole at {:.0} E, {:.0} N, then load its collar, survey and assays in step 2.", t.x, t.y),
                 None => "Sample the soil over the cell with step 1's field plan, then drill the best anomaly.".into(),
             },

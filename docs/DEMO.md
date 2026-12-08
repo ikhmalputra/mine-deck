@@ -34,7 +34,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J2.1 | The sample list for the first spot | `/field-plan.csv?c=gold` | `au_ppb` | real |
 | J2.2 | The desk study inside the licence | — | `desk study` | missing |
 | J3.1 | The first batch checked: QA/QC and what is loaded | `/` | `Your data` | synthetic |
-| J3.2 | Soil anomalies levelled and thresholded | — | `threshold` | missing |
+| J3.2 | Soil anomalies levelled and thresholded | `/discovery?place=tenement` | `Threshold: gold above the median` | synthetic |
 | J3.3 | Stream samples traced to their catchments | — | `catchment` | missing |
 | J3.4 | HVSR gives the depth to fresh rock | `/discovery?place=tenement` | `passive seismic` | synthetic |
 | J4.1 | Targets ranked, and where to sample next | `/discovery?place=tenement` | `Ranked targets` | synthetic |
@@ -66,3 +66,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H7 | Claim checks on public figures | `/engines/claims` | `Bukit Ibam` | real |
 | H8 | The sample district scores the first target, the gold range and the clay range | `/engines/district` | `Two hundred simulated licences` | real |
 | H9 | The rare-earth score against JMG's follow-up sites and state areas | `/engines/ree-score` | `JMG's own areas` | real |
+| H10 | E38 tells a gold signal in soil from noise on the 200 sample districts | `/engines/soil-signal` | `Soil anomalies: signal or noise` | real |

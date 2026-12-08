@@ -51,7 +51,7 @@ the deck for later and as proof under "How we know". They get no new work now.
 | J0 Region | Which commodity, and which part of Malaysia? | None (desk) | E5 learned gold model; E36 REE score | E35 open ground | 1–3 areas to apply for | 1 Where to test |
 | J1 Ground | How do we get the right to explore there? | Applications | None | R1 tenure and permit table | Licence or partner deal | 1 Where to test |
 | J2 Desk study | Inside our licence, where does field work go first? | Buy JMG data, imagery | E5 overlay, E31 watch, E4 | None (wiring) | Approved recon plan | 1 Where to test |
-| J3 Recon | Is there a signal, and where is it strongest? | Stream, soil, rock, auger, HVSR, ground mag | E1, E3, E4, E6, E8, E5, E7 | E38 anomalies, E39 catchments | Targets, or drop the licence | 2 Your data |
+| J3 Recon | Is there a signal, and where is it strongest? | Stream, soil, rock, auger, HVSR, ground mag | E1, E3, E4, E6, E8, E5, E7, E38 | E39 catchments | Targets, or drop the licence | 2 Your data |
 | J4 Targets | Which target gets the first holes, and is drilling worth it now? | Mapping, trenches, IP | E5, E7 | E37 stage gates | First drill target and budget | 3 What is there |
 | J5 Scout holes | Did we hit something that matters? | RC, diamond or auger holes | E2, E3, E9 intercepts, E32–E34 | E40 drill planner, E41 discovery test | Discovery, next target, or drop | 3 What is there |
 | J6 Resource | How much is there, how sure, and when do we stop drilling? | Infill drilling | E9, E10, E11, E12, E7 | E42 domains, top-cut, density | Stop rule met | 3 What is there |
@@ -157,8 +157,12 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **The company brings:** the soil, stream, rock, geophysics, hvsr, ree_auger and qaqc tables,
   with lab certificates.
 - **Engines now:** E3 QA/QC (real), E4 datums (real), E6 HVSR (real), E5 overlay (real),
-  E7 where-next for samples (real), E8 fleet (demo), E32 rig (demo), E1 ledger (unwired).
-- **New:** E38 anomaly levelling and thresholds; E39 stream catchments.
+  E7 where-next for samples (real), E38 soil anomalies (real, H10), E8 fleet (demo), E32 rig
+  (demo), E1 ledger (unwired).
+- **New:** E39 stream catchments.
+- **E38 result (H10):** on the 200 sample districts it finds a signal in 92 of 92 gold districts,
+  with the strongest anomaly on the gold in all 92, and false-alarms in 5 of 108 barren ones. With
+  no signal the page names no target, so H8's barren districts with a target fell from 108 to 5.
 - **Answer on screen:** "Signal at A and B, with strength and confidence. Nothing at C, so stop
   sampling there."
 - **Gate:** one or more targets go forward, or the company drops the licence.
@@ -354,7 +358,7 @@ commodities in the same slice.
 | S1 | All | New company start, no demo mixing, Selinsing under "How we know", DEMO.md rewritten with every J0–J9 row | Nothing new | S–M |
 | S2 | All | E45 sample district, gold first, then REE. Done: S2a (gold) scores J4 and J6, S2b (REE) scores the J6 clay range, both on 200 districts (H8). The REE J4 ranking waits for its engine | S1 | L |
 | S3 | J0–J1 | E35 open ground, E36 REE score, R1 table. Done: S3a, E36 (H9) and R1 on step 1, and step 1 over all Malaysia. E35 waits for open-ground data with a licence that allows commercial use | S2 for proof | M |
-| S4 | J3 | E38 anomalies, E39 catchments, E1 on import | S2 | M |
+| S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10) | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app | E11 from the other session | L |
 | S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |

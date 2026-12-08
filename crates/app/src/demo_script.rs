@@ -15,6 +15,7 @@ const ENGINES: &str = include_str!("../../engines/src/lib.rs");
 /// The engine modules the script allows. Add a name only in the commit that
 /// turns the script row needing it from missing or demo to real or synthetic.
 const ENGINES_AT_FREEZE: &[&str] = &[
+    "anomaly",
     "assure_checks",
     "beneficiation",
     "cascade",
@@ -241,6 +242,7 @@ fn every_page_loads_for_a_new_company_and_on_the_sample() {
         "/engines/sx",
         "/engines/district",
         "/engines/ree-score",
+        "/engines/soil-signal",
         "/field-plan.csv?c=gold",
         "/field-plan.gpx?c=ree",
         "/discovery",

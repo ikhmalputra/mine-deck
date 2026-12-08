@@ -382,6 +382,15 @@ pub struct Result {
     pub targets: Vec<Target>,
     pub next: Vec<NextSample>,
     pub ev: Evidence,
+    /// E38 on the soil, when a soil table is loaded.
+    pub soil: Option<crate::soil_signal::Found>,
+}
+
+impl Result {
+    /// Soil is loaded and E38 finds no gold signal in it: name no target.
+    pub fn quiet(&self) -> bool {
+        self.soil.as_ref().is_some_and(|f| !f.report.signal())
+    }
 }
 
 pub fn run(p: &Project, s: &Settings) -> Option<Result> {
@@ -393,6 +402,16 @@ pub fn run(p: &Project, s: &Settings) -> Option<Result> {
         crate::live::SEED,
         s.top_pct / 100.0,
     )?;
+    let soil = crate::soil_signal::found(p);
+    if soil.as_ref().is_some_and(|f| !f.report.signal()) {
+        return Some(Result {
+            map,
+            targets: Vec::new(),
+            next: Vec::new(),
+            ev,
+            soil,
+        });
+    }
     let targets = prospectivity::targets(&GRID, &map, 8, 400.0);
     let next = if p.is_yours("soil") {
         // Off the user's survey every cell scores the same 0.25, so a pick
@@ -413,6 +432,7 @@ pub fn run(p: &Project, s: &Settings) -> Option<Result> {
         targets,
         next,
         ev,
+        soil,
     })
 }
 
@@ -498,6 +518,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (places(p, true))
                     div.out #disc-answer {
                         @match next {
+                            _ if r.quiet() => {
+                                h1 { "No gold signal in the soil" }
+                                p.ans { "No anomaly in the soil stands out from the same values shuffled among the stations. Stop sampling here: drop the licence, or test the ground another way." }
+                            }
                             Some(t) => {
                                 h1 { (format!("Test T{} next, at {:.0} E, {:.0} N", t.rank, t.x, t.y)) }
                                 p.ans { (format!("The strongest of {} targets that no hole has tested, out of {} ranked. It has a {:.0}% chance of being in the best {:.0}% of the ground.", untested.len(), r.targets.len(), t.p_top * 100.0, s.top_pct)) }
@@ -507,7 +531,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                                 p.ans { (format!("All {} ranked targets are within 300 m of a drill collar.", r.targets.len())) }
                             }
                         }
-                        (trust("screening", &format!("The weights are judgement. {sure} of {} targets stay on top however the weights are redrawn.", r.targets.len())))
+                        @if !r.quiet() {
+                            (trust("screening", &format!("The weights are judgement. {sure} of {} targets stay on top however the weights are redrawn.", r.targets.len())))
+                        }
+                        @if let Some(f) = &r.soil { (crate::soil_signal::card(f)) }
                     }
                     (tool(1, "Say how much each clue counts", "Move a slider and the map, the targets and the answer change together.", html! {
                         @for ((key, label, about), w) in LAYERS.iter().zip(s.weights) {
@@ -711,6 +738,36 @@ mod tests {
             best.rank, best.x, best.y
         );
         assert!(h.contains(&want), "{want}");
+    }
+
+    /// H8 found the page names a target on every barren licence; E38 lets it stop.
+    #[test]
+    fn a_licence_with_no_soil_signal_gets_no_target_and_is_told_to_stop() {
+        use mine_deck_engines::district::District;
+        let quiet = |s: u64| {
+            let d = District::new(s);
+            let soil = crate::sample::soil(&d);
+            !d.holds_gold()
+                && !crate::soil_signal::on_table(&soil, true)
+                    .unwrap()
+                    .report
+                    .signal()
+        };
+        let seed = (1..=200)
+            .find(|&s| quiet(s))
+            .expect("a barren district with no signal");
+        let (p, t1) = crate::sample::project(seed);
+        assert!(t1.is_none());
+        let r = run(&p, &Settings::from(&tenement())).unwrap();
+        assert!(r.quiet() && r.targets.is_empty() && r.next.is_empty());
+        let h = page(&p, &tenement()).into_string();
+        assert!(h.contains("No gold signal in the soil"));
+        assert!(h.contains("Threshold: gold above the median"));
+        let step = &crate::journey::steps(&p)[2];
+        assert!(step.next.contains("stop sampling"), "{}", step.next);
+        // The sample district's gold does show, so its targets stay.
+        let demo = run(&Project::demo(), &Settings::from(&tenement())).unwrap();
+        assert!(!demo.quiet() && !demo.targets.is_empty());
     }
 
     #[test]

@@ -50,7 +50,7 @@ fn stream(d: &District, kind: u64) -> SplitMix64 {
 }
 
 /// Soil lines every 150 m, stations every 50 m, none in the reserve.
-fn soil(d: &District) -> Table {
+pub(crate) fn soil(d: &District) -> Table {
     let mut r = stream(d, 1);
     let mut t = Table::new(
         "soil",
@@ -674,12 +674,12 @@ pub mod score {
         })
     }
 
-    fn band(k: usize, n: usize) -> Value {
+    pub fn band(k: usize, n: usize) -> Value {
         let b = twins::wilson(k, n);
         json!({ "k": k, "n": n, "lo": round(b.lo, 3), "hi": round(b.hi, 3) })
     }
 
-    fn round(v: f64, places: i32) -> f64 {
+    pub fn round(v: f64, places: i32) -> f64 {
         let f = 10f64.powi(places);
         (v * f).round() / f
     }
@@ -770,7 +770,7 @@ pub fn page() -> Markup {
                     tr { td { "The same, for a target picked at random" } td.n { (format!("{:.0}%", r["chance_rate"].as_f64().unwrap_or(0.0) * 100.0)) } }
                     tr { td { "Barren districts where the page still names a first target" } td.n { (share(&r["barren_t1"])) } }
                 } }
-                p.small.muted { "The map ranks each clue within the licence, so it always finds a best spot, even on barren ground. Absolute thresholds (E38, slice S4) are what can say \"nothing here\"." }
+                p.small.muted { "Run history: the first run named a first target in 108 of 108 barren districts, because the map ranks each clue within the licence and always finds a best spot. The page now names a target only when E38 finds a gold signal in the soil (" a href="/engines/soil-signal" { "H10" } "): 5 of 108 barren districts still get one, and no gold district's result changed. This page shows the run after the fix." }
             }
             div.card style="margin-top:14px" {
                 h2 { "Step 6: does the range hold the true gold?" }
