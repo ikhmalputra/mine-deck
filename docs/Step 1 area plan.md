@@ -5,7 +5,7 @@ Status: proposed on 8 December 2026. It needs Ikhmal's OK before any code.
 ## Why
 
 Step 1 now says "Test the ground at 2.487°N 102.312°E", one 2.8 km cell, "in the best 1%". The
-evidence behind E5 is weak: 8 of 20 hidden sites in its best 20%, a 5% chance on random features,
+evidence behind E5 is weak: 8 of 20 hidden sites in its best 20%, a chance of about 12% with the sites moved to random ground,
 and 6 to 10 when the suture line moves by its error. One cell claims more than that.
 
 ## What was measured (8 December 2026, release build, debug code not kept)
@@ -29,6 +29,9 @@ and 6 to 10 when the suture line moves by its error. One cell claims more than t
   60% or 80% of the refits (12 settings), the same two areas lead in 11. Their order swaps with the
   setting, and their sizes change. So the model cannot say which of the two is better.
 
+The suture was moved 10 km. `SOURCES.md` gives the trace as good to 10 to 15 km, so the build
+first checks the two areas at 15 km too.
+
 The cut-offs were chosen after this look. The 12-setting check is the guard against that, and it
 becomes a test (below).
 
@@ -40,7 +43,9 @@ becomes a test (below).
    the held-out runs with the moved suture stay as they are). Build `areas`: the joined cells as
    above, each with its size in km², its best cell, and its nearest site. Peninsula only.
 3. **Step 1 (`journey::where_to_test`).** The answer names the two lead areas, their size and
-   where they are. It says plainly that the model cannot choose between them, and that access and
+   where they are. These checks show that the model keeps choosing this ground. They do not show
+   that gold is there: a model that learned the wrong thing is just as steady. So the text says
+   "the model keeps choosing this ground" and never "gold is likely here". It says plainly that the model cannot choose between them, and that access and
    open ground (J1) should decide. Trust stays "low", with the same reason.
 4. **Start cell.** The field plan (`field.rs`) and the step 2 import stay on one cell: the best
    cell of the lead area. So the sample grid, the GPX file and the import frame do not change.
@@ -53,7 +58,7 @@ becomes a test (below).
 
 - The two lead areas are the same under the 12 cut-off settings, in 11 of them at least (this guards
   the after-the-look choice).
-- Step 1's answer names both areas and their size.
+- Step 1's answer names both areas and their size, and does not say gold is likely there.
 - The start cell lies inside the lead area, and the field plan still covers it.
 - The fall-back path gives today's single cell.
 - Cut tests on each rule: the suture check, the refit share, the 10 km rule, and the joining.

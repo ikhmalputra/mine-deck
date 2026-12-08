@@ -14,6 +14,7 @@ Nothing in them is invented.
 | Geology, distance to granite | Chorlton, L.B. (2007), *Generalized Geology of the World*, GSC Open File 5529, through the Macrostrat API | CC-BY 4.0 |
 | Malaysian ground | Natural Earth 1:10m admin-0 countries | Public domain |
 | Bentong–Raub suture (`suture.csv`) | Traced by hand from Figure 1 of Makoundi et al. (2023), *Minerals* 13(2):221; good to about 10 to 15 km | CC BY 4.0 |
+| Thai gold points (`tools/thailand/thai_gold.geojson`; counted for the E5 card, not in the model) | Department of Mineral Resources, Thailand, mineral occurrence points (dataset `minocc` on data.dmr.go.th), gold only, read on 2026-12-08; counted by `tools/thailand/count_groups.py` | CC BY |
 | State borders and neighbouring land on the map | Natural Earth 1:10m admin-1 states and provinces (`malaysia_states.json`, built by `tools/peninsula/states.py`; thinned, for orientation only, not a legal boundary) | Public domain |
 
 Choices made in the build:
