@@ -393,18 +393,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
     steps
 }
 
-/// P(X >= k) for X ~ Binomial(n, p): how often guessing does at least this well.
-pub fn binomial_tail(k: usize, n: usize, p: f64) -> f64 {
-    let mut term = (1.0 - p).powi(n as i32); // P(X = 0)
-    let mut below = 0.0;
-    for i in 0..k.min(n + 1) {
-        below += term;
-        term *= (n - i) as f64 / (i + 1) as f64 * p / (1.0 - p);
-    }
-    (1.0 - below).clamp(0.0, 1.0)
-}
-
-/// The word for a chance that guessing would do as well.
+/// The word for the chance that the test does as well on random features.
 fn level(p_guess: f64) -> &'static str {
     match p_guess {
         x if x < 0.01 => "good",
@@ -427,7 +416,7 @@ pub fn where_to_test() -> Step {
     let t = target();
     let n = m.held.rank.len();
     let k = m.held.rank.iter().filter(|&&r| r < 0.2).count();
-    let pg = binomial_tail(k, n, 0.2);
+    let pg = peninsula::noise_chance(k);
     let (low, high) = m.moved;
     Step {
         title: "Where to test",
@@ -438,9 +427,9 @@ pub fn where_to_test() -> Step {
         confidence: if t.peninsula {
             Confidence {
                 // Judged at the weakest place the suture line could be.
-                level: level(binomial_tail(low, n, 0.2)),
+                level: level(peninsula::noise_chance(low)),
                 reason: format!(
-                    "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; guessing does that well {:.0}% of the time. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
+                    "When we hid known gold sites and refit, {k} of {n} fell in the model's best 20% of ground; the same test on random features does that well in {:.0}% of 200 runs. But move the suture line {:.0} km, about its error, and the count runs from {low} to {high}, so the map is a lead, not a find.",
                     pg * 100.0,
                     peninsula::SUTURE_ERROR_KM
                 ),
@@ -1105,6 +1094,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_level_words_follow_the_chance() {
+        assert_eq!(level(0.0381), "fair");
+        assert_eq!(level(0.005), "good");
+        assert_eq!(level(0.196), "low");
+    }
+
+    #[test]
     fn every_step_gives_an_answer_a_confidence_and_a_next_action() {
         let s = steps(&Project::demo());
         let titles: Vec<_> = s.iter().map(|s| s.title).collect();
@@ -1258,17 +1254,6 @@ mod tests {
         let sites = [peninsula::km(110.0, 2.009)];
         let (k, s, d) = pick(&cells, &rank, &inside, &sites, NEW_KM).unwrap();
         assert_eq!((k, s), (3, 0), "{d}");
-    }
-
-    #[test]
-    fn binomial_tail_matches_hand_worked_values() {
-        // P(X >= 3 | n=8, p=0.1) = 1 - P(X<=2) = 0.0381.
-        assert!((binomial_tail(3, 8, 0.1) - 0.0381).abs() < 1e-3);
-        assert!((binomial_tail(0, 8, 0.1) - 1.0).abs() < 1e-12);
-        assert!((binomial_tail(12, 32, 0.2) - 0.0165).abs() < 1e-3);
-        assert_eq!(level(0.0381), "fair");
-        assert_eq!(level(0.005), "good");
-        assert_eq!(level(0.196), "low");
     }
 
     #[test]
