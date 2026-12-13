@@ -157,10 +157,39 @@ fn rm(sen: i64) -> String {
     format!("{}RM{out}", if sen < 0 { "−" } else { "" })
 }
 
+/// The audit's rate rows, with gold and rare earths from Company rules.
+pub(crate) fn rates(p: &Project) -> Vec<mine_deck_engines::royalty::RateRow> {
+    let rules = crate::rules::Rules::of(p);
+    royalty_audit::rates()
+        .into_iter()
+        .map(|mut r| {
+            let key = match r.mineral.as_str() {
+                "gold" => "gold_royalty",
+                "ree" => "ree_royalty",
+                _ => return r,
+            };
+            r.rule = mine_deck_engines::royalty::RateRule::Flat {
+                bp: (rules.pct(key) * 100.0).round() as u32,
+            };
+            r.source = format!(
+                "{}% from Company rules, {}",
+                rules.pct(key),
+                if rules.entered(key) {
+                    "entered by you"
+                } else {
+                    "a default"
+                }
+            );
+            r.confirmed = rules.entered(key);
+            r
+        })
+        .collect()
+}
+
 fn royalty(p: &Project) -> Markup {
     const TABLE: &str = "operator_returns";
     let (read, yours) = rows_of(p, TABLE, royalty_audit::parse, royalty_audit::demo);
-    let rates = royalty_audit::rates();
+    let rates = rates(p);
     let queue = read.and_then(|r| royalty_audit::queue(&r, &rates));
     html! {
         h1 { "Is the royalty right?" }
@@ -190,7 +219,7 @@ fn royalty(p: &Project) -> Markup {
                                 thead { tr { th { "Operator" } th.n { "Due" } th.n { "Paid" } th.n { "Short" } } }
                                 tbody { @for o in &q { tr { td { (o.name) } td.n { (rm(o.due_sen)) } td.n { (rm(o.paid_sen)) } td.n { (rm(o.short_sen())) } } } }
                             } }
-                            ul.small { @for r in &rates { li { (r.mineral) ": " (r.source) ". " span.muted { "PMC to confirm." } } } }
+                            ul.small { @for r in &rates { li { (r.mineral) ": " (r.source) "." @if !r.confirmed { " " span.muted { "PMC to confirm." } } } } }
                         },
                     ))
                     (step(

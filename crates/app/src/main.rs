@@ -39,6 +39,7 @@ mod ree_page;
 mod ree_score;
 mod replay_page;
 mod route_page;
+mod rules;
 mod sample;
 mod scene;
 mod scout;
@@ -440,6 +441,7 @@ async fn save_settings(
     let back = match tab.as_str() {
         "class" => "/exploration/classes".into(),
         "method" => "/exploration/method".into(),
+        rules::PAGE => "/data?tab=rules".into(),
         _ => format!("/processing?tab={}", data::enc(&tab)),
     };
     back_with(

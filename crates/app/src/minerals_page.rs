@@ -9,7 +9,7 @@ use mine_deck_engines::beneficiation::{
     self as bene, Balance, Bauxite, Iron, Silica, Tin, FINES_LIMIT, SN_IN_SNO2,
 };
 use mine_deck_engines::cascade;
-use mine_deck_engines::economics::{self, Year};
+use mine_deck_engines::economics::{self, Ita, Year};
 use mine_deck_engines::monazite::{self, Crack};
 use mine_deck_engines::ree::{ELEMENTS, SPLITS};
 use mine_deck_engines::royalty;
@@ -18,6 +18,7 @@ use mine_deck_platform::Realisation;
 use crate::layout::{badge, slider, stat};
 use crate::processing::{money, verdict};
 use crate::project::Project;
+use crate::rules::Rules;
 use crate::store::num;
 use crate::{exploration, ree_page, svg};
 
@@ -575,7 +576,7 @@ fn crack_of(v: &dyn Fn(&str) -> f64) -> Crack {
 }
 
 /// NPV of `life` equal years, over price draws.
-fn value(a: &Answer, v: &dyn Fn(&str) -> f64) -> Option<economics::NpvSummary> {
+fn value(a: &Answer, v: &dyn Fn(&str) -> f64, ita: Ita) -> Option<economics::NpvSummary> {
     let life = v("life") as usize;
     let bp = (v("royalty") * 100.0).round() as u32;
     let sd = v("sd") / 100.0;
@@ -599,7 +600,7 @@ fn value(a: &Answer, v: &dyn Fn(&str) -> f64) -> Option<economics::NpvSummary> {
                 closure: if y == life { v("closure") * 1e6 } else { 0.0 },
                 ..Year::default()
             }));
-            let flows: Vec<f64> = economics::after_tax_cash_ecer(&years)
+            let flows: Vec<f64> = economics::after_tax_cash_my(&years, ita)
                 .iter()
                 .map(|c| c.cash)
                 .collect();
@@ -618,6 +619,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         (q.get(k).and_then(|v| num(v)).unwrap_or(0.0).max(0.0) as usize).min(n.saturating_sub(1))
     };
     let route = pick("route", routes(m).len());
+    let rules = Rules::of(p);
     let split = pick("split", SPLITS.len());
     let (feed, cash) = (feed_fields(m, route), money_fields(m));
     let value_of = |f: &Field| {
@@ -649,7 +651,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     div.card style="margin-top:14px" {
                         h2 { "Money " (badge("assume")) }
                         (sliders(&cash))
-                        p.small.muted { "Corporate tax 24% with Schedule 3 allowances and the ECER investment tax allowance. No price here is a forecast." }
+                        p.small.muted { "Corporate tax 24% with Schedule 3 allowances and the investment tax allowance in " a href="/data?tab=rules" { "Company rules" } ". No price here is a forecast." }
                     }
                     @if m == "monazite" {
                         div.card style="margin-top:14px" {
@@ -662,7 +664,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @match run(m, route, &v) {
                         Err(e) => div.flash.err { (e) },
                         Ok(a) => {
-                            (results(&a, value(&a, &v)))
+                            (results(&a, value(&a, &v, rules.ita()), rules.go()))
                             @if m == "tin" { (handoff(&a)) }
                             @if m == "monazite" { (front_end(p, split, &crack_of(&v))) }
                         }
@@ -673,8 +675,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     }
 }
 
-fn results(a: &Answer, npv: Option<economics::NpvSummary>) -> Markup {
-    let decision = verdict(npv);
+fn results(a: &Answer, npv: Option<economics::NpvSummary>, go: f64) -> Markup {
+    let decision = verdict(npv, go);
     html! {
         div.stats {
             @for (label, value, note) in &a.stats { (stat(label, value, note)) }

@@ -8,6 +8,7 @@ use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, ro
 use mine_deck_platform::Realisation;
 
 use crate::project::{self, Project};
+use crate::rules::Rules;
 use crate::store::num;
 use crate::{
     choose_page, data, discovery, exploration, peninsula, place, processing, ree_page, ree_score,
@@ -339,7 +340,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
     let worth = match o.summary {
         Some(s) => {
             let (call, next) = match s.p_positive {
-                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up the basket price with an offtake and capital with quotes."),
+                x if x >= Rules::of(p).go() => ("Go", "Start a feasibility study: firm up the basket price with an offtake and capital with quotes."),
                 x if x >= 0.5 => ("Test more before you commit", "Do the auger infill in step 3 and the column leach in step 4 first; they narrow the range most."),
                 _ => ("Walk away", "Stop spending here and test the next target from step 1."),
             };
@@ -645,7 +646,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
         Some((s, npvs)) => {
             let n = npvs.len();
             let (mut call, mut next) = match s.p_positive {
-                x if x >= 0.8 => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
+                x if x >= gs.go => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
                 x if x >= 0.5 => ("Test more before you commit", "Do the drilling in step 3 and the testwork in step 4 first; they narrow the range most.".to_string()),
                 _ => ("Walk away", "Stop spending here and test the next target from step 1.".to_string()),
             };
@@ -664,7 +665,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                     )
                 }
                 Some(d) => {
-                    if s.p_positive >= 0.5 && s.p_positive < 0.8 {
+                    if s.p_positive >= 0.5 && s.p_positive < gs.go {
                         next = "Do the testwork in step 4 first; drilling would not pay for itself here.".into();
                     }
                     format!(

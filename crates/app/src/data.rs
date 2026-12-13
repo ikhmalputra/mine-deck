@@ -547,6 +547,7 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
         ("tables", "Tables"),
         ("quality", "Quality (QA/QC)"),
         ("log", "Change log"),
+        ("rules", "Company rules"),
         ("import", "Import and export"),
     ];
     html! {
@@ -561,6 +562,7 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
             "scene" => (crate::live::data_hero()),
             "quality" => (quality(p, qs)),
             "log" => (log(p)),
+            "rules" => (crate::rules::page(p)),
             "import" => (import_page(p, qs)),
             _ => (tables(p, qs)),
         }

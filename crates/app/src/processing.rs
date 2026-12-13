@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::economics::{self, Year};
+use mine_deck_engines::economics::{self, Ita, Year};
 use mine_deck_engines::gold_plant::{self, Balance, Plant, GRAMS_PER_TROY_OZ};
 use mine_deck_engines::royalty;
 use mine_deck_platform::Realisation;
@@ -14,6 +14,7 @@ use mine_deck_platform::Realisation;
 use crate::exploration;
 use crate::layout::{badge, slider, stat};
 use crate::project::{Method, Project};
+use crate::rules::Rules;
 use crate::store::num;
 use crate::svg;
 
@@ -31,6 +32,10 @@ pub struct Settings {
     pub capex_m: f64,
     pub closure_m: f64,
     pub royalty_pct: f64,
+    /// The investment tax allowance, from Company rules.
+    pub ita: Ita,
+    /// The Go bar: the share of outcomes that must be profitable, 0–1.
+    pub go: f64,
     pub discount: f64,
     /// A drilling programme to value with E7: holes, metres each, all-in US$/m.
     pub holes: f64,
@@ -44,6 +49,7 @@ impl Settings {
     pub fn from(q: &HashMap<String, String>) -> Self {
         let g = |k: &str, d: f64| q.get(k).and_then(|v| num(v)).unwrap_or(d);
         let d = Plant::default();
+        let rules = Rules::defaults();
         Settings {
             source: q
                 .get("source")
@@ -73,7 +79,9 @@ impl Settings {
             opex_t: g("opex", 32.0),
             capex_m: g("capex", 120.0),
             closure_m: g("closure", 12.0),
-            royalty_pct: g("royalty", 5.0).max(0.0),
+            royalty_pct: g("royalty", rules.gold_royalty_pct()).max(0.0),
+            ita: rules.ita(),
+            go: rules.go(),
             discount: g("disc", 8.0) / 100.0,
             holes: g("holes", 10.0).round().max(1.0),
             hole_m: g("hole_m", 100.0).max(1.0),
@@ -86,6 +94,12 @@ impl Settings {
     /// of its disturbed ground until the user sets their own.
     pub fn for_project(p: &Project, q: &HashMap<String, String>) -> Settings {
         let mut s = Settings::from(q);
+        let rules = Rules::of(p);
+        if !q.contains_key("royalty") {
+            s.royalty_pct = rules.gold_royalty_pct();
+        }
+        s.ita = rules.ita();
+        s.go = rules.go();
         if !q.contains_key("closure") {
             if let Some(m) = crate::ops_page::closure_usd_m(p) {
                 s.closure_m = m;
@@ -130,8 +144,8 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<
     out
 }
 
-fn flows(ys: &[Year]) -> Vec<f64> {
-    economics::after_tax_cash_ecer(ys)
+fn flows(ys: &[Year], ita: Ita) -> Vec<f64> {
+    economics::after_tax_cash_my(ys, ita)
         .iter()
         .map(|c| c.cash)
         .collect()
@@ -194,7 +208,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             .map_err(|e| format!("The plant settings are not valid: {e:?}"))?,
     );
     let base_years = years(s, &balance, tonnes, grade, s.price);
-    let base_flows = flows(&base_years);
+    let base_flows = flows(&base_years, s.ita);
     let base_npv = economics::npv(s.discount, &base_flows);
     let base_irr = economics::irr(&base_flows);
     // One path from rock to cash: realisation r of the deposit with price r.
@@ -216,12 +230,15 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             let price =
                 s.price * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
             if t <= 0.0 {
-                return economics::npv(s.discount, &flows(&years(s, &balance, 0.0, 0.0, price)));
+                return economics::npv(
+                    s.discount,
+                    &flows(&years(s, &balance, 0.0, 0.0, price), s.ita),
+                );
             }
             let mut pl = plant;
             pl.head_grade = g;
             let b = gold_plant::balance(&pl).map_or(balance, fixed);
-            economics::npv(s.discount, &flows(&years(s, &b, t, g, price)))
+            economics::npv(s.discount, &flows(&years(s, &b, t, g, price), s.ita))
         })
         .collect();
     let summary = economics::summarise(&npvs);
@@ -239,19 +256,33 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     })
 }
 
-/// Go, sample more or stop: the word, its pill class and why.
+/// Go, sample more or stop: the word, its pill class and why. `go` is the
+/// Company rules' bar: the share of outcomes that must be profitable.
 pub(crate) fn verdict(
     sm: Option<economics::NpvSummary>,
-) -> (&'static str, &'static str, &'static str) {
+    go: f64,
+) -> (&'static str, &'static str, String) {
     match sm {
-        Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),
+        Some(x) if x.p_positive >= go => (
+            "Go",
+            "pass",
+            format!(
+                "positive in {:.0}% of realisations, at or above your Go bar of {:.0}%",
+                x.p_positive * 100.0,
+                go * 100.0
+            ),
+        ),
         Some(x) if x.p_positive >= 0.5 => (
             "Sample more",
             "warn",
-            "more likely positive than not, but the range crosses zero",
+            format!(
+                "positive in {:.0}% of realisations: more likely than not, but below your Go bar of {:.0}%",
+                x.p_positive * 100.0,
+                go * 100.0
+            ),
         ),
-        Some(_) => ("Stop", "fail", "negative in most realisations"),
-        None => ("–", "warn", ""),
+        Some(_) => ("Stop", "fail", "negative in most realisations".into()),
+        None => ("–", "warn", String::new()),
     }
 }
 
@@ -297,6 +328,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
 
 fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
     let s = Settings::for_project(p, q);
+    let rules = Rules::of(p);
     let r = run(p, &s);
     let pp = s.plant;
     html! {
@@ -345,13 +377,13 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("opex", "Operating cost", s.opex_t, 10.0, 80.0, 0.5, "US$/t"))
                         (slider("capex", "Initial capital", s.capex_m, 10.0, 600.0, 5.0, "US$m"))
                         (slider("closure", "Closure cost", s.closure_m, 0.0, s.closure_m.max(80.0).ceil(), 0.1, "US$m"))
-                        (slider("royalty", "State royalty (PMC to confirm)", s.royalty_pct, 0.0, 15.0, 0.25, "%"))
+                        (slider("royalty", "State royalty (starts at Company rules)", s.royalty_pct, 0.0, 15.0, 0.25, "%"))
                         (slider("disc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
                         (slider("payable", "Payable gold", s.payable * 100.0, 90.0, 100.0, 0.1, "%"))
                         (slider("holes", "More drill holes", s.holes, 1.0, 60.0, 1.0, "holes"))
                         (slider("hole_m", "Length of each hole", s.hole_m, 20.0, 400.0, 10.0, "m"))
                         (slider("drill_usd_m", "Drilling cost, all-in", s.drill_usd_m, 50.0, 600.0, 10.0, "US$/m"))
-                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and the ECER investment tax allowance, which covers Pahang. Set the gold price to today's price; it is an input, not a forecast." }
+                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and an investment tax allowance of " (format!("{:.0}% of capital against up to {:.0}% of income", s.ita.share * 100.0, s.ita.offset * 100.0)) " (" a href="/data?tab=rules" { (rules.source("ita_share")) } "). Set the gold price to today's price; it is an input, not a forecast." }
                     }
                 }
                 div.out #proc {
@@ -385,7 +417,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
         v.sort_by(f64::total_cmp);
         v
     };
-    let verdict = verdict(sm);
+    let verdict = verdict(sm, s.go);
     let check = b.feed.gold_g - (b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g);
     html! {
         div.stats {
@@ -446,7 +478,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
                 table.t {
                     thead { tr { th { "Year" } th.n { "Revenue" } th.n { "Royalty" } th.n { "Opex" } th.n { "Capex" } th.n { "Closure" } th.n { "Tax" } th.n { "Cash" } } }
                     tbody {
-                        @for (i, (y, c)) in o.base_years.iter().zip(economics::after_tax_cash_ecer(&o.base_years)).enumerate() {
+                        @for (i, (y, c)) in o.base_years.iter().zip(economics::after_tax_cash_my(&o.base_years, s.ita)).enumerate() {
                             tr { td { (i) } td.n { (money(y.revenue)) } td.n { (money(y.royalty)) } td.n { (money(y.opex)) } td.n { (money(y.capex)) } td.n { (money(y.closure)) } td.n { (money(c.tax)) } td.n { b { (money(c.cash)) } } }
                         }
                     }
@@ -590,7 +622,7 @@ mod tests {
     #[test]
     fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {
         let o = run(&Project::demo(), &Settings::from(&HashMap::new())).expect("demo runs");
-        let want: Vec<f64> = economics::after_tax_cash_ecer(&o.base_years)
+        let want: Vec<f64> = economics::after_tax_cash_my(&o.base_years, Rules::defaults().ita())
             .iter()
             .map(|c| c.cash)
             .collect();

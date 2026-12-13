@@ -108,6 +108,12 @@ pub const ECER_ITA: Ita = Ita {
 /// After-tax cash for a project in Malaysia's ECER: plant allowances replace
 /// each year's depreciation line, and the ECER allowance applies.
 pub fn after_tax_cash_ecer(years: &[Year]) -> Vec<YearCash> {
+    after_tax_cash_my(years, ECER_ITA)
+}
+
+/// After-tax cash for a project in Malaysia: plant allowances replace each
+/// year's depreciation line, and the given investment tax allowance applies.
+pub fn after_tax_cash_my(years: &[Year], ita: Ita) -> Vec<YearCash> {
     let capex: Vec<f64> = years.iter().map(|y| y.capex).collect();
     let (initial, annual) = MY_PLANT_ALLOWANCES;
     let ys: Vec<Year> = years
@@ -115,7 +121,7 @@ pub fn after_tax_cash_ecer(years: &[Year]) -> Vec<YearCash> {
         .zip(capital_allowances(&capex, initial, annual))
         .map(|(y, depreciation)| Year { depreciation, ..*y })
         .collect();
-    after_tax_cash_ita(&ys, MY_CORPORATE_TAX, ECER_ITA)
+    after_tax_cash_ita(&ys, MY_CORPORATE_TAX, ita)
 }
 
 /// Capital allowances per year (Malaysia, Income Tax Act 1967, Schedule 3):

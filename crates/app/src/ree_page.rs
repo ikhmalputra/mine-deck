@@ -9,12 +9,13 @@ use std::fmt::Write;
 
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::cascade::{self, Battery};
-use mine_deck_engines::economics::{self, Year};
+use mine_deck_engines::economics::{self, Ita, Year};
 use mine_deck_engines::ree::{self, Clay, ClayInterval, FrontEnd, ELEMENTS, SPLITS};
 use mine_deck_platform::Realisation;
 
 use crate::layout::{badge, slider, stat};
 use crate::project::Project;
+use crate::rules::Rules;
 use crate::store::num;
 use crate::svg::{self, Frame};
 
@@ -53,6 +54,10 @@ pub struct Settings {
     pub closure_m: f64,
     pub royalty: f64,
     pub discount: f64,
+    /// The investment tax allowance, from Company rules.
+    pub ita: Ita,
+    /// The Go bar: the share of outcomes that must be profitable, 0–1.
+    pub go: f64,
     /// Measured distribution ratios by element, from [`D_TABLE`].
     pub measured: Option<[Option<f64>; 15]>,
 }
@@ -105,10 +110,24 @@ impl Settings {
             opex_t: g("ropex", 11.5).max(0.0),
             capex_m: g("rcapex", 70.0).max(0.0),
             closure_m: g("rclosure", 8.0).max(0.0),
-            royalty: g("rroyalty", 10.0).max(0.0) / 100.0,
+            royalty: g("rroyalty", Rules::defaults().ree_royalty_pct()).max(0.0) / 100.0,
             discount: g("rdisc", 8.0) / 100.0,
+            ita: Rules::defaults().ita(),
+            go: Rules::defaults().go(),
             measured: None,
         }
+    }
+
+    /// With the project's Company rules; a royalty in the query is a what-if
+    /// and wins.
+    pub fn with_rules(mut self, p: &Project, q: &HashMap<String, String>) -> Self {
+        let rules = Rules::of(p);
+        if !q.contains_key("rroyalty") {
+            self.royalty = rules.ree_royalty_pct() / 100.0;
+        }
+        self.ita = rules.ita();
+        self.go = rules.go();
+        self
     }
 
     /// With measured distribution ratios: β of the key pair follows them
@@ -248,7 +267,7 @@ fn npv_of(s: &Settings, c: &Clay, basket: f64) -> (f64, Vec<Year>, ree::FrontEnd
             },
         });
     }
-    let flows: Vec<f64> = economics::after_tax_cash_ecer(&ys)
+    let flows: Vec<f64> = economics::after_tax_cash_my(&ys, s.ita)
         .iter()
         .map(|c| c.cash)
         .collect();
@@ -269,7 +288,9 @@ fn hand_clay(s: &Settings) -> Clay {
 
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let data = holes(p);
-    let s = Settings::from(q, data.is_some()).with_measured(measured(p));
+    let s = Settings::from(q, data.is_some())
+        .with_measured(measured(p))
+        .with_rules(p, q);
     let f = s.fe;
     let (ne, ns) = stages(&s, data.as_deref());
     html! {
@@ -345,9 +366,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("ropex", "Mining and processing cost", s.opex_t, 2.0, 40.0, 0.5, "US$/t clay"))
                         (slider("rcapex", "Initial capital", s.capex_m, 5.0, 400.0, 5.0, "US$m"))
                         (slider("rclosure", "Closure cost", s.closure_m, 0.0, 60.0, 1.0, "US$m"))
-                        (slider("rroyalty", "State royalty (PMC to confirm)", s.royalty * 100.0, 0.0, 20.0, 0.5, "%"))
+                        (slider("rroyalty", "State royalty (starts at Company rules)", s.royalty * 100.0, 0.0, 20.0, 0.5, "%"))
                         (slider("rdisc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
-                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and the ECER investment tax allowance, which covers Pahang." }
+                        p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and an investment tax allowance of " (format!("{:.0}% of capital against up to {:.0}% of income", s.ita.share * 100.0, s.ita.offset * 100.0)) ", from " a href="/data?tab=rules" { "Company rules" } "." }
                     }
                 }
                 div.out #ree { (results(&s, data.as_deref())) }
@@ -493,7 +514,9 @@ pub struct Outlook {
 /// None without auger samples, or with no clay above the cut-off.
 pub fn outlook(p: &Project, q: &HashMap<String, String>) -> Option<Outlook> {
     let data = holes(p)?;
-    let s = Settings::from(q, true).with_measured(measured(p));
+    let s = Settings::from(q, true)
+        .with_measured(measured(p))
+        .with_rules(p, q);
     if !s.from_data {
         return None;
     }
@@ -544,16 +567,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
     let th_limit = ree::th_share_at_limit(&fe_used);
     let npvs = npvs(s, &base, &reals);
     let sm = economics::summarise(&npvs);
-    let verdict = match sm {
-        Some(x) if x.p90 > 0.0 => ("Go", "pass", "positive in 90% of realisations"),
-        Some(x) if x.p_positive >= 0.5 => (
-            "Sample more",
-            "warn",
-            "more likely positive than not, but the range crosses zero",
-        ),
-        Some(_) => ("Stop", "fail", "negative in most realisations"),
-        None => ("–", "warn", ""),
-    };
+    let verdict = crate::processing::verdict(sm, s.go);
     let mut tn: Vec<f64> = reals.iter().map(|c| c.tonnes).collect();
     tn.sort_by(f64::total_cmp);
     let mut gr: Vec<f64> = reals.iter().map(|c| c.treo_ppm).collect();
@@ -1030,7 +1044,9 @@ fn sx_hero() -> Markup {
 /// loaded battery and its steady state from the solver, to check against.
 pub fn sx_json(p: &Project, q: &HashMap<String, String>) -> serde_json::Value {
     let data = holes(p);
-    let s = Settings::from(q, data.is_some()).with_measured(measured(p));
+    let s = Settings::from(q, data.is_some())
+        .with_measured(measured(p))
+        .with_rules(p, q);
     let base = base_clay(&s, data.as_deref());
     let (_, _, r) = npv_of(&s, &base, s.basket);
     let z = design(&s, &mrec_of(&r));
@@ -1407,7 +1423,7 @@ mod tests {
         let s = Settings::from(&HashMap::new(), false);
         // A basket high enough to make a profit, so tax is paid and the rule shows.
         let (npv, ys, _) = npv_of(&s, &hand_clay(&s), 10.0 * s.basket);
-        let ecer = economics::after_tax_cash_ecer(&ys);
+        let ecer = economics::after_tax_cash_my(&ys, s.ita);
         assert!(ecer.iter().any(|c| c.tax > 0.0));
         let cash: Vec<f64> = ecer.iter().map(|c| c.cash).collect();
         assert_eq!(npv, economics::npv(s.discount, &cash));
