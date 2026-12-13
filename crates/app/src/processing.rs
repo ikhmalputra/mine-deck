@@ -8,6 +8,7 @@ use std::fmt::Write;
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::economics::{self, Ita, Year};
 use mine_deck_engines::gold_plant::{self, Balance, Plant, GRAMS_PER_TROY_OZ};
+use mine_deck_engines::pit::{self, PitInputs, PitYear};
 use mine_deck_engines::royalty;
 use mine_deck_platform::Realisation;
 
@@ -43,6 +44,10 @@ pub struct Settings {
     pub drill_usd_m: f64,
     /// Overall recovery fixed by the route the journey picks; None uses the plant balance.
     pub recovery: Option<f64>,
+    /// Overall pit slope, degrees.
+    pub slope: f64,
+    /// Mining cost, US$ per tonne moved; None uses the Camm curve.
+    pub mine_t: Option<f64>,
 }
 
 impl Settings {
@@ -87,6 +92,8 @@ impl Settings {
             hole_m: g("hole_m", 100.0).max(1.0),
             drill_usd_m: g("drill_usd_m", 150.0).max(0.0),
             recovery: None,
+            slope: g("slope", 45.0).clamp(20.0, 70.0),
+            mine_t: q.get("mine").and_then(|v| num(v)).map(|v| v.max(0.0)),
         }
     }
 
@@ -109,8 +116,8 @@ impl Settings {
     }
 }
 
-/// Years of cash for a deposit of `tonnes` at `grade`.
-fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<Year> {
+/// Years of cash for a deposit of `tonnes` at `grade`, at `opex_t` a tonne of ore.
+fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64, opex_t: f64) -> Vec<Year> {
     let tpy = s.plant.tonnes_per_year;
     let mut left = tonnes;
     let capex = s.capex_m * 1e6;
@@ -130,7 +137,7 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64) -> Vec<
         out.push(Year {
             revenue,
             royalty,
-            opex: t * s.opex_t,
+            opex: t * opex_t,
             capex: 0.0,
             // after_tax_cash_ecer sets the allowances.
             depreciation: 0.0,
@@ -151,6 +158,120 @@ fn flows(ys: &[Year], ita: Ita) -> Vec<f64> {
         .collect()
 }
 
+/// The pit on the estimate (E14 and E15), screening grade.
+pub struct PitSummary {
+    /// Ore the pit sends to the mill, t, and its grade, g/t.
+    pub ore_t: f64,
+    pub grade: f64,
+    pub waste_t: f64,
+    /// Deepest floor, m below the highest collar.
+    pub depth: f64,
+    /// Tonnes and grade above the cut-off in the estimate, for the pit's share.
+    pub resource_t: f64,
+    pub resource_grade: f64,
+    /// Mining cost used, US$ per tonne moved.
+    pub mine_usd_t: f64,
+    pub years: Vec<PitYear>,
+}
+
+/// One tonne of ore costs `opex_t`, which already pays to mine it: the pit
+/// charges `mine` on every tonne and the rest of `opex_t` on ore only.
+pub(crate) fn pit_inputs(s: &Settings, recovery: f64, mine: f64) -> PitInputs {
+    PitInputs {
+        price: s.price,
+        recovery,
+        mine_cost: mine,
+        process_cost: (s.opex_t - mine).max(0.0),
+        slope: s.slope,
+        density: DENSITY,
+        mining_rate: s.plant.tonnes_per_year,
+    }
+}
+
+/// Dry bulk density, t/m³: one value until density by regolith (J6).
+const DENSITY: f64 = 2.6;
+
+/// Shells at 60%, 80% and 100% of the price, mined in that order.
+const SHELLS: [f64; 3] = [0.6, 0.8, 1.0];
+
+/// Design the pit on the estimate. The ground is the collar surface. The
+/// Camm mining cost depends on the rock moved, so the pit is designed twice:
+/// first at Camm's own strip of 1:1, then at the strip that pit gives.
+fn design_pit(p: &Project, s: &Settings, recovery: f64) -> Option<PitSummary> {
+    let m = p.model_with(s.method);
+    let b = &m.blocks;
+    let collars: Vec<_> = p.drilling().holes.iter().map(|h| h.collar).collect();
+    if collars.is_empty() {
+        return None;
+    }
+    let air: Vec<bool> = (0..b.len())
+        .map(|n| {
+            let (x, y, z) = b.centre(n);
+            z > crate::project::collar_surface(&collars, x, y)
+        })
+        .collect();
+    let block_t = b.volume() * DENSITY;
+    let above: Vec<f64> = m
+        .grades
+        .iter()
+        .flatten()
+        .copied()
+        .filter(|&g| g >= s.cutoff)
+        .collect();
+    if above.is_empty() {
+        return None;
+    }
+    let resource_t = above.len() as f64 * block_t;
+    let resource_grade = above.iter().sum::<f64>() / above.len() as f64;
+    let mut strip = 1.0;
+    let mut mine = 0.0;
+    let mut out = None;
+    // Passes 1 and 2 price the mining at the strip. Pass 3 keeps that price and
+    // only sizes the fleet to the final strip, so the schedule keeps the plant fed.
+    for pass in 0..3 {
+        let rate = s.plant.tonnes_per_year * (1.0 + strip);
+        if pass < 2 {
+            mine = s.mine_t.unwrap_or_else(|| pit::camm_mining_cost_t(rate));
+        }
+        let mut inp = pit_inputs(s, recovery, mine);
+        inp.mining_rate = rate;
+        let d = pit::design(b, &m.grades, &air, &inp, &SHELLS);
+        let ore_t: f64 = d.years.iter().map(|y| y.ore).sum();
+        let moved: f64 = d.years.iter().map(|y| y.moved).sum();
+        let grade = d.years.iter().map(|y| y.grade * y.ore).sum::<f64>() / ore_t.max(1e-9);
+        strip = if ore_t > 0.0 {
+            (moved - ore_t) / ore_t
+        } else {
+            1.0
+        };
+        out = Some(PitSummary {
+            ore_t,
+            grade,
+            waste_t: moved - ore_t,
+            depth: d.years.iter().map(|y| y.depth).fold(0.0, f64::max),
+            resource_t,
+            resource_grade,
+            mine_usd_t: mine,
+            years: d.years,
+        });
+    }
+    out
+}
+
+impl PitSummary {
+    /// One sentence on what the pit takes, for the page and step 5.
+    pub fn sentence(&self) -> String {
+        format!(
+            "A pit takes {} t of ore at {:.2} g/t and {} t of waste ({:.1} t for each tonne of ore), to {:.0} m deep.",
+            svg::short(self.ore_t),
+            self.grade,
+            svg::short(self.waste_t),
+            self.waste_t / self.ore_t.max(1.0),
+            self.depth
+        )
+    }
+}
+
 pub struct Outcome {
     pub balance: Balance,
     pub tonnes: f64,
@@ -162,6 +283,8 @@ pub struct Outcome {
     pub npvs: Vec<f64>,
     pub summary: Option<economics::NpvSummary>,
     pub source_note: String,
+    /// The pit, when the feed is the estimate.
+    pub pit: Option<PitSummary>,
 }
 
 pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
@@ -207,7 +330,31 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
         gold_plant::balance(&plant)
             .map_err(|e| format!("The plant settings are not valid: {e:?}"))?,
     );
-    let base_years = years(s, &balance, tonnes, grade, s.price);
+    // The feed is what a pit can take, when there is an estimate to design on.
+    let pit = if reals.is_empty() {
+        None
+    } else {
+        design_pit(p, s, balance.recovery)
+    };
+    let (tonnes, grade, balance, note) = match &pit {
+        Some(x) if x.ore_t <= 0.0 => {
+            return Err("No pit pays at this price and these costs: the ore does not pay for the waste above it.".into())
+        }
+        Some(x) => {
+            plant.head_grade = x.grade;
+            let b = gold_plant::balance(&plant).map_or(balance, fixed);
+            (x.ore_t, x.grade, b, format!("{note}, cut to what a pit can take"))
+        }
+        None => (tonnes, grade, balance, note),
+    };
+    // Waste is mined for each tonne of ore at the pit's strip.
+    // shortcut: waste is spread evenly over the ore, not front-loaded as the schedule
+    // mines it, so early years look a little better; follow pit.years when a page needs timing.
+    let opex_t = s.opex_t
+        + pit
+            .as_ref()
+            .map_or(0.0, |x| x.waste_t / x.ore_t * x.mine_usd_t);
+    let base_years = years(s, &balance, tonnes, grade, s.price, opex_t);
     let base_flows = flows(&base_years, s.ita);
     let base_npv = economics::npv(s.discount, &base_flows);
     let base_irr = economics::irr(&base_flows);
@@ -219,9 +366,16 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     };
     let npvs: Vec<f64> = (0..n)
         .map(|i| {
+            // Each outcome keeps its own spread, scaled to the pit's share.
             let (t, g) = reals
                 .get(i as usize)
-                .map_or((tonnes, grade), |r| (r.tonnes, r.grade));
+                .map_or((tonnes, grade), |r| match &pit {
+                    Some(x) => (
+                        r.tonnes * x.ore_t / x.resource_t,
+                        r.grade * x.grade / x.resource_grade,
+                    ),
+                    None => (r.tonnes, r.grade),
+                });
             let mut rng = Realisation {
                 index: i,
                 seed: exploration::SEED,
@@ -232,13 +386,16 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             if t <= 0.0 {
                 return economics::npv(
                     s.discount,
-                    &flows(&years(s, &balance, 0.0, 0.0, price), s.ita),
+                    &flows(&years(s, &balance, 0.0, 0.0, price, opex_t), s.ita),
                 );
             }
             let mut pl = plant;
             pl.head_grade = g;
             let b = gold_plant::balance(&pl).map_or(balance, fixed);
-            economics::npv(s.discount, &flows(&years(s, &b, t, g, price), s.ita))
+            economics::npv(
+                s.discount,
+                &flows(&years(s, &b, t, g, price, opex_t), s.ita),
+            )
         })
         .collect();
     let summary = economics::summarise(&npvs);
@@ -253,6 +410,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
         npvs,
         summary,
         source_note: note,
+        pit,
     })
 }
 
@@ -374,7 +532,11 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         h2 { "Money " (badge("assume")) }
                         (slider("price", "Gold price", s.price, 1000.0, 5000.0, 25.0, "US$/oz"))
                         (slider("price_sd", "Price uncertainty", s.price_sd * 100.0, 0.0, 40.0, 1.0, "%"))
-                        (slider("opex", "Operating cost", s.opex_t, 10.0, 80.0, 0.5, "US$/t"))
+                        (slider("opex", "Operating cost, per tonne of ore", s.opex_t, 10.0, 80.0, 0.5, "US$/t"))
+                        @if let Ok(Some(x)) = r.as_ref().map(|o| o.pit.as_ref()) {
+                            (slider("mine", "Mining cost, per tonne moved (starts at the Camm 1991 curve)", x.mine_usd_t, 0.5, 15.0, 0.05, "US$/t"))
+                        }
+                        (slider("slope", "Overall pit slope (screening default until a geotechnical study)", s.slope, 20.0, 70.0, 1.0, "°"))
                         (slider("capex", "Initial capital", s.capex_m, 10.0, 600.0, 5.0, "US$m"))
                         (slider("closure", "Closure cost", s.closure_m, 0.0, s.closure_m.max(80.0).ceil(), 0.1, "US$m"))
                         (slider("royalty", "State royalty (starts at Company rules)", s.royalty_pct, 0.0, 15.0, 0.25, "%"))
@@ -469,6 +631,23 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
                     } }
                 }
                 p.small.muted { "Each realisation pairs the deposit's tonnes and grade from Exploration with its own gold price, so a rich deposit is never mixed with another run's plant or price. E24 DCF" (badge("ref")) }
+            }
+        }
+        @if let Some(x) = &o.pit {
+            div.card style="margin-top:14px" {
+                div.row style="justify-content:space-between" { h2 style="margin:0" { "Pit shell and schedule" } span.small.muted { (pit::ENGINE) (badge("rule")) } }
+                p { (x.sentence()) " The estimate holds " (svg::short(x.resource_t)) " t above the " (format!("{:.2}", s.cutoff)) " g/t cut-off; the pit mines only what pays for the waste above it, down to its own break-even grade." }
+                p.small.muted { "Screening: the floating cone can miss a pit that pays only when two cones are taken together. Shells at 60%, 80% and 100% of the gold price are mined in turn, bench by bench from the top. The ground is the collar surface; density is 2.6 t/m³. Mining costs US$" (format!("{:.2}", x.mine_usd_t)) " a tonne moved; the operating cost already pays for mining the ore, so the cash flow adds it for the waste only. The cash flow feeds the plant evenly and spreads the waste over the ore; it does not yet follow this schedule's uneven years." }
+                div.scroll style="max-height:300px" {
+                    table.t {
+                        thead { tr { th { "Year" } th.n { "Moved" } th.n { "Ore" } th.n { "Grade g/t" } th.n { "Gold oz" } th.n { "Pit depth m" } } }
+                        tbody {
+                            @for (i, y) in x.years.iter().enumerate() {
+                                tr { td { (i + 1) } td.n { (svg::short(y.moved)) } td.n { (svg::short(y.ore)) } td.n { @if y.ore > 0.0 { (format!("{:.2}", y.grade)) } @else { "–" } } td.n { (format!("{:.0}", y.ounces)) } td.n { (format!("{:.0}", y.depth)) } }
+                            }
+                        }
+                    }
+                }
             }
         }
         div.card style="margin-top:14px" {
@@ -618,6 +797,87 @@ fn flowsheet(b: &Balance) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn with(kv: &[(&str, &str)]) -> Settings {
+        Settings::from(
+            &kv.iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        )
+    }
+
+    #[test]
+    fn a_pit_takes_less_ore_than_the_resource_and_moves_waste() {
+        let o = run(&Project::demo(), &with(&[])).unwrap();
+        let pit = o.pit.as_ref().expect("a pit on the estimate");
+        assert!(
+            pit.ore_t > 0.0 && pit.ore_t < pit.resource_t,
+            "{} of {}",
+            pit.ore_t,
+            pit.resource_t
+        );
+        assert!(pit.waste_t > 0.0 && pit.depth > 0.0);
+        assert_eq!((o.tonnes, o.grade), (pit.ore_t, pit.grade));
+    }
+
+    #[test]
+    fn dearer_mining_makes_a_smaller_pit_and_a_lower_value() {
+        let p = Project::demo();
+        let cheap = run(&p, &with(&[("mine", "2")])).unwrap();
+        let dear = run(&p, &with(&[("mine", "9")])).unwrap();
+        let (c, d) = (cheap.pit.unwrap(), dear.pit.unwrap());
+        assert!(
+            d.ore_t + d.waste_t < c.ore_t + c.waste_t,
+            "the dear pit moves less"
+        );
+        assert!(dear.base_npv < cheap.base_npv);
+    }
+
+    #[test]
+    fn ore_pays_the_operating_cost_once_and_waste_adds_to_it() {
+        let s = with(&[]);
+        let i = pit_inputs(&s, 0.9, 4.0);
+        assert!((i.process_cost + i.mine_cost - s.opex_t).abs() < 1e-9);
+        let o = run(&Project::demo(), &s).unwrap();
+        let pit = o.pit.unwrap();
+        let y = &o.base_years[1];
+        let t = s.plant.tonnes_per_year.min(pit.ore_t);
+        let want = t * (s.opex_t + pit.waste_t / pit.ore_t * pit.mine_usd_t);
+        assert!((y.opex / want - 1.0).abs() < 1e-9, "{} vs {want}", y.opex);
+    }
+
+    #[test]
+    fn the_mine_moves_rock_fast_enough_to_feed_the_plant() {
+        let o = run(&Project::demo(), &with(&[])).unwrap();
+        let pit = o.pit.unwrap();
+        let plant_years = o.base_years.len() - 1;
+        assert!(
+            pit.years.len().abs_diff(plant_years) <= 1,
+            "{} vs {plant_years}",
+            pit.years.len()
+        );
+    }
+
+    #[test]
+    fn hand_entered_feed_skips_the_pit() {
+        let o = run(&Project::demo(), &with(&[("source", "manual")])).unwrap();
+        assert!(o.pit.is_none());
+        assert_eq!(o.tonnes, 5e6);
+    }
+
+    #[test]
+    fn the_outcomes_are_scaled_to_the_pit() {
+        let o = run(&Project::demo(), &with(&[])).unwrap();
+        let mut v = o.npvs.clone();
+        v.sort_by(f64::total_cmp);
+        let p50 = economics::percentile(&v, 0.5);
+        // The outcomes and the base case value the same pit, so they agree.
+        assert!(
+            (p50 - o.base_npv).abs() < 0.25 * o.base_npv.abs().max(1e6),
+            "{p50} vs {}",
+            o.base_npv
+        );
+    }
 
     #[test]
     fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {

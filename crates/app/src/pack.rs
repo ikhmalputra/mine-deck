@@ -12,11 +12,10 @@ use crate::rules::{Rules, RULES};
 use crate::{permits, processing, states};
 
 /// Journey work the deck does not do yet, so the pack lists it as missing.
-pub const MISSING: [&str; 5] = [
+pub const MISSING: [&str; 4] = [
     "Mining tenements, catchments and Orang Asli land: no public map with a usable licence (J0)",
     "Density by regolith; every tonnage uses one density of 2.6 t/m³ (J6)",
     "A test-work plan for each domain (J7)",
-    "A pit shell and a mining schedule (J8)",
     "Price decks with ranges; the value uses one price with a spread (J8)",
 ];
 
@@ -252,7 +251,7 @@ mod tests {
             &[("go".to_string(), "85".to_string())].into(),
         );
         assert!(!risks(&p, &steps).iter().any(|r| r.starts_with("Go bar")));
-        assert!(risks(&p, &steps).iter().any(|r| r.contains("A pit shell")));
+        assert!(risks(&p, &steps).iter().any(|r| r.contains("Price decks")));
     }
 
     #[test]

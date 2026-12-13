@@ -665,9 +665,9 @@ pub fn steps(p: &Project) -> Vec<Step> {
         .as_ref()
         .filter(|_| holes >= MIN_HOLES)
         .and_then(|_| processing::run(p, &gs).ok())
-        .and_then(|o| o.summary.map(|s| (s, o.npvs)));
+        .and_then(|o| o.summary.map(|s| (s, o.npvs, o.pit)));
     let worth = match valued {
-        Some((s, npvs)) => {
+        Some((s, npvs, pit)) => {
             let n = npvs.len();
             let (mut call, mut next) = match s.p_positive {
                 x if x >= gs.go => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
@@ -702,8 +702,9 @@ pub fn steps(p: &Project) -> Vec<Step> {
             Step {
                 title: "Is it worth it",
                 answer: format!(
-                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.{drill}",
-                    processing::money(s.p50), s.p_positive * 100.0
+                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.{drill}{}",
+                    processing::money(s.p50), s.p_positive * 100.0,
+                    pit.map_or(String::new(), |x| format!(" {}", x.sentence()))
                 ),
                 confidence: Confidence {
                     level: match s.p_positive {
@@ -715,7 +716,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 },
                 next,
                 source: format!(
-                    "E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}{}",
+                    "E14 and E15 pit (screening) and E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}{}",
                     chosen.as_ref().map_or(String::new(), |v| format!(
                         ", on step 4's route ({}, {:.0}% recovery)",
                         v.route.short,
@@ -1558,8 +1559,8 @@ mod tests {
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi < d.cost, "{} vs {}", d.evpi, d.cost);
         assert!(s[4].answer.contains("not worth"), "{}", s[4].answer);
-        // At US$2,000/oz the call is a coin-flip (216 of 500 runs pay), so drilling has value.
-        let q = HashMap::from([("price".to_string(), "2000".to_string())]);
+        // At US$3,300/oz the pit's call is close (41% of runs pay), so drilling has value.
+        let q = HashMap::from([("price".to_string(), "3300".to_string())]);
         p.save_settings("gold", &q);
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();

@@ -50,7 +50,7 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   tipping points and diagnostic-leach caps) and CIL kinetics tank by tank, E18 REE front end from auger data to NPV with a
   tornado, and E19 SX design (Fenske, McCabe–Thiele and a 15-element stage-by-stage cascade
   with organic loading, and a dynamic simulation of the battery that settles on it), E14 pit
-  shells by floating cone and E15 schedule (screening; tested, but no page uses them yet: J8).
+  shells by floating cone and E15 schedule (screening; they set the feed and waste on step 5).
 - `crates/engines` holds E28 royalty audit, E29 lot genealogy, E30 closure monitoring from
   public Sentinel-2 imagery and E31 watch, each with its limits in
   [`docs/CENTRES.md`](docs/CENTRES.md).

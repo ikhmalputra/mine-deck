@@ -204,8 +204,10 @@ mod tests {
         p
     }
 
+    /// At US$3,600/oz the sample's pit makes a taxable profit, so every rule bites.
     fn gold_npv(p: &Project) -> f64 {
-        let s = processing::Settings::for_project(p, &HashMap::new());
+        let q = HashMap::from([("price".to_string(), "3600".to_string())]);
+        let s = processing::Settings::for_project(p, &q);
         processing::run(p, &s).expect("demo runs").base_npv
     }
 
@@ -297,14 +299,19 @@ mod tests {
         assert_eq!(processing::verdict(Some(sm(0.85)), 0.8).0, "Go");
         assert_eq!(processing::verdict(Some(sm(0.3)), 0.8).0, "Stop");
         // The deck's step 5 reads the same rule. Drilling is made too dear to
-        // pay, so the call rests on the Go bar alone (60% of outcomes make money).
+        // pay, so the call rests on the Go bar alone. At US$3,800/oz the pit
+        // makes money in 69% of outcomes.
         let call = |go: &str| {
             let mut p = with(&[("go", go)]);
-            let dear: HashMap<String, String> =
-                [("drill_usd_m", "600"), ("holes", "60"), ("hole_m", "400")]
-                    .iter()
-                    .map(|(k, v)| (k.to_string(), v.to_string()))
-                    .collect();
+            let dear: HashMap<String, String> = [
+                ("drill_usd_m", "600"),
+                ("holes", "60"),
+                ("hole_m", "400"),
+                ("price", "3800"),
+            ]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
             p.save_settings("gold", &dear);
             crate::journey::steps(&p)[4].answer.clone()
         };

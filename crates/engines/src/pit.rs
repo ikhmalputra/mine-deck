@@ -15,6 +15,28 @@ use crate::gold_plant::GRAMS_PER_TROY_OZ;
 /// Engine name, as recorded in artifacts.
 pub const ENGINE: &str = "E14 pit shells (floating cone) and E15 schedule";
 
+// Camm (1991) small open pit, operating cost per short ton moved, as frozen in
+// the Selinsing pre-registration v3 (a test checks the copy).
+/// Camm's coefficient, US$ (1989) per short ton moved.
+pub const CAMM_A: f64 = 71.0;
+/// Camm's exponent on short tons a day.
+pub const CAMM_B: f64 = -0.414;
+/// The curve's floor, short tons a day.
+pub const CAMM_MIN_ST_D: f64 = 500.0;
+/// Mining days a year.
+pub const CAMM_DAYS: f64 = 260.0;
+/// Short tons in a tonne.
+pub const SHORT_TONS_PER_TONNE: f64 = 1.10231;
+/// US CPI-U 2019 / 1989.
+pub const CAMM_ESCALATION: f64 = 2.06175;
+
+/// Mining cost, US$ per tonne moved, for a pit moving `tonnes_a_year` of ore
+/// and waste (Camm 1991, in 2019 dollars).
+pub fn camm_mining_cost_t(tonnes_a_year: f64) -> f64 {
+    let st_day = tonnes_a_year * SHORT_TONS_PER_TONNE / CAMM_DAYS;
+    CAMM_A * st_day.max(CAMM_MIN_ST_D).powf(CAMM_B) * CAMM_ESCALATION * SHORT_TONS_PER_TONNE
+}
+
 /// Economic and geometric inputs.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct PitInputs {
@@ -245,6 +267,42 @@ pub fn design(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The constants are copied from the frozen Selinsing pre-registration v3.
+    #[test]
+    fn camm_mining_cost_matches_the_frozen_preregistration() {
+        let v: serde_json::Value = serde_json::from_str(include_str!(
+            "../fixtures/selinsing/preregistration_v3.json"
+        ))
+        .unwrap();
+        let c = &v["priors"]["costs"];
+        let m = &c["mine"];
+        let op = &m["operating_per_short_ton_moved"];
+        let f = |x: &serde_json::Value| x.as_f64().unwrap();
+        assert_eq!(
+            [
+                CAMM_A,
+                CAMM_B,
+                CAMM_MIN_ST_D,
+                CAMM_DAYS,
+                SHORT_TONS_PER_TONNE,
+                CAMM_ESCALATION
+            ],
+            [
+                f(&op["a"]),
+                f(&op["b"]),
+                f(&op["min"]),
+                f(&m["days_per_year"]),
+                f(&c["short_tons_per_tonne"]),
+                f(&c["escalation"]["value"])
+            ]
+        );
+        // 1.2 Mt a year moved: about 5,090 short tons a day.
+        let want = 71.0 * (1.2e6 * 1.10231 / 260.0_f64).powf(-0.414) * 2.06175 * 1.10231;
+        assert!((camm_mining_cost_t(1.2e6) / want - 1.0).abs() < 1e-12);
+        // Bigger pits move rock more cheaply.
+        assert!(camm_mining_cost_t(6e6) < camm_mining_cost_t(1.2e6));
+    }
 
     fn grid() -> Blocks {
         Blocks {
