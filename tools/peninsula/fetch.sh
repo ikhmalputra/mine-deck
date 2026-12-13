@@ -9,15 +9,15 @@ mkdir -p "$D/dem" "$D/indopac" "$D/ne"
 # USGS Indo-Pacific mineral industries GIS (2024), doi:10.5066/P13YRCDU.
 # ScienceBase may answer scripts with a browser check: if the zip is not a zip,
 # download it in a browser from https://doi.org/10.5066/P13YRCDU into $D.
-curl -sL -o "$D/indopac.gdb.zip" "https://www.sciencebase.gov/catalog/file/get/65caa1aed34ef4b119cb3427?f=__disk__7e%2F39%2Fc4%2F7e39c456982e2fd5f0d58e3b806e2fcde3b0cc1b"
+curl -fsSL -o "$D/indopac.gdb.zip" "https://www.sciencebase.gov/catalog/file/get/65caa1aed34ef4b119cb3427?f=__disk__7e%2F39%2Fc4%2F7e39c456982e2fd5f0d58e3b806e2fcde3b0cc1b"
 (cd "$D/indopac" && unzip -qo ../indopac.gdb.zip)
 # USGS MRDS records in the region
-curl -s -o "$D/mrds.gml" "https://mrdata.usgs.gov/services/wfs/mrds?request=GetFeature&service=WFS&version=1.0.0&typeName=mrds&bbox=99.5,0.5,119.5,7.6"
+curl -fsS -o "$D/mrds.gml" "https://mrdata.usgs.gov/services/wfs/mrds?request=GetFeature&service=WFS&version=1.0.0&typeName=mrds&bbox=99.5,0.5,119.5,7.6"
 # Natural Earth 1:10m countries (public domain), for the Malaysia outline
-curl -sL -o "$D/ne/admin0.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip"
+curl -fsSL -o "$D/ne/admin0.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_0_countries.zip"
 (cd "$D/ne" && unzip -qo admin0.zip)
 # Natural Earth 1:10m states (public domain): then run tools/peninsula/states.py "$D/ne"
-curl -sL -o "$D/ne/admin1.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip"
+curl -fsSL -o "$D/ne/admin1.zip" "https://naciscdn.org/naturalearth/10m/cultural/ne_10m_admin_1_states_provinces.zip"
 (cd "$D/ne" && unzip -qo admin1.zip)
 # Copernicus DEM GLO-90 tiles: the peninsula, then Sabah and Sarawak (tiles over open sea do not exist)
 tiles() {
@@ -26,5 +26,8 @@ tiles() {
 }
 for t in $(tiles); do
   n=Copernicus_DSM_COG_30_${t}_DEM
-  [ -s "$D/dem/$n.tif" ] || curl -s -f -o "$D/dem/$n.tif" "https://copernicus-dem-90m.s3.amazonaws.com/$n/$n.tif" || rm -f "$D/dem/$n.tif"
+  # A tile over open sea does not exist (HTTP error, exit 22). Any other
+  # failure stops the run: a missing land tile would read as sea.
+  [ -s "$D/dem/$n.tif" ] || curl -fsS -o "$D/dem/$n.tif" "https://copernicus-dem-90m.s3.amazonaws.com/$n/$n.tif" || {
+    rc=$?; rm -f "$D/dem/$n.tif"; [ "$rc" = 22 ] || { echo "tile $t failed (curl $rc)" >&2; exit "$rc"; }; }
 done

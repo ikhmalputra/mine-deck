@@ -118,12 +118,29 @@ def gold_sites(data):
             continue
         # A site the 2024 compilation already holds (MRDS puts Penjom 140 km
         # away, near Kuantan; the compilation has it at the mine).
-        if any(get("site_name").split()[0].lower() in t["name"].lower() for t in sites):
+        if any(same_site(get("site_name"), t["name"]) for t in sites):
+            print("  MRDS", get("site_name"), "is already held")
             continue
         lon, lat = map(float, re.search(r"<gml:Point.*?<gml:coordinates>(.*?)</gml:coordinates>", f, re.S).group(1).split(","))
         if LON0 <= lon <= LON1 and LAT0 <= lat <= LAT1:
             sites.append(dict(name=get("site_name"), lon=lon, lat=lat, status=get("dev_stat"), source="USGS MRDS " + get("dep_id")))
     return curate(sites)
+
+
+# Words that start many names; matching on one would merge unrelated sites.
+GENERIC = {"bukit", "sungai", "gunung", "kampung", "kuala", "mine", "gold", "ulu", "batu"}
+
+
+def same_site(mrds, name):
+    """True when an MRDS record names a site the 2024 compilation holds: its
+    first distinctive word appears in the compilation's name."""
+    words = [w for w in mrds.lower().split() if w not in GENERIC]
+    return bool(words) and words[0] in name.lower().split()
+
+
+assert same_site("Penjom", "Penjom Gold Mine")
+assert not same_site("Bukit Ibam", "Bukit Koman")
+assert not same_site("Mine", "Rompin gold mine")
 
 
 def curate(sites):
@@ -280,6 +297,8 @@ def write_cells(data):
 
 
 def write_sites(sites):
+    # A failed download yields no sites; never write a model with none.
+    assert len(sites) >= 10, "only %d gold sites: check the downloads" % len(sites)
     with open(os.path.join(OUT, "malaysia_sites.csv"), "w", newline="") as f:
         w = csv.writer(f)
         w.writerow(["name", "commodity", "lon", "lat", "status", "source"])
