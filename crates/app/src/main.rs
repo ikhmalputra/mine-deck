@@ -637,8 +637,9 @@ async fn export(State(s): State<Shared>, Path(name): Path<String>) -> Response {
 async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>) -> Redirect {
     let g = |k: &str| f.get(k).and_then(|v| num(v));
     let mut p = s.write().expect("lock");
+    let len = g("len").filter(|l| (1.0..=project::MAX_HOLE_M).contains(l));
     if let (Some(x), Some(y), Some(az), Some(dip), Some(len)) =
-        (g("x"), g("y"), g("az"), g("dip"), g("len"))
+        (g("x"), g("y"), g("az"), g("dip"), len)
     {
         let id = f
             .get("pid")
@@ -1068,6 +1069,22 @@ mod tests {
             p.table("planned_holes").unwrap().rows,
             vec![vec!["".to_string(), "2".into(), "PLAN-1".into()]]
         );
+    }
+
+    #[tokio::test]
+    async fn a_planned_hole_longer_than_any_real_hole_is_refused() {
+        let s = desk(false);
+        for len in ["1e9", "-10"] {
+            let f = q(&[
+                ("x", "1"),
+                ("y", "2"),
+                ("az", "90"),
+                ("dip", "-60"),
+                ("len", len),
+            ]);
+            let _ = plan_hole(State(s.clone()), Form(f)).await;
+        }
+        assert!(s.read().unwrap().planned.is_empty());
     }
 
     #[test]

@@ -145,6 +145,10 @@ pub const IDW: Idw = Idw {
     z_scale: 1.0,
 };
 
+/// The deepest hole the deck accepts. Deeper is a typo, and the 3-D trace
+/// of a hole is one point every 5 m, so a depth of 1e9 would fill memory.
+pub(crate) const MAX_HOLE_M: f64 = 5_000.0;
+
 impl Project {
     /// True once the user has imported this table; the change log says so.
     pub fn is_yours(&self, table: &str) -> bool {
@@ -344,6 +348,13 @@ impl Project {
             }
             let v: Vec<f64> = v.into_iter().flatten().collect();
             let id = row[ci[0]].clone();
+            if !(0.0..=MAX_HOLE_M).contains(&v[5]) {
+                issues.push(format!(
+                    "{id}: depth {} m is outside 0–{MAX_HOLE_M} m; left out.",
+                    v[5]
+                ));
+                continue;
+            }
             if row
                 .get(c.col("status").unwrap_or(usize::MAX))
                 .is_some_and(|s| s == "planned")
@@ -1013,6 +1024,26 @@ mod support_tests {
             reach(&pts[..2], &[0, 0], from),
             [30.0, f64::INFINITY, f64::INFINITY]
         );
+    }
+
+    #[test]
+    fn a_collar_depth_out_of_range_is_left_out_with_an_issue() {
+        let mut p = Project::demo();
+        let t = p.table_mut("collars").unwrap();
+        let (k, id) = (t.col("depth").unwrap(), t.col("hole_id").unwrap());
+        t.rows[0][k] = "1e9".into();
+        t.rows[1][k] = "-5".into();
+        let (a, b) = (t.rows[0][id].clone(), t.rows[1][id].clone());
+        let d = p.drilling();
+        assert!(d.holes.iter().all(|h| h.id != a && h.id != b));
+        assert!(
+            d.issues
+                .iter()
+                .any(|i| i.contains(&a) && i.contains("depth")),
+            "{:?}",
+            d.issues
+        );
+        assert!(d.holes.iter().all(|h| h.depth <= MAX_HOLE_M));
     }
 
     #[test]
