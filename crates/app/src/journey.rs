@@ -665,9 +665,12 @@ pub fn steps(p: &Project) -> Vec<Step> {
         .as_ref()
         .filter(|_| holes >= MIN_HOLES)
         .and_then(|_| processing::run(p, &gs).ok())
-        .and_then(|o| o.summary.map(|s| (s, o.npvs, o.pit)));
+        .and_then(|o| {
+            let deck = processing::deck_sentence(&o);
+            o.summary.map(|s| (s, o.npvs, o.pit, deck))
+        });
     let worth = match valued {
-        Some((s, npvs, pit)) => {
+        Some((s, npvs, pit, deck)) => {
             let n = npvs.len();
             let (mut call, mut next) = match s.p_positive {
                 x if x >= gs.go => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
@@ -702,7 +705,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
             Step {
                 title: "Is it worth it",
                 answer: format!(
-                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money.{drill}{}",
+                    "{call}. The middle case is worth {} today, and {:.0}% of {n} simulated futures make money. {deck}{drill}{}",
                     processing::money(s.p50), s.p_positive * 100.0,
                     pit.map_or(String::new(), |x| format!(" {}", x.sentence()))
                 ),
@@ -806,7 +809,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
 /// Step 4's routes, ranked, with the route settings and any ore tests.
 pub(crate) type OreTests = Option<(route::Diagnostic, Option<f64>, usize)>;
 pub(crate) fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
-    let rs = route_page::Settings::from(&p.saved("route"));
+    let rs = route_page::Settings::for_project(p, &p.saved("route"));
     let tests = ore_tests(p);
     let mut ore = rs.ore;
     if let Some((_, Some(g), _)) = &tests {

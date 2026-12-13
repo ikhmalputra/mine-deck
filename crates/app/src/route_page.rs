@@ -7,6 +7,8 @@ use maud::{html, Markup};
 use mine_deck_engines::route::{self, Diagnostic, OreProfile, PAHANG_CASES};
 
 use crate::layout::{badge, slider, stat};
+use crate::project::Project;
+use crate::rules::Rules;
 use crate::store::num;
 
 pub struct Settings {
@@ -30,7 +32,7 @@ impl Settings {
                 grade: g("grade", 1.5).max(0.0),
                 no_cyanide: q.contains_key("nocn"),
             },
-            price: g("price", 3600.0),
+            price: g("price", Rules::defaults().gold_deck()[1]),
             social: g("social", 15.0).max(0.0) / 100.0,
             diag: q.contains_key("diag").then(|| Diagnostic {
                 direct: g("dl_direct", 85.0).max(0.0),
@@ -40,6 +42,15 @@ impl Settings {
                 locked: g("dl_locked", 2.0).max(0.0),
             }),
         }
+    }
+
+    /// The settings for this project: the price starts at its deck's base.
+    pub fn for_project(p: &Project, q: &HashMap<String, String>) -> Self {
+        let mut s = Settings::from(q);
+        if !q.contains_key("price") {
+            s.price = Rules::of(p).gold_deck()[1];
+        }
+        s
     }
 }
 
@@ -55,8 +66,8 @@ fn preset_href(o: &OreProfile) -> String {
     )
 }
 
-pub fn page(q: &HashMap<String, String>) -> Markup {
-    let s = Settings::from(q);
+pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
+    let s = Settings::for_project(p, q);
     let o = s.ore;
     html! {
         form.live action="/processing" {

@@ -28,6 +28,8 @@ pub struct Settings {
     pub plant: Plant,
     pub price: f64,
     pub price_sd: f64,
+    /// The gold price deck from Company rules: low, base and high, US$/oz.
+    pub deck: [f64; 3],
     pub payable: f64,
     pub opex_t: f64,
     pub capex_m: f64,
@@ -78,8 +80,9 @@ impl Settings {
                 tail_cn_mg_l: g("tcn", d.tail_cn_mg_l),
                 tail_solids: g("solids", d.tail_solids * 100.0).clamp(5.0, 95.0) / 100.0,
             },
-            price: g("price", 2500.0),
-            price_sd: g("price_sd", 15.0).max(0.0) / 100.0,
+            price: g("price", rules.gold_deck()[1]),
+            price_sd: g("price_sd", rules.gold_price_sd() * 100.0).max(0.0) / 100.0,
+            deck: rules.gold_deck(),
             payable: g("payable", 99.5).clamp(0.0, 100.0) / 100.0,
             opex_t: g("opex", 32.0),
             capex_m: g("capex", 120.0),
@@ -107,6 +110,13 @@ impl Settings {
         }
         s.ita = rules.ita();
         s.go = rules.go();
+        s.deck = rules.gold_deck();
+        if !q.contains_key("price") {
+            s.price = s.deck[1];
+        }
+        if !q.contains_key("price_sd") {
+            s.price_sd = rules.gold_price_sd();
+        }
         if !q.contains_key("closure") {
             if let Some(m) = crate::ops_page::closure_usd_m(p) {
                 s.closure_m = m;
@@ -258,6 +268,20 @@ fn design_pit(p: &Project, s: &Settings, recovery: f64) -> Option<PitSummary> {
     out
 }
 
+/// The base case at each price of the deck, for the page and step 5.
+pub(crate) fn deck_sentence(o: &Outcome) -> String {
+    let [(lp, l), (bp, b), (hp, h)] = o.deck;
+    format!(
+        "At the company's price deck, the base case is worth {} at US${}/oz, {} at US${} and {} at US${}.",
+        money(l),
+        crate::mine::grouped(lp),
+        money(b),
+        crate::mine::grouped(bp),
+        money(h),
+        crate::mine::grouped(hp)
+    )
+}
+
 impl PitSummary {
     /// One sentence on what the pit takes, for the page and step 5.
     pub fn sentence(&self) -> String {
@@ -285,6 +309,8 @@ pub struct Outcome {
     pub source_note: String,
     /// The pit, when the feed is the estimate.
     pub pit: Option<PitSummary>,
+    /// Base-case NPV at each price of the deck, on the same pit: (price, NPV).
+    pub deck: [(f64, f64); 3],
 }
 
 pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
@@ -411,6 +437,10 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
         summary,
         source_note: note,
         pit,
+        deck: s.deck.map(|price| {
+            let f = flows(&years(s, &balance, tonnes, grade, price, opex_t), s.ita);
+            (price, economics::npv(s.discount, &f))
+        }),
     })
 }
 
@@ -476,7 +506,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
         @if let Some(m) = q.get("msg") { div.flash { (m) } }
         @match tab {
-            "route" => (crate::route_page::page(q)),
+            "route" => (crate::route_page::page(p, q)),
             "ree" => (crate::ree_page::page(p, q)),
             "minerals" => (crate::minerals_page::page(p, q)),
             _ => (gold(p, q)),
@@ -545,7 +575,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("holes", "More drill holes", s.holes, 1.0, 60.0, 1.0, "holes"))
                         (slider("hole_m", "Length of each hole", s.hole_m, 20.0, 400.0, 10.0, "m"))
                         (slider("drill_usd_m", "Drilling cost, all-in", s.drill_usd_m, 50.0, 600.0, 10.0, "US$/m"))
-                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and an investment tax allowance of " (format!("{:.0}% of capital against up to {:.0}% of income", s.ita.share * 100.0, s.ita.offset * 100.0)) " (" a href="/data?tab=rules" { (rules.source("ita_share")) } "). Set the gold price to today's price; it is an input, not a forecast." }
+                        p.small.muted { "Corporate tax 24% (Malaysia) with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and an investment tax allowance of " (format!("{:.0}% of capital against up to {:.0}% of income", s.ita.share * 100.0, s.ita.offset * 100.0)) " (" a href="/data?tab=rules" { (rules.source("ita_share")) } "). The gold price and its uncertainty start at the price deck in " a href="/data?tab=rules" { "Company rules" } " (" (rules.source("gold_base")) "): the base price, with the low and high as the 10th and 90th percentiles. Move a slider for a what-if." }
                     }
                 }
                 div.out #proc {
@@ -626,6 +656,9 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
                         tr { td { "Chance NPV is above zero" } td.n { b { (format!("{:.0}%", x.p_positive * 100.0)) } } }
                         tr { td { "Mean of the worst 10% (CVaR)" } td.n { (money(x.cvar10)) } }
                         tr { td { "Base case NPV (P50 feed, base price)" } td.n { (money(o.base_npv)) } }
+                        @for (price, npv) in o.deck {
+                            tr { td { "Base case at the price deck's US$" (crate::mine::grouped(price)) "/oz" } td.n { (money(npv)) } }
+                        }
                         tr { td { "Base case IRR" } td.n { (o.base_irr.map_or("–".into(), |v| format!("{:.1}%", v * 100.0))) } }
                         tr { td { "Spread P10 − P90" } td.n { (money(flows_sorted.last().copied().unwrap_or(0.0).min(x.p10) - x.p90)) } }
                     } }
@@ -808,7 +841,9 @@ mod tests {
 
     #[test]
     fn a_pit_takes_less_ore_than_the_resource_and_moves_waste() {
-        let o = run(&Project::demo(), &with(&[])).unwrap();
+        // At US$2,500/oz the pit leaves deep ore behind. At the deck's base it
+        // reaches down to a lower break-even grade, so it can take more.
+        let o = run(&Project::demo(), &with(&[("price", "2500")])).unwrap();
         let pit = o.pit.as_ref().expect("a pit on the estimate");
         assert!(
             pit.ore_t > 0.0 && pit.ore_t < pit.resource_t,
@@ -856,6 +891,15 @@ mod tests {
             "{} vs {plant_years}",
             pit.years.len()
         );
+    }
+
+    #[test]
+    fn the_deck_npvs_rise_with_the_price_and_the_base_one_is_the_base_case() {
+        let o = run(&Project::demo(), &with(&[])).unwrap();
+        let [(lp, l), (bp, b), (hp, h)] = o.deck;
+        assert_eq!((lp, bp, hp), (3100.0, 3650.0, 4350.0));
+        assert!(l < b && b < h, "{l} {b} {h}");
+        assert!((b - o.base_npv).abs() < 1.0, "{b} vs {}", o.base_npv);
     }
 
     #[test]

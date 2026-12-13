@@ -52,9 +52,27 @@ pub fn plan(s: &Shear, target: (f64, f64)) -> Vec<Planned> {
         .collect()
 }
 
-/// The break-even cut-off at the Processing page's costs and plant.
+/// The gold price the H12 pre-registration froze its cut-off at: the
+/// Processing default on 8 December 2026, before the price deck.
+#[cfg(test)]
+const H12_PRICE: f64 = 2500.0;
+
+/// The break-even cut-off at the Processing page's costs, plant and price.
 pub fn cutoff(p: &Project) -> f64 {
-    let s = crate::processing::Settings::for_project(p, &HashMap::new());
+    cutoff_at(p, None)
+}
+
+/// The cut-off the H12 test scores with: the same, at its frozen price.
+#[cfg(test)]
+fn h12_cutoff(p: &Project) -> f64 {
+    cutoff_at(p, Some(H12_PRICE))
+}
+
+fn cutoff_at(p: &Project, price: Option<f64>) -> f64 {
+    let mut s = crate::processing::Settings::for_project(p, &HashMap::new());
+    if let Some(x) = price {
+        s.price = x;
+    }
     let mut plant = s.plant;
     plant.head_grade = 1.0;
     let recovery = s
@@ -319,7 +337,7 @@ pub mod score {
             };
         };
         let holes = plan(&crate::sample::nearest_shear(&d, t.0, t.1), t);
-        let cut = cutoff(&p);
+        let cut = h12_cutoff(&p);
         let runs = drill(&d, &holes);
         let call = |pick: fn(&(Vec<Interval>, Vec<Interval>)) -> &Vec<Interval>| {
             discovery_test::test(runs.iter().map(|r| ("", pick(r).as_slice())), cut, BAR)
@@ -349,7 +367,7 @@ pub mod score {
         metres.sort_by(f64::total_cmp);
         json!({
             "districts": rows.len(),
-            "cutoff_g_t": round(cutoff(&Project::company()), 3),
+            "cutoff_g_t": round(h12_cutoff(&Project::company()), 3),
             "bar_g_m": BAR,
             "named": count(&|r| r.named),
             "discovery_named": band(count(&|r| r.named && r.call), count(&|r| r.named)),
@@ -422,9 +440,11 @@ mod tests {
 
     #[test]
     fn the_cutoff_is_the_break_even_at_the_processing_defaults() {
-        let c = cutoff(&Project::company());
-        // As frozen in the H12 pre-registration.
+        // The scored test keeps the price it was frozen at, whatever the deck says.
+        let c = h12_cutoff(&Project::company());
         assert_eq!((c * 1000.0).round(), 460.0, "{c}");
+        // A live page follows the company's price deck: a higher price, a lower cut-off.
+        assert!(cutoff(&Project::company()) < c);
     }
 
     #[test]

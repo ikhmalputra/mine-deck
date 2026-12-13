@@ -292,9 +292,9 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 **The company asks:** Is it worth building, and what moves the answer?
 
 - **Both:** mining method (E13); pit shell and schedule (E14, E15: wired, screening); plant (gold plant,
-  CIL or the REE chain); prices (E23: not built); royalty for the state (rates needed);
+  CIL or the REE chain); prices (E23: a gold price deck in Company rules; no REE deck); royalty for the state (rates needed);
   Malaysian tax (E24); closure cost (E25).
-- **New:** E23 price decks with ranges. Wire E16. (E14 and E15 are wired.)
+- **New:** Wire E16. (E14, E15 and the E23 gold deck are wired.)
 - **Answer on screen:** P10, P50 and P90 NPV, P(NPV > 0), and a tornado of what moves it. The
   screen names the test that would narrow the range most.
 - **How we know:** Proof D (the Selinsing 2019 feasibility study and Makuutu).

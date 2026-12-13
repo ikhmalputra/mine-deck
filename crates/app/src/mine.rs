@@ -33,7 +33,7 @@ fn stated(rows: &[Row], quantity: &str) -> f64 {
 }
 
 /// A whole number with thousands commas: 234007 → "234,007".
-fn grouped(v: f64) -> String {
+pub(crate) fn grouped(v: f64) -> String {
     let s = format!("{:.0}", v.abs());
     let mut out = String::new();
     for (i, c) in s.chars().enumerate() {

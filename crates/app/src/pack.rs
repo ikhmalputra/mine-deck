@@ -12,11 +12,10 @@ use crate::rules::{Rules, RULES};
 use crate::{permits, processing, states};
 
 /// Journey work the deck does not do yet, so the pack lists it as missing.
-pub const MISSING: [&str; 4] = [
+pub const MISSING: [&str; 3] = [
     "Mining tenements, catchments and Orang Asli land: no public map with a usable licence (J0)",
     "Density by regolith; every tonnage uses one density of 2.6 t/m³ (J6)",
     "A test-work plan for each domain (J7)",
-    "Price decks with ranges; the value uses one price with a spread (J8)",
 ];
 
 const CSS: &str = "
@@ -51,9 +50,10 @@ pub fn risks(p: &Project, steps: &[Step]) -> Vec<String> {
         .collect();
     out.extend(RULES.iter().filter(|r| !rules.entered(r.key)).map(|r| {
         format!(
-            "{}: {}% is a default, not confirmed. Confirm it with {}.",
+            "{}: {}{} is a default, not confirmed. Confirm it with {}.",
             r.label,
             rules.pct(r.key),
+            r.unit,
             r.confirm_with
         )
     }));
@@ -146,7 +146,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     thead { tr { th { "Company rule" } th.n { "Value" } th { "Status" } } }
                     tbody {
                         @for r in &RULES {
-                            tr { td { (r.label) } td.n { (format!("{}%", rules.pct(r.key))) } td { @if rules.entered(r.key) { "entered" } @else { "default, not confirmed" } } }
+                            tr { td { (r.label) } td.n { (format!("{}{}", rules.pct(r.key), r.unit)) } td { @if rules.entered(r.key) { "entered" } @else { "default, not confirmed" } } }
                         }
                     }
                 }
@@ -251,7 +251,9 @@ mod tests {
             &[("go".to_string(), "85".to_string())].into(),
         );
         assert!(!risks(&p, &steps).iter().any(|r| r.starts_with("Go bar")));
-        assert!(risks(&p, &steps).iter().any(|r| r.contains("Price decks")));
+        assert!(risks(&p, &steps)
+            .iter()
+            .any(|r| r.contains("A test-work plan")));
     }
 
     #[test]

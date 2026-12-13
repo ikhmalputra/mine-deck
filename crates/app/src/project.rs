@@ -498,7 +498,7 @@ pub(crate) fn build_model_with(d: &Drilling, method: Method, fixed: Option<Vario
 }
 
 /// A composite at or above this grade is vein, g/t: the break-even cut-off
-/// at the Processing defaults (`scout::cutoff`).
+/// at the Processing defaults of 8 December 2026, at US$2,500/oz.
 pub const VEIN_G_T: f64 = 0.46;
 
 /// The top-cut: vein composites are capped at this percentile when their
