@@ -433,8 +433,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         }
                         button type="submit" formaction="/exploration/plan" formmethod="post" { "Add to the drill programme" }
                         div.out #ex-prog {
-                            @if !p.planned.is_empty() {
-                                table.t { tbody { @for h in &p.planned { tr { td { (h.id) } td.n { (format!("{:.0} E {:.0} N", h.x, h.y)) } td.n { (format!("{:.0}/{:.0}", h.azimuth, h.dip)) } td.n { (format!("{:.0} m", h.length)) } } } } }
+                            @let planned = p.planned();
+                            @if !planned.is_empty() {
+                                table.t { tbody { @for h in &planned { tr { td { (h.id) } td.n { (format!("{:.0} E {:.0} N", h.x, h.y)) } td.n { (format!("{:.0}/{:.0}", h.azimuth, h.dip)) } td.n { (format!("{:.0} m", h.length)) } } } } }
                                 p.small.muted { "Export it from the Data centre (table planned_holes)." }
                             }
                         }

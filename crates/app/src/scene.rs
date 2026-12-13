@@ -94,7 +94,7 @@ pub fn exploration(p: &Project, q: &HashMap<String, String>) -> Value {
             .collect()
     };
     let programme: Vec<Value> = p
-        .planned
+        .planned()
         .iter()
         .map(|h| json!({ "id": h.id, "path": path(h) }))
         .collect();

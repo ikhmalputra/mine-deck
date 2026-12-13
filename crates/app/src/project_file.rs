@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::exploration::{realisations, Settings};
-use crate::project::{Method, Planned, Project};
+use crate::project::{Method, Project};
 use crate::store::{ChangeLog, Table};
 
 const MAGIC: &str = "mine-deck project 1 ";
@@ -26,7 +26,6 @@ struct Saved {
     demo: bool,
     tables: Vec<Table>,
     log: ChangeLog,
-    planned: Vec<Planned>,
     block_models: Vec<BlockModel>,
 }
 
@@ -105,7 +104,6 @@ pub fn save(p: &Project) -> String {
         demo: p.demo,
         tables: p.tables.clone(),
         log: p.log.clone(),
-        planned: p.planned.clone(),
         block_models: block_models(p),
     })
     .expect("a project always serialises");
@@ -140,7 +138,7 @@ pub fn open(text: &str) -> Result<(Project, bool), String> {
             t.name
         ));
     }
-    let p = Project::from_parts(s.name, s.demo, s.tables, s.log, s.planned);
+    let p = Project::from_parts(s.name, s.demo, s.tables, s.log);
     if let Some(t) = p.unlogged().first() {
         return Err(format!(
             "Table {t} does not match the change log: it was changed outside the deck. Nothing was opened."
@@ -154,7 +152,6 @@ pub fn open(text: &str) -> Result<(Project, bool), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use mine_deck_platform::SplitMix64;
     use sha2::{Digest, Sha256};
 
     /// The file with `from` changed to `to` and a fresh checksum: what a
@@ -173,18 +170,6 @@ mod tests {
     fn worked_on() -> Project {
         let mut p = Project::demo();
         p.save_settings("gold", &[("price".to_string(), "2000".to_string())].into());
-        // Long floats: a parser that rounds the last digit shows up here.
-        let mut g = SplitMix64::new(11);
-        for i in 0..200 {
-            p.planned.push(Planned {
-                id: format!("PLAN-{i}"),
-                x: g.next_f64() * 4000.0,
-                y: g.next_f64() * 3000.0,
-                azimuth: g.next_f64() * 360.0,
-                dip: -g.next_f64() * 90.0,
-                length: g.next_f64() * 500.0,
-            });
-        }
         p
     }
 
@@ -196,7 +181,6 @@ mod tests {
         assert!(same_model);
         assert_eq!((&q.name, q.demo), (&p.name, p.demo));
         assert_eq!(q.tables, p.tables);
-        assert_eq!(q.planned, p.planned);
         assert_eq!(q.log.entries(), p.log.entries());
         assert_eq!(q.log.verify(), Ok(()));
         for method in [Method::Vein, Method::Kriging, Method::Idw] {
@@ -224,7 +208,7 @@ mod tests {
         let text = save(&worked_on());
         let refused = |t: &str| open(t).err().expect("refused");
 
-        let edited = text.replacen("PLAN-7", "PLAN-8", 1);
+        let edited = text.replacen("SL00001", "SL00009", 1);
         assert!(refused(&edited).contains("checksum"));
         assert!(refused(&text[..text.len() - 1]).contains("checksum"));
         assert!(refused("hole_id,x,y\nA,1,2\n").contains("not a mine-deck project"));

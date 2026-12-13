@@ -32,7 +32,6 @@ pub struct Project {
     pub log: ChangeLog,
     /// Bumped on every change, so caches know when to rebuild.
     pub revision: u64,
-    pub planned: Vec<Planned>,
     /// The sample's simulated district, with its hidden answer; none for a company.
     pub district: Option<District>,
     model: Mutex<Vec<(u64, Method, Arc<Model>)>>,
@@ -159,20 +158,13 @@ impl Project {
     }
 
     /// A project from its parts, as read from a project file.
-    pub fn from_parts(
-        name: String,
-        demo: bool,
-        tables: Vec<Table>,
-        log: ChangeLog,
-        planned: Vec<Planned>,
-    ) -> Self {
+    pub fn from_parts(name: String, demo: bool, tables: Vec<Table>, log: ChangeLog) -> Self {
         Project {
             name,
             demo,
             tables,
             log,
             revision: 1,
-            planned,
             district: demo.then(|| District::new(sample::SEED)),
             model: Mutex::new(Vec::new()),
         }
@@ -200,13 +192,13 @@ impl Project {
             tables.push(t);
         }
         let name = format!("Sample district {}", sample::SEED);
-        Project::from_parts(name, true, tables, log, Vec::new())
+        Project::from_parts(name, true, tables, log)
     }
 
     /// A new company's project: nothing loaded, nothing invented.
     pub fn company() -> Self {
         let name = "Your company".into();
-        Project::from_parts(name, false, Vec::new(), ChangeLog::default(), Vec::new())
+        Project::from_parts(name, false, Vec::new(), ChangeLog::default())
     }
 
     /// Log a change to `table`, with the hash of the table as it now stands.
@@ -226,6 +218,37 @@ impl Project {
                 Some(c) => c.table_sha256.as_ref().is_some_and(|h| *h != t.sha256()),
             })
             .map(|t| t.name.as_str())
+            .collect()
+    }
+
+    /// Holes planned in the Exploration centre. The planned_holes table is the
+    /// only copy, so a row the user deletes leaves every view.
+    pub fn planned(&self) -> Vec<Planned> {
+        let Some(t) = self.table("planned_holes") else {
+            return Vec::new();
+        };
+        let (Some(i), Some(x), Some(y), Some(az), Some(dip), Some(len)) = (
+            t.col("hole_id"),
+            t.col("x"),
+            t.col("y"),
+            t.col("azimuth"),
+            t.col("dip"),
+            t.col("length"),
+        ) else {
+            return Vec::new();
+        };
+        t.rows
+            .iter()
+            .filter_map(|r| {
+                Some(Planned {
+                    id: r[i].clone(),
+                    x: num(&r[x])?,
+                    y: num(&r[y])?,
+                    azimuth: num(&r[az])?,
+                    dip: num(&r[dip])?,
+                    length: num(&r[len])?,
+                })
+            })
             .collect()
     }
 

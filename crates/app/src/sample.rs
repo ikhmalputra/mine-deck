@@ -562,7 +562,6 @@ pub fn project(seed: u64) -> (Project, Option<(f64, f64)>) {
         true,
         surveys(&d),
         Default::default(),
-        Vec::new(),
     );
     p.district = Some(d.clone());
     let t1 = first_target(&p);
@@ -735,7 +734,6 @@ pub mod score {
             true,
             vec![auger(&d)],
             Default::default(),
-            Vec::new(),
         );
         p.district = Some(d.clone());
         let o = crate::ree_page::outlook(&p, &HashMap::new());

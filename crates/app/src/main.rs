@@ -64,7 +64,7 @@ use axum::routing::{get, post};
 use axum::{Form, Router};
 
 use layout::Nav;
-use project::{Desk, Planned, Project};
+use project::{Desk, Project};
 use store::{fmt_cell, num, Table};
 
 type Shared = Arc<RwLock<Desk>>;
@@ -672,15 +672,7 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             .get("pid")
             .cloned()
             .filter(|v| !v.trim().is_empty())
-            .unwrap_or_else(|| format!("PLAN-{}", p.planned.len() + 1));
-        let h = Planned {
-            id: id.clone(),
-            x,
-            y,
-            azimuth: az,
-            dip,
-            length: len,
-        };
+            .unwrap_or_else(|| format!("PLAN-{}", p.planned().len() + 1));
         if p.table("planned_holes").is_none() {
             p.tables.push(Table::new(
                 "planned_holes",
@@ -705,7 +697,6 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
             }
             t.push(row);
         }
-        p.planned.push(h);
         p.record(
             "planned_holes",
             "plan hole",
@@ -714,7 +705,7 @@ async fn plan_hole(State(s): State<Shared>, Form(f): Form<HashMap<String, String
         );
         p.touch();
     }
-    let n = p.planned.len() + 1;
+    let n = p.planned().len() + 1;
     let mut q: Vec<String> = f
         .iter()
         .filter(|(k, _)| k.as_str() != "pid")
@@ -1152,6 +1143,38 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn a_planned_hole_deleted_from_its_table_leaves_the_3d_view() {
+        let s = desk(true);
+        for id in ["PLAN-A", "PLAN-B"] {
+            let f = q(&[
+                ("x", "1000"),
+                ("y", "1500"),
+                ("az", "90"),
+                ("dip", "-60"),
+                ("len", "200"),
+                ("pid", id),
+            ]);
+            let _ = plan_hole(State(s.clone()), Form(f)).await;
+        }
+        let ids = |s: &Shared| -> Vec<String> {
+            let d = s.read().unwrap();
+            scene::exploration(&d, &HashMap::new())["planned"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|h| h["id"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(ids(&s), ["PLAN-A", "PLAN-B"]);
+        {
+            let mut d = s.write().unwrap();
+            let t = d.table_mut("planned_holes").unwrap();
+            t.rows.retain(|r| r[0] != "PLAN-A");
+        }
+        assert_eq!(ids(&s), ["PLAN-B"]);
+    }
+
+    #[tokio::test]
     async fn a_planned_hole_longer_than_any_real_hole_is_refused() {
         let s = desk(false);
         for len in ["1e9", "-10"] {
@@ -1164,7 +1187,7 @@ mod tests {
             ]);
             let _ = plan_hole(State(s.clone()), Form(f)).await;
         }
-        assert!(s.read().unwrap().planned.is_empty());
+        assert!(s.read().unwrap().planned().is_empty());
     }
 
     #[test]
