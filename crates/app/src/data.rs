@@ -9,7 +9,7 @@ use mine_deck_engines::qaqc::{self, Limits, Verdict};
 
 use crate::layout::{badge, number, stat};
 use crate::project::Project;
-use crate::store::{fmt_cell, num, parse_csv, sha256_hex, Table};
+use crate::store::{fmt_cell, num, parse_csv, Table};
 use crate::svg::{self, Frame};
 
 const PAGE: usize = 100;
@@ -476,7 +476,26 @@ fn fill(
 }
 
 /// Import CSV text as a new table, a replacement, or extra rows.
+#[cfg(test)]
 pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<String, String> {
+    import_file(
+        p,
+        name,
+        mode,
+        text,
+        crate::store::sha256_hex(text.as_bytes()),
+    )
+}
+
+/// `import`, logging `file` as the hash of the bytes as sent: a file that is
+/// not UTF-8 changes when it is read as text.
+pub fn import_file(
+    p: &mut Project,
+    name: &str,
+    mode: &str,
+    text: &str,
+    file: String,
+) -> Result<String, String> {
     let name: String = name
         .trim()
         .chars()
@@ -492,7 +511,6 @@ pub fn import(p: &mut Project, name: &str, mode: &str, text: &str) -> Result<Str
         return Err("Name the table.".into());
     }
     let (header, rows) = parse_csv(text)?;
-    let file = sha256_hex(text.as_bytes());
     if mode == "fill" {
         return fill(p, &name, &header, &rows, file);
     }
@@ -1293,6 +1311,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::store::sha256_hex;
 
     fn stations() -> Project {
         let mut p = Project::demo();

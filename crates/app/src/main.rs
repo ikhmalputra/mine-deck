@@ -472,23 +472,41 @@ async fn data_op(State(s): State<Shared>, Form(f): Form<HashMap<String, String>>
 
 async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
     let mut fields: HashMap<String, String> = HashMap::new();
-    let mut file = String::new();
-    while let Ok(Some(field)) = mp.next_field().await {
+    let mut file = Vec::new();
+    let too_large = || {
+        Redirect::to(&format!(
+            "/data?tab=import&err={}",
+            data::enc(&format!(
+                "The file is too large or did not arrive whole. Files up to {} MB import.",
+                MAX_UPLOAD / (1024 * 1024)
+            ))
+        ))
+    };
+    loop {
+        let field = match mp.next_field().await {
+            Ok(Some(f)) => f,
+            Ok(None) => break,
+            Err(_) => return too_large(),
+        };
         let name = field.name().unwrap_or("").to_string();
         let Ok(bytes) = field.bytes().await else {
-            continue;
+            return too_large();
         };
-        let text = String::from_utf8_lossy(&bytes).into_owned();
         if name == "file" {
-            file = text;
+            file = bytes.to_vec();
         } else {
-            fields.insert(name, text);
+            fields.insert(name, String::from_utf8_lossy(&bytes).into_owned());
         }
     }
-    let text = if file.trim().is_empty() {
-        fields.get("text").cloned().unwrap_or_default()
+    let (text, sent) = if String::from_utf8_lossy(&file).trim().is_empty() {
+        let t = fields.get("text").cloned().unwrap_or_default();
+        let h = store::sha256_hex(t.as_bytes());
+        (t, h)
     } else {
-        file
+        (
+            String::from_utf8_lossy(&file).into_owned(),
+            store::sha256_hex(&file),
+        )
     };
     let name = fields.get("name").cloned().unwrap_or_default();
     let mode = fields
@@ -496,7 +514,7 @@ async fn data_import(State(s): State<Shared>, mut mp: Multipart) -> Redirect {
         .cloned()
         .unwrap_or_else(|| "replace".into());
     let mut d = s.write().expect("lock");
-    match data::import(d.company_mut(), &name, &mode, &text) {
+    match data::import_file(d.company_mut(), &name, &mode, &text, sent) {
         Ok(m) => Redirect::to(&format!(
             "/data?table={}&msg={}",
             data::enc(&name.trim().to_lowercase()),
@@ -919,6 +937,45 @@ mod tests {
             on_sample: sample,
             ..Desk::default()
         }))
+    }
+
+    async fn import_form(name: &str, file: &[u8]) -> Multipart {
+        use axum::extract::FromRequest;
+        let mut body = format!("--X\r\nContent-Disposition: form-data; name=\"name\"\r\n\r\n{name}\r\n--X\r\nContent-Disposition: form-data; name=\"file\"; filename=\"f.csv\"\r\n\r\n").into_bytes();
+        body.extend_from_slice(file);
+        body.extend_from_slice(b"\r\n--X--\r\n");
+        let req = axum::http::Request::builder()
+            .method("POST")
+            .header(header::CONTENT_TYPE, "multipart/form-data; boundary=X")
+            .body(axum::body::Body::from(body))
+            .unwrap();
+        Multipart::from_request(req, &()).await.unwrap()
+    }
+
+    #[tokio::test]
+    async fn import_logs_the_hash_of_the_file_as_sent_and_names_a_file_too_large() {
+        let s = desk(false);
+        // Excel's Latin-1 degree sign is not UTF-8.
+        let raw = b"id,dip\nA,60\xb0\n";
+        let _ = data_import(State(s.clone()), import_form("collars_x", raw).await).await;
+        let got = s
+            .read()
+            .unwrap()
+            .company
+            .log
+            .last("collars_x")
+            .unwrap()
+            .file_sha256
+            .clone();
+        assert_eq!(got, Some(store::sha256_hex(raw)));
+        // Over axum's default limit, as the real limit would be.
+        let big = vec![b'a'; 3 * 1024 * 1024];
+        let r = data_import(State(s.clone()), import_form("big", &big).await).await;
+        let to = r.into_response().headers()[header::LOCATION]
+            .to_str()
+            .unwrap()
+            .to_string();
+        assert!(to.contains("too%20large"), "{to}");
     }
 
     #[tokio::test]
