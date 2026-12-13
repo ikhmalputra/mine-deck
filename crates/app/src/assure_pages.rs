@@ -198,7 +198,7 @@ fn royalty(p: &Project) -> Markup {
         @match queue {
             Err(e) => (unreadable(TABLE, &e)),
             Ok(q) => {
-                @let short: Vec<&royalty_audit::Operator> = q.iter().filter(|o| o.short_sen() > 0).collect();
+                @let short: Vec<&royalty_audit::Operator> = q.iter().filter(|o| o.shortfall_sen > 0).collect();
                 @let flagged: Vec<&royalty_audit::Operator> = q.iter().filter(|o| !o.signals.is_empty()).collect();
                 div.journey {
                     (step(
@@ -207,8 +207,8 @@ fn royalty(p: &Project) -> Markup {
                             "Yes: every operator paid at least what the rate table gives.".to_string()
                         } else {
                             format!(
-                                "Not for {} of {} operators: {} less was paid than the rate table gives.",
-                                short.len(), q.len(), rm(short.iter().map(|o| o.short_sen()).sum())
+                                "Not for {} of {} operators: their short returns came to {} less than the rate table gives.",
+                                short.len(), q.len(), rm(short.iter().map(|o| o.shortfall_sen).sum())
                             )
                         },
                         "fair",

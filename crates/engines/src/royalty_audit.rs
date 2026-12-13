@@ -90,6 +90,9 @@ pub struct Operator {
     pub due_sen: i64,
     /// Royalty paid, sen.
     pub paid_sen: i64,
+    /// The sum of each return's shortfall, sen: an overpaid month does not
+    /// offset it.
+    pub shortfall_sen: i64,
     /// What to query.
     pub signals: Vec<String>,
     /// What could not be checked for want of data.
@@ -208,18 +211,27 @@ pub fn queue(returns: &[Return], rates: &[RateRow]) -> Result<Vec<Operator>, Str
             name: name.into(),
             due_sen: 0,
             paid_sen: 0,
+            shortfall_sen: 0,
             signals: Vec::new(),
             not_checked: Vec::new(),
         };
+        // Each return on its own: an overpaid month must not hide a short one.
+        let mut short_returns = 0;
         for r in &rs {
             let a = royalty::assess(rates, &r.mineral, &r.removal)
                 .ok_or_else(|| format!("no royalty rate for {} in {}", r.mineral, r.month))?;
             o.due_sen += a.amount_sen;
             o.paid_sen += r.paid_sen;
+            if r.paid_sen < a.amount_sen {
+                short_returns += 1;
+                o.shortfall_sen += a.amount_sen - r.paid_sen;
+            }
         }
-        if o.short_sen() > 0 {
-            o.signals
-                .push("royalty paid short of the amount due".into());
+        if short_returns > 0 {
+            o.signals.push(format!(
+                "royalty paid short of the amount due in {short_returns} of {} returns",
+                rs.len()
+            ));
         }
         let mut tenements: BTreeMap<&str, Vec<&Return>> = BTreeMap::new();
         for r in &rs {
@@ -353,6 +365,22 @@ mod tests {
         let o = &queue(&[r], &rates()).unwrap()[0];
         assert_eq!((o.due_sen, o.short_sen()), (123_456_79, 1));
         assert_eq!(o.signals.len(), 1);
+    }
+
+    #[test]
+    fn an_overpaid_month_does_not_hide_a_short_one() {
+        let mut short = clean("X", 1);
+        short.paid_sen -= 10_000_00;
+        let mut over = clean("X", 2);
+        over.paid_sen += 10_000_00;
+        let o = &queue(&[short, over], &rates()).unwrap()[0];
+        assert_eq!(o.short_sen(), 0, "the totals net to zero");
+        assert_eq!(o.shortfall_sen, 10_000_00);
+        assert!(
+            o.signals.iter().any(|s| s.contains("short")),
+            "{:?}",
+            o.signals
+        );
     }
 
     #[test]
