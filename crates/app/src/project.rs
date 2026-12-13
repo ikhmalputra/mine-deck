@@ -413,12 +413,15 @@ impl Project {
             }
             intervals.sort_by(|a, b| a.from.total_cmp(&b.from));
             let mut clean: Vec<Interval> = Vec::with_capacity(intervals.len());
-            for iv in intervals {
-                if iv.to <= iv.from
-                    || clean
-                        .last()
-                        .is_some_and(|l: &Interval| iv.from < l.to - 1e-9)
-                {
+            for mut iv in intervals {
+                // An overlap of float noise is closed, so compositing (which
+                // allows none) does not reject the whole hole.
+                if let Some(l) = clean.last() {
+                    if iv.from < l.to && iv.from >= l.to - 1e-9 {
+                        iv.from = l.to;
+                    }
+                }
+                if iv.to <= iv.from || clean.last().is_some_and(|l: &Interval| iv.from < l.to) {
                     issues.push(format!(
                         "{id}: interval {}–{} m overlaps or is empty; left out.",
                         iv.from, iv.to
@@ -1044,6 +1047,33 @@ mod support_tests {
             d.issues
         );
         assert!(d.holes.iter().all(|h| h.depth <= MAX_HOLE_M));
+    }
+
+    #[test]
+    fn an_overlap_of_float_noise_does_not_drop_the_hole_from_the_model() {
+        let mut p = Project::demo();
+        let t = p.table_mut("assays").unwrap();
+        let (h, f, to) = (
+            t.col("hole_id").unwrap(),
+            t.col("from").unwrap(),
+            t.col("to").unwrap(),
+        );
+        let id = t.rows[0][h].clone();
+        let mut rows: Vec<usize> = (0..t.rows.len()).filter(|&i| t.rows[i][h] == id).collect();
+        rows.sort_by(|&a, &b| {
+            num(&t.rows[a][f])
+                .unwrap()
+                .total_cmp(&num(&t.rows[b][f]).unwrap())
+        });
+        let end = num(&t.rows[rows[0]][to]).unwrap();
+        t.rows[rows[1]][f] = format!("{:.12}", end - 5e-10);
+        let d = p.drilling();
+        let hole = d
+            .holes
+            .iter()
+            .find(|x| x.id == id)
+            .expect("the hole is kept");
+        assert!(composite(&hole.intervals, COMPOSITE_M).is_ok());
     }
 
     #[test]
