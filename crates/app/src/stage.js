@@ -543,10 +543,6 @@
     [a, b, c].forEach(function (v) { T.p.push(v[0], v[1], v[2]); T.n.push(n[0], n[1], n[2]); T.c.push(col[0], col[1], col[2]); T.e.push(e || 0); });
   }
   function quad(T, a, b, c, d, col, e) { tri(T, a, b, c, col, e); tri(T, a, c, d, col, e); }
-  // A quad with its own colour and normal at each corner (smooth ground).
-  function quad4(T, P, N, C) {
-    [0, 1, 2, 0, 2, 3].forEach(function (k) { T.p.push(P[k][0], P[k][1], P[k][2]); T.n.push(N[k][0], N[k][1], N[k][2]); T.c.push(C[k][0], C[k][1], C[k][2]); T.e.push(0); });
-  }
   function box(T, x0, y0, z0, x1, y1, z1, col, e, skipBottom) {
     var v = [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0], [x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]];
     quad(T, v[4], v[5], v[6], v[7], col, e);
@@ -581,30 +577,6 @@
     for (i = 1; i < pts.length; i++) if (s <= L[i]) { var t = (s - L[i - 1]) / Math.max(L[i] - L[i - 1], 1e-9); return add(pts[i - 1], scl(sub(pts[i], pts[i - 1]), t)); }
     return pts[pts.length - 1];
   }
-  // A height field over a grid. h(i,j) gives z; colour(i,j,z,slope,ao) gives a colour.
-  function heightField(T, nx, ny, x0, y0, dx, dy, h, colour, e) {
-    var Z = new Float64Array(nx * ny);
-    for (var j = 0; j < ny; j++) for (var i = 0; i < nx; i++) Z[j * nx + i] = h(i, j);
-    var at = function (i, j) { i = clamp(i, 0, nx - 1); j = clamp(j, 0, ny - 1); return Z[j * nx + i]; };
-    var N = [], C = [];
-    for (j = 0; j < ny; j++) for (i = 0; i < nx; i++) {
-      var gx = (at(i + 1, j) - at(i - 1, j)) / (2 * dx), gy = (at(i, j + 1) - at(i, j - 1)) / (2 * dy);
-      var n = norm([-gx, -gy, 1]);
-      // Cheap ambient occlusion: how far the ground sits below its neighbours.
-      var z = at(i, j), around = (at(i - 2, j) + at(i + 2, j) + at(i, j - 2) + at(i, j + 2)) / 4, ao = clamp(1 - (around - z) / (dx * 1.2), 0.45, 1.05);
-      N.push(n); C.push(scl(colour(i, j, z, 1 - n[2], ao), ao));
-    }
-    for (j = 0; j < ny - 1; j++) for (i = 0; i < nx - 1; i++) {
-      var k = [j * nx + i, j * nx + i + 1, (j + 1) * nx + i + 1, (j + 1) * nx + i];
-      [0, 1, 2, 0, 2, 3].forEach(function (q) {
-        var kk = k[q], ii = kk % nx, jj = Math.floor(kk / nx);
-        T.p.push(x0 + ii * dx, y0 + jj * dy, Z[kk]); T.n.push(N[kk][0], N[kk][1], N[kk][2]); T.c.push(C[kk][0], C[kk][1], C[kk][2]); T.e.push(e ? e(ii, jj) : 0);
-      });
-    }
-    return Z;
-  }
-  // Rainforest canopy, with variation; steep ground shows soil.
-  function forest(x, y) { return forestTone(x, y); }
   // Rainforest in patches of different trees; regrowth paler.
   function forestTone(x, y) {
     var n = fbm(x / 420 + 4, y / 420), P = PAL.canopy, c = n < 0.5 ? mixv(P[0], P[1], n * 2) : mixv(P[1], P[2], (n - 0.5) * 2);
@@ -861,7 +833,7 @@
 
   window.MineStage = {
     UI: UI, css: css,
-    Stage: Stage, PAL: PAL, T0: T0, tri: tri, quad: quad, quad4: quad4, beam: beam, along: along, box: box, cylinder: cylinder, heightField: heightField, forest: forest,
+    Stage: Stage, PAL: PAL, T0: T0, tri: tri, quad: quad, beam: beam, along: along, box: box, cylinder: cylinder, 
     fbm: fbm, mix: mixv, Landscape: Landscape, smoothstep: smoothstep, ridged: ridged, m: { sub: sub, add: add, scl: scl, dot: dot, cross: cross, norm: norm, lerp: lerp, clamp: clamp }
   };
 })();
