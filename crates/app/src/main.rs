@@ -530,7 +530,8 @@ async fn to_company(State(s): State<Shared>, Form(f): Form<HashMap<String, Strin
 }
 
 async fn project_save(State(s): State<Shared>) -> Response {
-    let body = project_file::save(&s.read().expect("lock"));
+    // The company's work, even while the sample is on screen.
+    let body = project_file::save(&s.read().expect("lock").company);
     (
         [
             (header::CONTENT_TYPE, "application/octet-stream"),
@@ -911,6 +912,19 @@ mod tests {
             on_sample: sample,
             ..Desk::default()
         }))
+    }
+
+    #[tokio::test]
+    async fn save_writes_the_company_even_while_the_sample_is_open() {
+        let s = desk(true);
+        let r = project_save(State(s.clone())).await;
+        let body = axum::body::to_bytes(r.into_body(), usize::MAX)
+            .await
+            .unwrap();
+        let (p, _) = project_file::open(std::str::from_utf8(&body).unwrap()).unwrap();
+        let company = &s.read().unwrap().company;
+        assert_eq!(p.tables.len(), company.tables.len(), "the sample was saved");
+        assert!(p.table("assays").is_none());
     }
 
     #[tokio::test]
