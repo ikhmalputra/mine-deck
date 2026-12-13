@@ -994,10 +994,12 @@ mod tests {
         assert!(
             !m.sites
                 .iter()
-                .any(|s| s.name == "Mine in Lubuk Mandi" && (s.lat - 4.41).abs() < 0.05),
+                .any(|s| s.name.contains("Lubuk Mandi") && (s.lat - 4.41).abs() < 0.05),
             "Lubuk Mandi sits 93 km from the mine"
         );
         assert!(names.contains(&"Selinsing"), "Selinsing is missing");
+        // USGS calls an unnamed mine "Mine in <town>"; a client reads that as a placeholder.
+        assert!(!names.iter().any(|n| n.starts_with("Mine in ")));
         assert!(names.contains(&"Tersang"), "Tersang is missing");
         // A merge keeps the precisely located record (USGS location E) over a rough one.
         assert!(names.contains(&"Penjom Mine"), "Penjom is missing");

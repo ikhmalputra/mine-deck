@@ -135,6 +135,9 @@ def curate(sites):
     # Precise USGS locations (flag E) before rough ones (flag A, about 1 km), so
     # that a merge keeps, for example, the Penjom mine over a point 3.5 km away.
     sites = ADD + sorted((s for s in sites if s["name"] not in DROP), key=lambda s: "location E" not in s["source"])
+    # USGS names an unnamed mine "Mine in <town>"; a client reads that as a placeholder.
+    for s in sites:
+        s["name"] = re.sub(r"^Mine in (.+)$", r"\1 gold mine", s["name"])
     kept = []
     for s in sites:
         if malaysia(s["lon"], s["lat"]) and all(km(s, k) > MERGE_KM for k in kept):

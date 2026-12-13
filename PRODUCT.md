@@ -53,7 +53,7 @@ Every engine reproduces a published reference to a stated tolerance, runs on rea
 
 ## Evidence on Hand
 
-- Peninsular Malaysia prospectivity learned from 32 public gold sites (USGS, MRDS), Copernicus 90 m terrain and world geology (`crates/app/data/SOURCES.md`).
+- Peninsular Malaysia prospectivity learned from 20 public gold sites on the peninsula (USGS, MRDS), Copernicus 90 m terrain and world geology (`crates/app/data/SOURCES.md`).
 - An invented demo tenement (Lipis corridor) with collars, surveys, assays, QA/QC and a block model.
 - Selinsing 2019 feasibility replay (Proof D) and the reports in `reports/`.
 - No real client data, testimonials or customers exist yet. Do not invent them.

@@ -398,7 +398,8 @@ mod tests {
             "/field-plan.csv?c=gold",
             "action=\"/sample\"",
             "<svg",
-            ">Mine in Rompin<",
+            "92 km west of Rompin gold mine",
+            ">Rompin gold mine<",
             ">Test here<",
             ">NEGERI SEMBILAN<",
         ] {
@@ -415,8 +416,8 @@ mod tests {
         let h = crate::journey::page(&Project::company(), &q(&[("c", "ree")])).into_string();
         for want in [
             "Test this spot first",
-            " km west of Mine in Marang",
-            ">Mine in Marang<",
+            " km west of Marang gold mine",
+            ">Marang gold mine<",
             "scoring 0.5 or more for rare-earth clay",
             "fill=\"#8fd39a\"",
         ] {
