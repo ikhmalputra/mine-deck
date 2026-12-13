@@ -39,6 +39,14 @@ pub fn grade_colour(g: f64) -> &'static str {
     c
 }
 
+/// Escape text for HTML or SVG: names can come from imported files.
+pub fn esc(s: &str) -> String {
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+}
+
 pub fn grade_legend() -> String {
     let mut s = String::from("<div class=legend>");
     for (_, c, l) in GRADE_CLASSES {
@@ -137,17 +145,19 @@ impl Frame {
         if !xlabel.is_empty() {
             let _ = write!(
                 s,
-                "<text x=\"{:.1}\" y=\"{:.1}\" class=al text-anchor=middle>{xlabel}</text>",
+                "<text x=\"{:.1}\" y=\"{:.1}\" class=al text-anchor=middle>{}</text>",
                 (l + r) / 2.0,
-                self.h - 4.0
+                self.h - 4.0,
+                esc(xlabel)
             );
         }
         if !ylabel.is_empty() {
             let _ = write!(
                 s,
-                "<text x=\"12\" y=\"{:.1}\" class=al text-anchor=middle transform=\"rotate(-90 12 {:.1})\">{ylabel}</text>",
+                "<text x=\"12\" y=\"{:.1}\" class=al text-anchor=middle transform=\"rotate(-90 12 {:.1})\">{}</text>",
                 (t + b) / 2.0,
-                (t + b) / 2.0
+                (t + b) / 2.0,
+                esc(ylabel)
             );
         }
         s
@@ -282,10 +292,11 @@ pub fn histogram(values: &[f64], bins: usize, xlabel: &str, markers: &[(&str, f6
         let x = f.px(*v);
         let _ = write!(
             s,
-            "<line x1=\"{x:.1}\" y1=\"{:.1}\" x2=\"{x:.1}\" y2=\"{:.1}\" class=marker /><text x=\"{x:.1}\" y=\"{:.1}\" class=ml text-anchor=middle>{label}</text>",
+            "<line x1=\"{x:.1}\" y1=\"{:.1}\" x2=\"{x:.1}\" y2=\"{:.1}\" class=marker /><text x=\"{x:.1}\" y=\"{:.1}\" class=ml text-anchor=middle>{}</text>",
             f.pad,
             f.h - f.pad,
-            f.pad - 6.0 + (i % 2) as f64 * 0.0
+            f.pad - 6.0 + (i % 2) as f64 * 0.0,
+            esc(label)
         );
     }
     s.push_str("</svg>");
@@ -360,7 +371,7 @@ pub fn lines_w(
                 )
             })
             .collect();
-        let _ = write!(s, "<path d=\"{}\" fill=none stroke=\"{colour}\" stroke-width=2.2><title>{name}</title></path>", d.join(""));
+        let _ = write!(s, "<path d=\"{}\" fill=none stroke=\"{colour}\" stroke-width=2.2><title>{}</title></path>", d.join(""), esc(name));
         for (x, y) in p {
             let _ = write!(
                 s,
@@ -376,7 +387,8 @@ pub fn lines_w(
         for (name, colour, _) in series {
             let _ = write!(
                 s,
-                "<span><i style=\"background:{colour}\"></i>{name}</span>"
+                "<span><i style=\"background:{colour}\"></i>{}</span>",
+                esc(name)
             );
         }
         s.push_str("</div>");

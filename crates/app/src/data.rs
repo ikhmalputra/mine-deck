@@ -1061,9 +1061,9 @@ fn control_chart(
             Verdict::Warn => "#e2a03f",
             Verdict::Fail => "#e0604f",
         };
-        let _ = write!(s, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=3.4 fill=\"{col}\"><title>{} batch {}: {} (z = {:.1})</title></circle>", f.px(i as f64), f.py(r.2), r.0, r.1, r.2, r.5);
+        let _ = write!(s, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=3.4 fill=\"{col}\"><title>{} batch {}: {} (z = {:.1})</title></circle>", f.px(i as f64), f.py(r.2), svg::esc(&r.0), svg::esc(&r.1), r.2, r.5);
     }
-    let _ = write!(s, "<text x=\"{:.1}\" y=\"14\" style=\"fill:#e6ebf3;font-weight:600\">{name} · certified {cert} ± {sd}</text></svg>", f.pad);
+    let _ = write!(s, "<text x=\"{:.1}\" y=\"14\" style=\"fill:#e6ebf3;font-weight:600\">{} · certified {cert} ± {sd}</text></svg>", f.pad, svg::esc(name));
     s
 }
 
@@ -1181,7 +1181,7 @@ fn blank_chart(b: &[(String, String, f64, f64, Verdict)], lim: &Limits) -> Strin
         } else {
             "#58b87a"
         };
-        let _ = write!(s, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=3 fill=\"{col}\"><title>{} batch {}: {}</title></circle>", f.px(i as f64), f.py(x.2), x.0, x.1, x.2);
+        let _ = write!(s, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=3 fill=\"{col}\"><title>{} batch {}: {}</title></circle>", f.px(i as f64), f.py(x.2), svg::esc(&x.0), svg::esc(&x.1), x.2);
     }
     s.push_str("</svg>");
     s
@@ -1411,6 +1411,42 @@ mod tests {
         let got: Vec<&str> = t.rows.iter().map(|r| r[k].as_str()).collect();
         let firsts: Vec<&str> = got.iter().copied().step_by(10).collect();
         assert_eq!(firsts, ["2", "9", "10", "", "5x", "<0.005"], "{got:?}");
+    }
+
+    #[test]
+    fn imported_names_are_escaped_in_the_charts() {
+        let bad = "<img src=x onerror=alert(1)>";
+        let crm = [(
+            bad.to_string(),
+            bad.to_string(),
+            1.0,
+            1.0,
+            0.1,
+            0.0,
+            Verdict::Pass,
+        )];
+        let blank = [(bad.to_string(), bad.to_string(), 0.1, 0.0, Verdict::Pass)];
+        let svgs = [
+            control_chart(bad, &crm, &Limits::default()),
+            blank_chart(&blank, &Limits::default()),
+            svg::histogram(&[1.0, 2.0], 30, bad, &[(bad, 1.5)]),
+            svg::scatter(&[(1.0, 2.0)], bad, bad, false),
+            svg::lines_w(
+                &[
+                    (bad, "#fff", vec![(0.0, 1.0)]),
+                    (bad, "#000", vec![(1.0, 2.0)]),
+                ],
+                bad,
+                bad,
+                false,
+                400.0,
+                200.0,
+            ),
+        ];
+        for s in svgs {
+            assert!(!s.contains("<img"), "{s}");
+            assert!(s.contains("&lt;img"), "the name still shows: {s}");
+        }
     }
 
     #[test]

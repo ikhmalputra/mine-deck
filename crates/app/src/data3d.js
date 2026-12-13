@@ -10,6 +10,8 @@
   var S = window.MineStage;
   if (!S) return;
   var PAL = S.PAL, M = S.m, T0 = S.T0, cylinder = S.cylinder;
+  // Ids and names come from imported files: escape them before they go into markup.
+  var esc = function (v) { return String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); };
   var QA = { pass: [0.55, 0.6, 0.66], warn: PAL.warn, fail: PAL.fail };
   var HEX = { pass: '#c8ced5', warn: '#f0a83a', fail: '#ff5a4e' };
   var CELL = 20;
@@ -168,14 +170,14 @@
     h += '<text x="0" y="' + (Yz(lim.fail) + 4) + '" class="tl">+' + lim.fail + '</text><text x="0" y="' + (Yz(-lim.fail) + 4) + '" class="tl">−' + lim.fail + '</text>';
     crm.forEach(function (p, i) {
       if (p[0] >= t) return;
-      h += '<circle cx="' + X(i, crm.length) + '" cy="' + Yz(p[1]) + '" r="' + (p[0] === t - 1 ? 4 : 2.3) + '" fill="' + HEX[p[2]] + '"><title>' + p[3] + ' in ' + s.batches[p[0]].name + ': ' + p[1] + ' SD</title></circle>';
+      h += '<circle cx="' + X(i, crm.length) + '" cy="' + Yz(p[1]) + '" r="' + (p[0] === t - 1 ? 4 : 2.3) + '" fill="' + HEX[p[2]] + '"><title>' + esc(p[3]) + ' in ' + esc(s.batches[p[0]].name) + ': ' + p[1] + ' SD</title></circle>';
     });
     h += '<text x="' + P + '" y="8" class="tl">standards: SD from the certified value, in lab order</text>';
     var bmax = Math.max(lim.blank * 2, 4), Yb = function (x) { return H1 + 6 + (H2 - 12) * (1 - Math.min(x, bmax) / bmax); };
     h += '<line x1="' + P + '" x2="' + (W - 4) + '" y1="' + Yb(lim.blank) + '" y2="' + Yb(lim.blank) + '" stroke="' + HEX.fail + '" stroke-dasharray="4 4" stroke-opacity=".6"/>';
     bl.forEach(function (p, i) {
       if (p[0] >= t) return;
-      h += '<circle cx="' + X(i, bl.length) + '" cy="' + Yb(p[1]) + '" r="' + (p[0] === t - 1 ? 4 : 2.3) + '" fill="' + HEX[p[2]] + '"><title>blank in ' + s.batches[p[0]].name + ': ' + p[1] + '× detection</title></circle>';
+      h += '<circle cx="' + X(i, bl.length) + '" cy="' + Yb(p[1]) + '" r="' + (p[0] === t - 1 ? 4 : 2.3) + '" fill="' + HEX[p[2]] + '"><title>blank in ' + esc(s.batches[p[0]].name) + ': ' + p[1] + '× detection</title></circle>';
     });
     h += '<text x="' + P + '" y="' + (H1 + H2 + 12) + '" class="tl">blanks, × detection limit (line: contamination)</text></svg>';
     c.innerHTML = h;
@@ -196,8 +198,8 @@
     });
     if (!best) { this.ui.hideTip(); return; }
     var s = this.s, b = s.batches[this.bi[best[2]]];
-    this.ui.showTip('<b>' + (best[7] === null ? 'no assay' : best[7].toFixed(3) + ' g/t') + '</b> · ' + best[1] + '<br>' + s.holes[best[0]].id + ', ' + best[3] + '–' + best[4] + ' m<br>batch ' + best[2] + ': <span style="color:' + HEX[b.verdict] + '">' + (b.verdict === 'pass' ? 'passed' : b.verdict === 'warn' ? 'warned' : 'failed') + '</span>' +
-      (b.reasons.length ? '<br><span style="color:#aab1ba">' + b.reasons.join('<br>') + '</span>' : ''), x, y);
+    this.ui.showTip('<b>' + (best[7] === null ? 'no assay' : best[7].toFixed(3) + ' g/t') + '</b> · ' + esc(best[1]) + '<br>' + esc(s.holes[best[0]].id) + ', ' + best[3] + '–' + best[4] + ' m<br>batch ' + esc(best[2]) + ': <span style="color:' + HEX[b.verdict] + '">' + (b.verdict === 'pass' ? 'passed' : b.verdict === 'warn' ? 'warned' : 'failed') + '</span>' +
+      (b.reasons.length ? '<br><span style="color:#aab1ba">' + b.reasons.map(esc).join('<br>') + '</span>' : ''), x, y);
   };
 
   document.querySelectorAll('[data-view=data]').forEach(function (el) { new DataScene(el); });
