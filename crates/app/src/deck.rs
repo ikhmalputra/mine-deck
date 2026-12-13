@@ -294,6 +294,23 @@ pub fn corridor() -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The drawer holds the answer's full reason, so it must open on a
+    /// laptop with no working WebGL, and a lost GPU must not leave a blank page.
+    #[test]
+    fn the_why_drawer_is_wired_before_the_script_can_stop_for_webgl() {
+        let js = include_str!("deck.js");
+        let wired = js
+            .find("why.addEventListener('click'")
+            .expect("Why is wired");
+        for exit in ["if (!S || !root) return;", "if (!st.ok)"] {
+            assert!(
+                wired < js.find(exit).expect(exit),
+                "Why is wired after {exit}"
+            );
+        }
+        assert!(js.contains("webglcontextlost"));
+    }
     use crate::journey;
 
     #[test]

@@ -5,6 +5,24 @@
 // /scene/corridor.json (fine, round the target); this file only draws them.
 (function () {
   'use strict';
+  // ---------- the Why drawer ----------
+  // Wired first: it holds the full reason, so it must work without WebGL.
+  var why = document.querySelector('.why'), drawer = document.getElementById('why');
+  function openWhy(on) {
+    drawer.hidden = !on; why.setAttribute('aria-expanded', String(on));
+    document.body.classList.toggle('why-open', on);
+    if (on) drawer.querySelector('.shut').focus(); else why.focus();
+  }
+  why.addEventListener('click', function () { openWhy(drawer.hidden); });
+  drawer.querySelector('.shut').addEventListener('click', function () { openWhy(false); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !drawer.hidden) openWhy(false); });
+
+  // A lost GPU leaves a blank canvas; a reload draws it again, once, so a failing GPU cannot loop.
+  document.addEventListener('webglcontextlost', function () {
+    if (sessionStorage.getItem('deck-gl-reload')) return;
+    sessionStorage.setItem('deck-gl-reload', '1'); location.reload();
+  }, true);
+
   var S = window.MineStage, root = document.getElementById('scene');
   if (!S || !root) return;
   var hex = S.PAL.hex, mix = S.mix, clamp = S.m.clamp, lerp = S.m.lerp;
@@ -193,17 +211,6 @@
       else { st.introT = undefined; auto = false; st.goal.dist = clamp(st.goal.dist * (c === 'in' ? 0.8 : 1.25), 200, FAR); }
     });
   });
-
-  // ---------- the Why drawer ----------
-  var why = document.querySelector('.why'), drawer = document.getElementById('why');
-  function openWhy(on) {
-    drawer.hidden = !on; why.setAttribute('aria-expanded', String(on));
-    document.body.classList.toggle('why-open', on);
-    if (on) drawer.querySelector('.shut').focus(); else why.focus();
-  }
-  why.addEventListener('click', function () { openWhy(drawer.hidden); });
-  drawer.querySelector('.shut').addEventListener('click', function () { openWhy(false); });
-  document.addEventListener('keydown', function (e) { if (e.key === 'Escape' && !drawer.hidden) openWhy(false); });
 
   // Until someone moves the view, keep the test cell in the open ground above the strip.
   root.addEventListener('pointerdown', function () { auto = false; });
