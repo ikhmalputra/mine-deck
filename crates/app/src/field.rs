@@ -140,10 +140,15 @@ pub fn next(p: &Project) -> Option<Plan> {
         lat: lat0 + y / M_LAT,
         lon: lon0 + x / m_lon,
     };
-    // Numbered after earlier infill, so a second round's IDs stay unique.
+    // Numbered after the highest earlier infill ID, so a second round's IDs
+    // stay unique even after a row is deleted.
     let done = p.table("soil").map_or(0, |t| {
         t.col("sample_id").map_or(0, |k| {
-            t.rows.iter().filter(|r| r[k].starts_with("IN")).count()
+            t.rows
+                .iter()
+                .filter_map(|r| r[k].strip_prefix("IN")?.parse::<usize>().ok())
+                .max()
+                .unwrap_or(0)
         })
     });
     Some(Plan {
@@ -420,6 +425,26 @@ mod tests {
             again.stations[0].id,
             format!("IN{:04}", plan.stations.len() + 1)
         );
+    }
+
+    #[test]
+    fn infill_ids_stay_unique_after_a_row_is_deleted() {
+        let mut p = hot_soil();
+        let plan = next(&p).expect("a next plan");
+        assert!(plan.stations.len() >= 2);
+        data::import(&mut p, "soil", "append", &plan.csv()).unwrap();
+        let t = p.table_mut("soil").unwrap();
+        let k = t.col("sample_id").unwrap();
+        t.rows.retain(|r| r[k] != "IN0001");
+        let ids: Vec<String> = t.rows.iter().map(|r| r[k].clone()).collect();
+        let again = next(&p).expect("a second plan");
+        for s in &again.stations {
+            assert!(
+                !ids.contains(&s.id),
+                "{} is already in the soil table",
+                s.id
+            );
+        }
     }
 
     #[test]
