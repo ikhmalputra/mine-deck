@@ -19,6 +19,7 @@ use crate::rules::Rules;
 use crate::store::num;
 use crate::svg;
 
+#[derive(Clone)]
 pub struct Settings {
     pub source: String,
     pub method: Method,
@@ -127,7 +128,14 @@ impl Settings {
 }
 
 /// Years of cash for a deposit of `tonnes` at `grade`, at `opex_t` a tonne of ore.
-fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64, opex_t: f64) -> Vec<Year> {
+fn years(
+    s: &Settings,
+    recovery: f64,
+    tonnes: f64,
+    grade: f64,
+    price: f64,
+    opex_t: f64,
+) -> Vec<Year> {
     let tpy = s.plant.tonnes_per_year;
     let mut left = tonnes;
     let capex = s.capex_m * 1e6;
@@ -140,7 +148,7 @@ fn years(s: &Settings, b: &Balance, tonnes: f64, grade: f64, price: f64, opex_t:
     for y in 0..life {
         let t = left.min(tpy);
         left -= t;
-        let oz = t * grade * b.recovery / GRAMS_PER_TROY_OZ;
+        let oz = t * grade * recovery / GRAMS_PER_TROY_OZ;
         let revenue = oz * price * s.payable;
         // Royalty through the E24 royalty engine, in cents, rounded half up.
         let royalty = royalty::apply_bp((revenue * 100.0).round() as i64, bp) as f64 / 100.0;
@@ -311,6 +319,20 @@ pub struct Outcome {
     pub pit: Option<PitSummary>,
     /// Base-case NPV at each price of the deck, on the same pit: (price, NPV).
     pub deck: [(f64, f64); 3],
+    /// Each future behind `npvs`: tonnes, grade and gold price.
+    pub futures: Vec<[f64; 3]>,
+    /// Operating cost a tonne of ore, with the pit's waste in it.
+    pub opex_t: f64,
+}
+
+/// The NPV of one future of [`Outcome::futures`] on a plant with this
+/// recovery and this operating cost a tonne of ore.
+pub(crate) fn future_npv(s: &Settings, f: [f64; 3], recovery: f64, opex_t: f64) -> f64 {
+    let [t, g, price] = f;
+    economics::npv(
+        s.discount,
+        &flows(&years(s, recovery, t, g, price, opex_t), s.ita),
+    )
 }
 
 pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
@@ -380,7 +402,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
         + pit
             .as_ref()
             .map_or(0.0, |x| x.waste_t / x.ore_t * x.mine_usd_t);
-    let base_years = years(s, &balance, tonnes, grade, s.price, opex_t);
+    let base_years = years(s, balance.recovery, tonnes, grade, s.price, opex_t);
     let base_flows = flows(&base_years, s.ita);
     let base_npv = economics::npv(s.discount, &base_flows);
     let base_irr = economics::irr(&base_flows);
@@ -390,7 +412,7 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
     } else {
         reals.len() as u32
     };
-    let npvs: Vec<f64> = (0..n)
+    let futures: Vec<[f64; 3]> = (0..n)
         .map(|i| {
             // Each outcome keeps its own spread, scaled to the pit's share.
             let (t, g) = reals
@@ -410,18 +432,19 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
             let price =
                 s.price * (s.price_sd * rng.next_normal() - s.price_sd * s.price_sd / 2.0).exp();
             if t <= 0.0 {
-                return economics::npv(
-                    s.discount,
-                    &flows(&years(s, &balance, 0.0, 0.0, price, opex_t), s.ita),
-                );
+                [0.0, 0.0, price]
+            } else {
+                [t, g, price]
             }
+        })
+        .collect();
+    let npvs: Vec<f64> = futures
+        .iter()
+        .map(|&f| {
             let mut pl = plant;
-            pl.head_grade = g;
+            pl.head_grade = f[1];
             let b = gold_plant::balance(&pl).map_or(balance, fixed);
-            economics::npv(
-                s.discount,
-                &flows(&years(s, &b, t, g, price, opex_t), s.ita),
-            )
+            future_npv(s, f, b.recovery, opex_t)
         })
         .collect();
     let summary = economics::summarise(&npvs);
@@ -438,9 +461,14 @@ pub fn run(p: &Project, s: &Settings) -> Result<Outcome, String> {
         source_note: note,
         pit,
         deck: s.deck.map(|price| {
-            let f = flows(&years(s, &balance, tonnes, grade, price, opex_t), s.ita);
+            let f = flows(
+                &years(s, balance.recovery, tonnes, grade, price, opex_t),
+                s.ita,
+            );
             (price, economics::npv(s.discount, &f))
         }),
+        futures,
+        opex_t,
     })
 }
 

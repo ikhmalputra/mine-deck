@@ -12,7 +12,7 @@ use crate::rules::Rules;
 use crate::store::num;
 use crate::{
     choose_page, data, discovery, exploration, open_ground, peninsula, place, processing, ree_page,
-    ree_score, route_page, space,
+    ree_score, route_page, space, testwork,
 };
 
 /// A target must sit at least this far from any listed site to be new ground.
@@ -20,7 +20,7 @@ const NEW_KM: f64 = 10.0;
 /// Fewest holes for an estimate: the spread of grade must be fitted in two
 /// directions across the ground, which needs pairs of holes both ways.
 // shortcut: three holes on one section still pass; check the second direction when fences are common.
-const MIN_HOLES: usize = 3;
+pub(crate) const MIN_HOLES: usize = 3;
 
 /// How far to trust an answer: a word and the reason for it.
 pub struct Confidence {
@@ -612,7 +612,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                     );
                     match &tests {
                         // Only testwork earns "good", and only on enough samples to show the spread.
-                        Some((_, _, n)) => Confidence {
+                        Some(MeanTests { n, .. }) => Confidence {
                             level: match (gap >= 10.0, *n >= 10) {
                                 (true, true) => "good",
                                 (true, false) => "fair",
@@ -627,7 +627,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                     }
                 },
                 next: match &tests {
-                    Some((_, _, n)) if *n < 10 => "Test more samples across the ore types so the spread shows, then load them as ore tests.".into(),
+                    Some(MeanTests { n, .. }) if *n < 10 => "Test more samples across the ore types so the spread shows, then load them as ore tests.".into(),
                     Some(_) => "Confirm the route with a bulk sample through a pilot plant before you design the plant.".into(),
                     None => "Send drill core for a diagnostic leach and a gravity test, then load the results as ore tests in step 2.".into(),
                 },
@@ -661,20 +661,38 @@ pub fn steps(p: &Project) -> Vec<Step> {
     }
     // Step 5: the money, and the call.
     let (chosen, gs) = valued_route(p);
-    let valued = chosen
+    let ran = chosen
         .as_ref()
         .filter(|_| holes >= MIN_HOLES)
-        .and_then(|_| processing::run(p, &gs).ok())
-        .and_then(|o| {
-            let deck = processing::deck_sentence(&o);
-            o.summary.map(|s| (s, o.npvs, o.pit, deck))
-        });
+        .and_then(|v| processing::run(p, &gs).ok().map(|o| (v, o)));
+    // Step 4's next lab test, valued on step 5's futures (E43).
+    let tests_plan = ran
+        .as_ref()
+        .and_then(|(v, o)| testwork::plan_on(p, &rs, &gs, &v.route, o));
+    let test = tests_plan.as_ref().and_then(|t| t.best());
+    match (&tests_plan, test) {
+        (_, Some(t)) => {
+            process.next = t.sentence();
+            process.source.push_str(&format!("; {} on step 5's futures", testwork::ENGINE));
+        }
+        (Some(_), None) => process.next.push_str(
+            " No lab test pays for itself at these costs. A study still needs the scoping set on 2 composites of each ore type: head assay, diagnostic leach, GRG, PRI, bottle roll and Bond work index.",
+        ),
+        (None, None) => {}
+    }
+    let valued = ran.map(|(_, o)| o).and_then(|o| {
+        let deck = processing::deck_sentence(&o);
+        o.summary.map(|s| (s, o.npvs, o.pit, deck))
+    });
     let worth = match valued {
         Some((s, npvs, pit, deck)) => {
             let n = npvs.len();
             let (mut call, mut next) = match s.p_positive {
                 x if x >= gs.go => ("Go", "Start a feasibility study: firm up capital with quotes and the price with a hedge plan.".to_string()),
-                x if x >= 0.5 => ("Test more before you commit", "Do the drilling in step 3 and the testwork in step 4 first; they narrow the range most.".to_string()),
+                x if x >= 0.5 => ("Test more before you commit", match test {
+                    Some(t) => format!("Do the testwork in step 4 first. {}", t.sentence()),
+                    None => "Do the drilling in step 3 first; it narrows the range most.".to_string(),
+                }),
                 _ => ("Walk away", "Stop spending here and test the next target from step 1.".to_string()),
             };
             let d = drilling(p, &gs, &npvs);
@@ -686,6 +704,10 @@ pub fn steps(p: &Project) -> Vec<Step> {
                         "Drill {:.0} more holes of {:.0} m across the deposit, load the assays in step 3, and look again.",
                         gs.holes, gs.hole_m
                     );
+                    // A lab test that nets more than the holes goes first.
+                    if let Some(t) = test.filter(|t| t.net() > d.evsi.value - d.cost) {
+                        next = format!("{} Then {}", t.sentence(), next.to_lowercase());
+                    }
                     format!(
                         " More drilling is worth at most {}. {:.0} holes would add about {}, more than their cost of {}.",
                         processing::money(d.evpi), gs.holes, processing::money(d.evsi.value), processing::money(d.cost)
@@ -693,7 +715,10 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 }
                 Some(d) => {
                     if s.p_positive >= 0.5 && s.p_positive < gs.go {
-                        next = "Do the testwork in step 4 first; drilling would not pay for itself here.".into();
+                        next = match test {
+                            Some(t) => format!("Do the testwork in step 4 first; drilling would not pay for itself here. {}", t.sentence()),
+                            None => "Neither more drilling nor a lab test would pay for itself here, so decide on what is known now.".into(),
+                        };
                     }
                     format!(
                         " More drilling is worth at most {}. {:.0} holes would add about {} against their cost of {}, so they are not worth drilling.",
@@ -806,35 +831,78 @@ pub fn steps(p: &Project) -> Vec<Step> {
     steps
 }
 
+/// The means of the loaded ore tests, and how many rows they come from.
+pub(crate) struct MeanTests {
+    pub diag: route::Diagnostic,
+    /// Gravity-recoverable gold, %.
+    pub grg: Option<f64>,
+    pub pri: Option<f64>,
+    pub n: usize,
+}
+pub(crate) type OreTests = Option<MeanTests>;
+
 /// Step 4's routes, ranked, with the route settings and any ore tests.
-pub(crate) type OreTests = Option<(route::Diagnostic, Option<f64>, usize)>;
 pub(crate) fn routes(p: &Project) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
-    let rs = route_page::Settings::for_project(p, &p.saved("route"));
+    routes_with(p, route_page::Settings::for_project(p, &p.saved("route")))
+}
+
+/// [`routes`] on these route settings.
+pub(crate) fn routes_with(
+    p: &Project,
+    rs: route_page::Settings,
+) -> (route_page::Settings, OreTests, Vec<route::Verdict>) {
     let tests = ore_tests(p);
-    let mut ore = rs.ore;
-    if let Some((_, Some(g), _)) = &tests {
-        ore.grg = (g / 100.0).clamp(0.0, 1.0);
-    }
-    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.0), rs.price, rs.social);
+    let ore = measured_ore(&rs.ore, tests.as_ref());
+    let ranked = route::select_measured(&ore, tests.as_ref().map(|t| &t.diag), rs.price, rs.social);
     (rs, tests, ranked)
+}
+
+/// The ore profile with the measured gravity and preg-robbing results in it.
+pub(crate) fn measured_ore(o: &route::OreProfile, tests: Option<&MeanTests>) -> route::OreProfile {
+    let mut ore = *o;
+    if let Some(t) = tests {
+        if let Some(g) = t.grg {
+            ore.grg = (g / 100.0).clamp(0.0, 1.0);
+        }
+        if let Some(x) = t.pri {
+            ore.pri = x;
+        }
+    }
+    ore
 }
 
 /// Step 5 values the plant step 4 picks: its recovery, and its costs and
 /// payability against the gravity + CIL plant the gold page models.
 pub(crate) fn valued_route(p: &Project) -> (Option<route::Verdict>, processing::Settings) {
+    valued_route_with(p, route_page::Settings::for_project(p, &p.saved("route")))
+}
+
+/// [`valued_route`] on these route settings.
+pub(crate) fn valued_route_with(
+    p: &Project,
+    rs: route_page::Settings,
+) -> (Option<route::Verdict>, processing::Settings) {
     let mut gs = processing::Settings::for_project(p, &p.saved("gold"));
-    let v = routes(p).2.into_iter().find(|v| v.excluded.is_none());
+    let v = routes_with(p, rs)
+        .2
+        .into_iter()
+        .find(|v| v.excluded.is_none());
     if let Some(v) = &v {
         let base = route::ROUTES
             .iter()
             .find(|r| r.key == route::RouteKey::Gcil)
             .expect("gravity + CIL is a route");
         gs.recovery = Some(v.recovery);
-        gs.payable *= v.route.payability / base.payability;
-        gs.opex_t += v.route.opex - base.opex;
-        gs.capex_m += (v.route.capex_per_tpa - base.capex_per_tpa) * gs.plant.tonnes_per_year / 1e6;
+        reprice(&mut gs, base, &v.route);
     }
     (v, gs)
+}
+
+/// Move the gold page's costs and payability from plant `from` to plant `to`.
+pub(crate) fn reprice(gs: &mut processing::Settings, from: &route::Route, to: &route::Route) {
+    gs.payable *= to.payability / from.payability;
+    gs.opex_t += to.opex - from.opex;
+    gs.capex_m += (to.capex_per_tpa - from.capex_per_tpa) * gs.plant.tonnes_per_year / 1e6;
 }
 
 /// What a drilling programme is worth to the step 5 call (E7).
@@ -1003,44 +1071,72 @@ pub fn basis(p: &Project, inputs: &[&str]) -> &'static str {
     }
 }
 
-/// The mean diagnostic leach and gravity result over the `ore_tests` rows that
-/// parse, and how many rows that was.
-fn ore_tests(p: &Project) -> Option<(route::Diagnostic, Option<f64>, usize)> {
-    let t = p.table("ore_tests")?;
-    let cols: Vec<usize> = ["direct", "preg_robbed", "carbonate", "sulphide", "locked"]
+/// One `ore_tests` row: its diagnostic leach, and its gravity (GRG, %) and
+/// preg-robbing index when the row has them.
+pub(crate) struct OreTest {
+    pub diag: route::Diagnostic,
+    pub grg: Option<f64>,
+    pub pri: Option<f64>,
+}
+
+/// Every `ore_tests` row whose five leach stages parse.
+pub(crate) fn ore_test_rows(p: &Project) -> Vec<OreTest> {
+    let Some(t) = p.table("ore_tests") else {
+        return Vec::new();
+    };
+    let Some(cols) = ["direct", "preg_robbed", "carbonate", "sulphide", "locked"]
         .iter()
         .map(|c| t.col(c))
-        .collect::<Option<_>>()?;
+        .collect::<Option<Vec<usize>>>()
+    else {
+        return Vec::new();
+    };
     let v = |r: &[String], c: usize| {
         r.get(c)
             .and_then(|x| crate::store::num(x))
             .filter(|x| *x >= 0.0)
     };
-    let (mut sum, mut n, mut g, mut gn) = ([0.0; 5], 0, 0.0, 0);
-    for r in &t.rows {
-        let Some(x) = cols.iter().map(|&c| v(r, c)).collect::<Option<Vec<_>>>() else {
-            continue;
-        };
-        sum.iter_mut().zip(&x).for_each(|(s, x)| *s += x);
-        n += 1;
-        if let Some(x) = t.col("grg").and_then(|c| v(r, c)) {
-            g += x;
-            gn += 1;
-        }
-    }
-    let m = |k: usize| sum[k] / n as f64;
-    (n > 0).then(|| {
-        (
-            route::Diagnostic {
-                direct: m(0),
-                preg_robbed: m(1),
-                carbonate: m(2),
-                sulphide: m(3),
-                locked: m(4),
-            },
-            (gn > 0).then(|| g / gn as f64),
-            n,
-        )
+    t.rows
+        .iter()
+        .filter_map(|r| {
+            let x: Vec<f64> = cols.iter().map(|&c| v(r, c)).collect::<Option<_>>()?;
+            Some(OreTest {
+                diag: route::Diagnostic {
+                    direct: x[0],
+                    preg_robbed: x[1],
+                    carbonate: x[2],
+                    sulphide: x[3],
+                    locked: x[4],
+                },
+                grg: t.col("grg").and_then(|c| v(r, c)),
+                pri: t.col("pri").and_then(|c| v(r, c)),
+            })
+        })
+        .collect()
+}
+
+/// The mean of `xs`, or None when it is empty.
+fn mean(xs: impl Iterator<Item = f64>) -> Option<f64> {
+    let (s, n) = xs.fold((0.0, 0), |(s, n), x| (s + x, n + 1));
+    (n > 0).then(|| s / n as f64)
+}
+
+/// The mean diagnostic leach, gravity and preg-robbing result over the
+/// `ore_tests` rows that parse, and how many rows that was.
+fn ore_tests(p: &Project) -> OreTests {
+    let rows = ore_test_rows(p);
+    let m = |f: fn(&route::Diagnostic) -> f64| mean(rows.iter().map(|r| f(&r.diag))).unwrap_or(0.0);
+    (!rows.is_empty()).then(|| MeanTests {
+        diag: route::Diagnostic {
+            direct: m(|d| d.direct),
+            preg_robbed: m(|d| d.preg_robbed),
+            carbonate: m(|d| d.carbonate),
+            sulphide: m(|d| d.sulphide),
+            locked: m(|d| d.locked),
+        },
+        grg: mean(rows.iter().filter_map(|r| r.grg)),
+        pri: mean(rows.iter().filter_map(|r| r.pri)),
+        n: rows.len(),
     })
 }
 
@@ -1565,6 +1661,8 @@ mod tests {
         // At US$3,300/oz the pit's call is close (41% of runs pay), so drilling has value.
         let q = HashMap::from([("price".to_string(), "3300".to_string())]);
         p.save_settings("gold", &q);
+        // Lab tests priced out of reach, so the holes come first.
+        p.save_settings("route", &dear_tests());
         let gs = processing::Settings::from(&q);
         let d = drilling(&p, &gs, &processing::run(&p, &gs).unwrap().npvs).unwrap();
         assert!(d.evpi > 1e6, "evpi {}", d.evpi);
@@ -1585,6 +1683,67 @@ mod tests {
             s[4].next
         );
         assert!(s[4].source.contains("E7"), "{}", s[4].source);
+    }
+
+    /// Route settings that price every lab test out of reach.
+    fn dear_tests() -> HashMap<String, String> {
+        testwork::Test::ALL
+            .iter()
+            .map(|t| (t.key().to_string(), "1000000000".to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn step_4_names_the_lab_test_that_pays_and_step_5_says_test_first_only_then() {
+        let mut p = Project::demo();
+        let s = steps(&p);
+        assert!(
+            s[3].next.starts_with("Run 10 diagnostic leaches first"),
+            "{}",
+            s[3].next
+        );
+        assert!(s[3].source.contains("E43"), "{}", s[3].source);
+        // The holes net a little more than the leaches here, so they stay first.
+        assert!(
+            s[4].next.starts_with("Drill 10 more holes"),
+            "{}",
+            s[4].next
+        );
+        // Dear holes: the call is "test more", and the lab test that pays comes first.
+        p.save_settings(
+            "gold",
+            &HashMap::from([("drill_usd_m".to_string(), "5000".to_string())]),
+        );
+        let s = steps(&p);
+        assert!(
+            s[4].answer.starts_with("Test more before you commit"),
+            "{}",
+            s[4].answer
+        );
+        assert!(
+            s[4].next.starts_with("Do the testwork in step 4 first"),
+            "{}",
+            s[4].next
+        );
+        assert!(
+            s[4].next.contains("Run 10 diagnostic leaches"),
+            "{}",
+            s[4].next
+        );
+        p.save_settings("route", &dear_tests());
+        let s = steps(&p);
+        assert!(
+            s[3].next.contains("No lab test pays for itself"),
+            "{}",
+            s[3].next
+        );
+        assert!(!s[3].source.contains("E43"), "{}", s[3].source);
+        assert!(
+            s[4].next
+                .starts_with("Neither more drilling nor a lab test"),
+            "{}",
+            s[4].next
+        );
     }
 
     #[test]

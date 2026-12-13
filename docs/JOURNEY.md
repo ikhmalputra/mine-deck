@@ -276,11 +276,13 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   each horizon. Measure Th and U in the liquor and the residue. The product is a mixed REE
   carbonate (MREC).
 - **Engines now:** route selection from measured tests (real, `ore_tests`), the gold plant balance
-  and CIL (real and typed inputs), E16 comminution (unwired), E18 REE front end (real,
+  and CIL (real and typed inputs), E16 comminution (sets the grinding power; not costed), E18 REE front end (real,
   `ree_auger`), E19 SX cascade (real, `sx_distribution`), E21 monazite for amang (typed inputs).
 - **New:**
   - E43 test-work planner: which tests, how many samples for each domain, and what each test is
-    worth for the route choice and the NPV.
+    worth for the route choice and the NPV. Gold is wired (screening): the diagnostic leach, GRG
+    and PRI tests, valued on step 5's futures. Its proof on the sample district (H16) waits for
+    true metallurgy in the district.
   - E44 REE leach method: in-situ, heap or tank leach, with a groundwater risk flag.
 - **Answer on screen:** "Oxide is free-milling and fresh rock is refractory. Use CIL for oxide and
   flotation for fresh. Run six more bottle rolls on fresh first, because they move the NPV most."
@@ -404,7 +406,7 @@ commodities in the same slice.
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13); S6b, the vein domain and top-cut (H14). Density waits | E11 from the other session | L |
-| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired | S6 | M |
+| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired. Done: S7a, E43 on gold (screening). H16 waits for true metallurgy in the district | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
 
 After S8, the sample company runs J0–J9 end to end, with a score, for gold and for REE.

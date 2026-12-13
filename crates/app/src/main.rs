@@ -53,6 +53,7 @@ mod store;
 mod streams;
 mod svg;
 mod sx_proof_page;
+mod testwork;
 mod vein;
 
 use std::collections::HashMap;

@@ -1,6 +1,8 @@
 # Gold test-work planner (J7, E43): plan
 
-Status: plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built 14 December 2026, with Ikhmal's OK. `ore_tests` also takes an optional `pri` column,
+so a measured PRI counts as tested. On the sample, step 4 names 10 diagnostic leaches; step 5
+keeps drilling first, because the holes net a little more.
 
 ## The problem
 

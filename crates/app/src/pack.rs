@@ -12,10 +12,9 @@ use crate::rules::{Rules, RULES};
 use crate::{permits, processing, states};
 
 /// Journey work the deck does not do yet, so the pack lists it as missing.
-pub const MISSING: [&str; 3] = [
+pub const MISSING: [&str; 2] = [
     "Mining tenements, catchments and Orang Asli land: no public map with a usable licence (J0)",
     "Density by regolith; every tonnage uses one density of 2.6 t/m³ (J6)",
-    "A test-work plan for each domain (J7)",
 ];
 
 const CSS: &str = "
@@ -142,6 +141,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             section.card {
                 h2 { "6. Route and value" }
                 (trust(&steps[3]))
+                @if !ree { @if let Some(t) = crate::testwork::plan(p, &crate::route_page::Settings::for_project(p, &p.saved("route"))) {
+                    h3 { "Test work plan" }
+                    (crate::testwork::table(&t))
+                } }
                 table.t {
                     thead { tr { th { "Company rule" } th.n { "Value" } th { "Status" } } }
                     tbody {
@@ -232,6 +235,7 @@ mod tests {
         let s = journey::steps(&p);
         assert!(h.contains(&maud::html! { (s[4].answer) }.into_string()));
         assert!(h.contains("simulated sample district"));
+        assert!(h.contains("Test work plan") && h.contains("Diagnostic leach"));
         assert!(
             h.contains("Perfect knowledge of the deposit"),
             "the next stage is valued"
@@ -253,7 +257,10 @@ mod tests {
         assert!(!risks(&p, &steps).iter().any(|r| r.starts_with("Go bar")));
         assert!(risks(&p, &steps)
             .iter()
-            .any(|r| r.contains("A test-work plan")));
+            .any(|r| r.contains("Density by regolith")));
+        assert!(!risks(&p, &steps)
+            .iter()
+            .any(|r| r.contains("test-work plan")));
     }
 
     #[test]

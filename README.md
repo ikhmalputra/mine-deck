@@ -56,7 +56,9 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   [`docs/CENTRES.md`](docs/CENTRES.md).
 - `cargo run -p mine-deck-cli -- check` runs the reference checks.
 - `crates/cli`: the `mine-deck` command.
-- `crates/app`: the four centres, served in the browser by one Rust program.
+- `crates/app`: the four centres, served in the browser by one Rust program. It also holds the
+  E43 test-work planner (screening): which lab test pays, on how many samples, on the route tab
+  and step 4.
 
 - [`docs/DEMO.md`](docs/DEMO.md): the PMC demo, step by step, with the gaps still open. `cargo test`
   runs it, and no new engine lands while a gap is open.

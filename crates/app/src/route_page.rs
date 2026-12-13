@@ -11,12 +11,15 @@ use crate::project::Project;
 use crate::rules::Rules;
 use crate::store::num;
 
+#[derive(Clone)]
 pub struct Settings {
     pub ore: OreProfile,
     pub price: f64,
     pub social: f64,
     /// A diagnostic leach, when one is entered.
     pub diag: Option<Diagnostic>,
+    /// Cost a sample of each test the planner weighs, US$, in `testwork::Test::ALL` order.
+    pub test_cost: [f64; 3],
 }
 
 impl Settings {
@@ -41,6 +44,7 @@ impl Settings {
                 sulphide: g("dl_sulph", 5.0).max(0.0),
                 locked: g("dl_locked", 2.0).max(0.0),
             }),
+            test_cost: crate::testwork::Test::ALL.map(|t| g(t.key(), t.default_cost()).max(0.0)),
         }
     }
 
@@ -110,8 +114,36 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("social", "Weight for no cyanide on site", s.social * 100.0, 0.0, 50.0, 1.0, "%"))
                         p.small.muted { "Pahang's social licence makes cyanide-free routes worth more than their cash alone. PMC sets this weight; 0 scores on cash only." }
                     }
+                    div.card style="margin-top:14px" {
+                        h2 { "Lab test costs " (badge("assume")) }
+                        @for (t, c) in crate::testwork::Test::ALL.iter().zip(s.test_cost) {
+                            (slider(t.key(), &format!("{}, a sample", t.name()), c, 0.0, 20000.0, 100.0, "US$"))
+                        }
+                        p.small.muted { "Assumed: no public lab price list was found. Enter your lab's quote." }
+                    }
                 }
-                div.out #route { (results(&s)) }
+                div.out #route { (results(&s)) (plan_card(p, &s)) }
+            }
+        }
+    }
+}
+
+/// The test-work plan (E43) for the route these settings pick.
+fn plan_card(p: &Project, s: &Settings) -> Markup {
+    html! {
+        div.card style="margin-top:14px" {
+            div.row style="justify-content:space-between" { h2 style="margin:0" { "Test work plan" } span.small.muted { (crate::testwork::ENGINE) (badge("screen")) } }
+            @match crate::testwork::plan(p, s) {
+                Some(plan) => {
+                    p { @match plan.best() { Some(r) => (r.sentence()), None => "No lab test pays for itself at these costs." } }
+                    (crate::testwork::table(&plan))
+                }
+                None => p.small.muted { "The planner values each lab test against the plant's value, so it needs a route and an estimate from at least 3 drill holes. Until then, run the scoping set on 2 composites of each ore type: head assay, diagnostic leach, GRG, PRI, bottle roll and Bond work index." }
+            }
+            // The rest of this tab reads public descriptions; this card reads the project.
+            p.small.muted {
+                @if p.demo { "Sample district: simulated holes, scored. " } @else { "Your data. " }
+                "It uses the project's holes, ore tests and the gold page's saved settings, on the ore profile set here."
             }
         }
     }
