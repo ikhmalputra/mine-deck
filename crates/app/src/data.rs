@@ -14,6 +14,19 @@ use crate::svg::{self, Frame};
 
 const PAGE: usize = 100;
 
+/// The filter operators the Data centre offers.
+const FILTER_OPS: [&str; 9] = [
+    "=",
+    "!=",
+    ">",
+    ">=",
+    "<",
+    "<=",
+    "contains",
+    "empty",
+    "not a number",
+];
+
 pub struct Filter {
     pub col: String,
     pub op: String,
@@ -115,6 +128,14 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
         }
         "delete_rows" => {
             let fl = filter.ok_or("Set a filter first: only the rows it shows are deleted.")?;
+            // An unknown column or operator keeps every row, so it would delete them all.
+            if t.col(&fl.col).is_none() || !FILTER_OPS.contains(&fl.op.as_str()) {
+                return Err(format!(
+                    "Nothing deleted: the filter {} does not apply to {}.",
+                    fl.describe(),
+                    t.name
+                ));
+            }
             let before = t.rows.len();
             let snapshot = t.clone();
             t.rows.retain(|r| !fl.keeps(&snapshot, r));
@@ -616,7 +637,7 @@ fn tables(p: &Project, qs: &HashMap<String, String>) -> Markup {
                         span.muted.small { (rows.len()) " of " (t.rows.len()) " rows" }
                         span style="flex:1" {}
                         select name="fcol" { option value="" { "filter column…" } @for c in &t.columns { option value=(c) selected[filter.as_ref().is_some_and(|f| &f.col == c)] { (c) } } }
-                        select name="fop" { @for o in ["=", "!=", ">", ">=", "<", "<=", "contains", "empty", "not a number"] { option selected[filter.as_ref().is_some_and(|f| f.op == o)] { (o) } } }
+                        select name="fop" { @for o in FILTER_OPS { option selected[filter.as_ref().is_some_and(|f| f.op == o)] { (o) } } }
                         input name="fval" placeholder="value" size="10" value=(filter.as_ref().map(|f| f.val.clone()).unwrap_or_default());
                         button { "Filter" }
                         @if filter.is_some() { a.btn.sec href={"/data?table=" (enc(&t.name))} { "Clear" } }
@@ -1323,6 +1344,49 @@ mod tests {
         assert_eq!(cell(&p, "SS3", "au_ppb"), "9");
         assert_eq!(cell(&p, "SS3", "as_ppm"), "2");
         assert!(msg.contains("1 earlier value replaced"), "{msg}");
+    }
+
+    fn op(p: &mut Project, kv: &[(&str, &str)]) -> Result<String, String> {
+        let f: HashMap<String, String> = kv
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect();
+        apply(p, &f)
+    }
+
+    #[test]
+    fn delete_rows_with_an_unknown_column_or_operator_deletes_nothing() {
+        let mut p = stations();
+        for (col, fop) in [("Au_ppm", "="), ("au_ppb", "~")] {
+            let r = op(
+                &mut p,
+                &[
+                    ("table", "soil"),
+                    ("op", "delete_rows"),
+                    ("fcol", col),
+                    ("fop", fop),
+                    ("fval", "7"),
+                ],
+            );
+            assert!(r.is_err(), "{col} {fop}: {r:?}");
+            assert_eq!(p.table("soil").unwrap().rows.len(), 3);
+        }
+        op(
+            &mut p,
+            &[
+                ("table", "soil"),
+                ("op", "delete_rows"),
+                ("fcol", "au_ppb"),
+                ("fop", "="),
+                ("fval", "7"),
+            ],
+        )
+        .unwrap();
+        assert_eq!(
+            p.table("soil").unwrap().rows.len(),
+            2,
+            "a good filter still deletes"
+        );
     }
 
     #[test]
