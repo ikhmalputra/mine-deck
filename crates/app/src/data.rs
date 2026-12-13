@@ -279,9 +279,12 @@ pub fn apply(p: &mut Project, f: &HashMap<String, String>) -> Result<String, Str
             let c = col_of(t, "col")?;
             let desc = q(f, "desc") == "1";
             t.rows.sort_by(|x, y| {
+                // Numbers first, then text: one total order, or sort_by may panic.
                 let o = match (num(&x[c]), num(&y[c])) {
                     (Some(a), Some(b)) => a.total_cmp(&b),
-                    _ => x[c].cmp(&y[c]),
+                    (Some(_), None) => std::cmp::Ordering::Less,
+                    (None, Some(_)) => std::cmp::Ordering::Greater,
+                    (None, None) => x[c].cmp(&y[c]),
                 };
                 if desc {
                     o.reverse()
@@ -1387,6 +1390,27 @@ mod tests {
             2,
             "a good filter still deletes"
         );
+    }
+
+    #[test]
+    fn sort_puts_numbers_before_text_and_never_panics() {
+        let mut p = stations();
+        let vals = ["9", "10", "5x", "<0.005", "", "2"];
+        let csv: String = std::iter::once("sample_id,au_ppb".to_string())
+            .chain((0..60).map(|i| format!("S{i},{}", vals[i % vals.len()])))
+            .collect::<Vec<_>>()
+            .join("\n");
+        import(&mut p, "soil", "replace", &csv).unwrap();
+        op(
+            &mut p,
+            &[("table", "soil"), ("op", "sort"), ("col", "au_ppb")],
+        )
+        .unwrap();
+        let t = p.table("soil").unwrap();
+        let k = t.col("au_ppb").unwrap();
+        let got: Vec<&str> = t.rows.iter().map(|r| r[k].as_str()).collect();
+        let firsts: Vec<&str> = got.iter().copied().step_by(10).collect();
+        assert_eq!(firsts, ["2", "9", "10", "", "5x", "<0.005"], "{got:?}");
     }
 
     #[test]
