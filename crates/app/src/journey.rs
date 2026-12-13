@@ -515,6 +515,8 @@ pub fn steps(p: &Project) -> Vec<Step> {
     };
     // Step 3: how much gold, with its range.
     let model = p.model();
+    // shortcut: the ounce range is rebuilt on each page (pages take 60–150 ms on the
+    // 23-hole sample, 13 Dec 2026); cache it beside the model when client projects slow pages.
     let reals = exploration::realisations(&model, 0.5, 2.6, 0.08, 0.15);
     let mut oz: Vec<f64> = reals.iter().map(|r| r.metal / GRAMS_PER_TROY_OZ).collect();
     oz.sort_by(f64::total_cmp);
