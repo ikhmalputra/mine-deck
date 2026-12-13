@@ -28,7 +28,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J0.1 | The gold model over all of Malaysia | `/discovery` | `All Malaysia` | real |
 | J0.2 | The one spot to test first for gold | `/` | `Test this spot first` | real |
 | J0.3 | The one spot to test first for rare earths | `/?c=ree` | `for rare-earth clay` | real |
-| J0.4 | Masks split open ground, permit ground and no-go ground | — | `open ground` | missing |
+| J0.4 | Step 1 picks open ground, outside every mapped forest reserve | `/?c=gold` | `outside every mapped forest reserve` | real |
 | J0.5 | A rare-earth score over all of Malaysia | `/engines/ree-score` | `The score over all of Malaysia` | real |
 | J1.1 | The permit path for the chosen state and commodity | `/` | `The permit path in` | real |
 | J2.1 | The sample list for the first spot | `/field-plan.csv?c=gold` | `au_ppb` | real |

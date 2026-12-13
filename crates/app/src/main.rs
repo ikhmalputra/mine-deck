@@ -28,6 +28,7 @@ mod layout;
 mod live;
 mod mine;
 mod minerals_page;
+mod open_ground;
 mod ops_page;
 mod pack;
 mod peninsula;

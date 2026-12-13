@@ -11,8 +11,8 @@ use crate::project::{self, Project};
 use crate::rules::Rules;
 use crate::store::num;
 use crate::{
-    choose_page, data, discovery, exploration, peninsula, place, processing, ree_page, ree_score,
-    route_page, space,
+    choose_page, data, discovery, exploration, open_ground, peninsula, place, processing, ree_page,
+    ree_score, route_page, space,
 };
 
 /// A target must sit at least this far from any listed site to be new ground.
@@ -42,6 +42,9 @@ pub struct Step {
 
 /// The best untested ground in Malaysia.
 pub struct Target {
+    /// The model cell, for the open-ground mask.
+    pub i: usize,
+    pub j: usize,
     pub lon: f64,
     pub lat: f64,
     pub rank: f64,
@@ -82,10 +85,12 @@ fn target_beyond(min_km: f64) -> Target {
     let m = peninsula::model();
     let sites: Vec<_> = m.sites.iter().chain(&m.east_sites).collect();
     let site_km: Vec<_> = sites.iter().map(|s| peninsula::km(s.lon, s.lat)).collect();
-    let (k, s, d) = pick(&m.cells, &m.rank, &m.inside, &site_km, min_km)
+    let (k, s, d) = pick(&m.cells, &m.rank, &open_cells(m), &site_km, min_km)
         .expect("Malaysia has modelled land away from known sites");
     let c = &m.cells[k];
     Target {
+        i: c.i,
+        j: c.j,
         lon: c.lon,
         lat: c.lat,
         rank: m.rank[k],
@@ -94,6 +99,14 @@ fn target_beyond(min_km: f64) -> Target {
         bearing: bearing(site_km[s], peninsula::km(c.lon, c.lat)),
         peninsula: c.train,
     }
+}
+
+/// Cells where the model applies and the ground is open: a cell half in a
+/// mapped reserve cannot be explored.
+fn open_cells(m: &peninsula::Model) -> Vec<bool> {
+    (0..m.cells.len())
+        .map(|k| m.inside[k] && !open_ground::no_go(m.cells[k].i, m.cells[k].j))
+        .collect()
 }
 
 /// The cell, its nearest site and the distance: the lowest rank among cells
@@ -135,14 +148,21 @@ pub struct ReeTarget {
 
 /// The cell in Malaysia with the best E36 score; among equal scores, the
 /// least relief, where weathering is deepest.
+/// The open cell with the best score; among equal scores, the least relief.
+fn ree_best(m: &peninsula::Model, sc: &[f64]) -> Option<usize> {
+    (0..m.cells.len())
+        .filter(|&k| !open_ground::no_go(m.cells[k].i, m.cells[k].j))
+        .max_by(|&a, &b| {
+            sc[a]
+                .total_cmp(&sc[b])
+                .then(m.cells[b].x[2].total_cmp(&m.cells[a].x[2]))
+        })
+}
+
 pub fn ree_target() -> Option<ReeTarget> {
     let m = peninsula::model();
     let sc = ree_score::scores();
-    let best = (0..m.cells.len()).max_by(|&a, &b| {
-        sc[a]
-            .total_cmp(&sc[b])
-            .then(m.cells[b].x[2].total_cmp(&m.cells[a].x[2]))
-    })?;
+    let best = ree_best(m, sc)?;
     (sc[best] > 0.0).then(|| ReeTarget {
         cell: best,
         lon: m.cells[best].lon,
@@ -162,8 +182,9 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
             Step {
                 title: "Where to test",
                 answer: format!(
-                    "Test the ground at {:.3}°N {:.3}°E{}. It scores {:.2} of 1 for rare-earth clay: granite with a mean slope of {:.0}° and the most subdued relief of Malaysia's best-scoring ground. {} of Malaysia's {} land cells score 0.5 or more.",
-                    t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), ree_score::scores()[t.cell], c.x[1], t.fits, t.of
+                    "Test the ground at {:.3}°N {:.3}°E{}. It scores {:.2} of 1 for rare-earth clay: granite with a mean slope of {:.0}° and the most subdued relief of Malaysia's best-scoring open ground. {} of Malaysia's {} land cells score 0.5 or more. {}",
+                    t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), ree_score::scores()[t.cell], c.x[1], t.fits, t.of,
+                    open_ground::sentence(c.i, c.j, t.lat, crate::states::at(t.lon, t.lat))
                 ),
                 confidence: Confidence {
                     level: "low",
@@ -422,8 +443,9 @@ pub fn where_to_test() -> Step {
     Step {
         title: "Where to test",
         answer: format!(
-            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer.",
-            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0), region(&t)
+            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer. {}",
+            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0), region(&t),
+            open_ground::sentence(t.i, t.j, t.lat, crate::states::at(t.lon, t.lat))
         ),
         confidence: if t.peninsula {
             Confidence {
@@ -1098,6 +1120,26 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The Triang forest reserve covers a cell the gold model ranks near the
+    /// top. Made the best for each commodity, it must still be passed over.
+    #[test]
+    fn step_one_passes_over_a_cell_in_a_mapped_reserve() {
+        let m = peninsula::model();
+        let (lon, lat) = (102.112, 2.912);
+        let k = (0..m.cells.len())
+            .find(|&k| (m.cells[k].lon - lon).abs() < 0.01 && (m.cells[k].lat - lat).abs() < 0.01)
+            .expect("the Triang cell");
+        assert!(open_ground::no_go(m.cells[k].i, m.cells[k].j));
+        let mut rank = vec![0.5; m.cells.len()];
+        rank[k] = 0.0;
+        let none: Vec<(f64, f64)> = vec![peninsula::km(0.0, 0.0)];
+        let (got, _, _) = pick(&m.cells, &rank, &open_cells(m), &none, 0.0).unwrap();
+        assert_ne!(got, k, "gold picked a reserve");
+        let mut sc = vec![0.1; m.cells.len()];
+        sc[k] = 1.0;
+        assert_ne!(ree_best(m, &sc), Some(k), "rare earths picked a reserve");
+    }
 
     #[test]
     fn the_level_words_follow_the_chance() {

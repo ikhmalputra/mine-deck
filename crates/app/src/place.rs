@@ -150,7 +150,12 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                 Some((t.lon, t.lat)),
                 step.answer
                     .split_once(". ")
-                    .map_or(String::new(), |(_, w)| w.to_string()),
+                    .map_or(String::new(), |(_, w)| w.to_string())
+                    .split("Open ground:")
+                    .next()
+                    .unwrap_or_default()
+                    .trim()
+                    .to_string(),
             ),
             None => (None, step.answer.clone()),
         }
@@ -187,6 +192,10 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                 p { "There are no samples and no drill holes yet. So there are no ounces and no value to show." }
                 h2 { "Why this spot" }
                 p { (why) }
+                @if let Some(k) = step.answer.find("Open ground:") {
+                    h2 { "Open ground" }
+                    p { (&step.answer[k + "Open ground: ".len()..]) }
+                }
                 h2 { "Do next" }
                 p { (step.next) }
                 div.actions {

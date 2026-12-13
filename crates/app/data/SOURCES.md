@@ -77,3 +77,18 @@ Contains modified Copernicus Sentinel data 2026. Cut by `tools/selinsing/picture
 true-colour file of Sentinel-2C scene S2C_47NRE_20260407 (7 April 2026, open copy on AWS; free to
 use with that credit). One pixel for each 10 m of the same ground as `selinsing_ground.json`.
 Checked by marking the drill holes on it: those that start below 95 m fall inside the pit.
+
+## open_ground.csv and open_ground_states.csv
+
+`open_ground.csv` contains information from OpenStreetMap, © OpenStreetMap contributors, made
+available under the Open Database License (ODbL 1.0, https://opendatacommons.org/licenses/odbl/).
+This file is a derived database and is itself available under the ODbL. It was built by
+`tools/peninsula/open_ground.py` from the Malaysia extract of download.openstreetmap.fr, dated
+13 December 2026. For each model cell, it holds the share inside a mapped forest reserve or protected
+area, and the name of the largest one. 295 areas were found, 175 of them forest reserves.
+
+`open_ground_states.csv` compares the mapped forest reserve area of each state with the gazetted
+area of DOSM's "Area of Permanent Forest Reserves by State" (2024, CC BY 4.0, Department of
+Statistics Malaysia, open.dosm.gov.my). OpenStreetMap maps 97% of Negeri Sembilan's reserve area,
+but only 8% of Pahang's and about 0% of Sarawak's. A cell outside every mapped reserve can still be
+in a reserve. WDPA was not used: its terms forbid commercial use.
