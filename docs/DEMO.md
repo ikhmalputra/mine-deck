@@ -58,7 +58,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J8.1 | What moves the rare-earth NPV | `/processing?tab=ree` | `What moves the NPV` | synthetic |
 | J8.2 | The pit shell and the schedule | — | `pit shell` | missing |
 | J8.3 | Price decks with ranges | — | `price deck` | missing |
-| J9.1 | The decision pack | — | `decision pack` | missing |
+| J9.1 | The decision pack | `/pack` | `The board's choice` | synthetic |
 | H1 | The Selinsing replay settles batch by batch | `/exploration/replay` | `Selinsing` | real |
 | H2 | The real holes at Selinsing | `/exploration?proof=selinsing` | `Buffalo Reef` | real |
 | H3 | The route selector on four Pahang mines | `/processing?tab=route` | `Penjom` | real |

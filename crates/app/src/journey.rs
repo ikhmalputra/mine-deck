@@ -1084,6 +1084,9 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }
                     p.small.muted { "Source: " (s.source) ". " a href=(s.working) { "See the working →" } }
                     @if s.title == "Your data" { (checklist(p)) }
+                    @if i == 4 {
+                        p.small { a href={ "/pack" (if ree { "?c=ree" } else { "" }) } { "The decision pack: the call, its gaps and the data room on one page →" } }
+                    }
                 }
             }
         }

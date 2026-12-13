@@ -29,6 +29,7 @@ mod live;
 mod mine;
 mod minerals_page;
 mod ops_page;
+mod pack;
 mod peninsula;
 mod permits;
 mod place;
@@ -120,6 +121,11 @@ async fn discovery(State(s): State<Shared>, Query(q): Q) -> Html<String> {
         "Public data"
     };
     Html(layout::page(Nav::Discovery, "Discovery centre", name, false, body).into_string())
+}
+
+async fn pack_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Deck, "Decision pack", pack::page(&p, &q))
 }
 
 async fn data_page(State(s): State<Shared>, Query(q): Q) -> Html<String> {
@@ -742,6 +748,7 @@ fn app(state: Shared) -> Router {
         .route("/discovery/fleet.csv", get(fleet_csv))
         .route("/discovery/fleet.gpx", get(fleet_gpx))
         .route("/operations", get(operations))
+        .route("/pack", get(pack_page))
         .route("/data", get(data_page))
         .route("/data/op", post(data_op))
         .route(
