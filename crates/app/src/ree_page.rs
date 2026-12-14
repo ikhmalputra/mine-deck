@@ -127,6 +127,9 @@ impl Settings {
         }
         self.ita = rules.ita();
         self.go = rules.go();
+        if !q.contains_key("ropex") {
+            self.opex_t = method_cost(p);
+        }
         self
     }
 
@@ -509,6 +512,20 @@ pub struct Outlook {
     pub summary: Option<economics::NpvSummary>,
     pub basket: f64,
     pub break_even: Option<f64>,
+}
+
+/// The middle operating cost of the leach method step 4 ranks first (E13),
+/// US$/t clay; heap leaching's when every method is ruled out.
+fn method_cost(p: &Project) -> f64 {
+    let c = crate::choose_page::Choice::from(&p.saved("method"));
+    let ranking = crate::choose_page::ree_ranking(&c);
+    let heap = mine_deck_engines::method::ree_methods();
+    let m = ranking
+        .best()
+        .map(|(m, _)| m)
+        .or_else(|| heap.iter().find(|m| m.key == "heap"))
+        .expect("heap leaching is a method");
+    (m.scores[0].0 + m.scores[0].1) / 2.0
 }
 
 /// None without auger samples, or with no clay above the cut-off.

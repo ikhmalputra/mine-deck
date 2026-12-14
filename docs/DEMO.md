@@ -54,7 +54,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | synthetic |
 | J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | synthetic |
 | J7.4 | The test-work planner | `/processing?tab=route` | `Test work plan` | synthetic |
-| J7.5 | The rare-earth leach method | — | `in-situ` | missing |
+| J7.5 | The rare-earth leach method | `/exploration/method` | `JMG allows in-situ leaching only above it` | synthetic |
 | J8.1 | What moves the rare-earth NPV | `/processing?tab=ree` | `What moves the NPV` | synthetic |
 | J8.2 | The pit shell and the schedule | `/processing` | `Pit shell and schedule` | synthetic |
 | J8.3 | Price decks with ranges | `/processing` | `price deck` | synthetic |

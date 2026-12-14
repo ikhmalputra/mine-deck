@@ -200,6 +200,8 @@ pub struct Site {
     pub false_floor: Option<bool>,
     /// The slopes are shown to stay stable when saturated.
     pub stable_slopes: Option<bool>,
+    /// The clay is shown to lie above the groundwater level.
+    pub above_groundwater: Option<bool>,
 }
 
 /// One hard screen.
@@ -216,7 +218,7 @@ pub struct Screen {
 }
 
 /// The rare-earth screens.
-pub const REE_SCREENS: [Screen; 3] = [
+pub const REE_SCREENS: [Screen; 4] = [
     Screen {
         method: None,
         fails: |s| s.forest_reserve == Some(true),
@@ -234,6 +236,12 @@ pub const REE_SCREENS: [Screen; 3] = [
         fails: |s| s.stable_slopes != Some(true),
         why: "the slopes are not shown to be stable when saturated",
         source: "Reviews naming landslides as a chief hazard of in-situ leaching (Journal of Rare Earths)",
+    },
+    Screen {
+        method: Some("isl"),
+        fails: |s| s.above_groundwater != Some(true),
+        why: "the clay is not shown to lie above the groundwater, and JMG allows in-situ leaching only above it",
+        source: "JMG on the Hulu Perak pilot, Free Malaysia Today, 14 October 2023",
     },
 ];
 
@@ -270,9 +278,13 @@ pub const REE_BENEFIT: [bool; 4] = [false, false, true, false];
 /// For gold, money is margin after operating cost, so more is better.
 pub const GOLD_BENEFIT: [bool; 4] = [true, false, true, false];
 
-/// The three ionic-clay methods. Assumed figures, to be replaced by PMC's
-/// testwork and quotes: operating US$/t, capital US$ per t/yr, recovery of
-/// the leachable rare earths, and harm on a 1 to 9 scale.
+/// The three ionic-clay methods: operating US$/t, capital US$ per t/yr,
+/// recovery of the leachable rare earths, and harm on a 1 to 9 scale. The
+/// heap and tank operating costs centre on cited all-in costs a tonne of
+/// clay (heap US$12.40, Makuutu Stage 1 DFS 2023; tank US$28.9, Aclara Penco
+/// updated PEA 2026), with the old ranges' relative spread. Every other
+/// figure, and in-situ leaching's cost (no public study), is assumed, to be
+/// replaced by PMC's testwork and quotes.
 pub fn ree_methods() -> Vec<Method> {
     let m = |key, name, scores: [(f64, f64); 4]| Method {
         key,
@@ -288,12 +300,12 @@ pub fn ree_methods() -> Vec<Method> {
         m(
             "heap",
             "Heap leaching",
-            [(7.0, 12.0), (15.0, 30.0), (0.65, 0.85), (4.0, 6.0)],
+            [(9.14, 15.66), (15.0, 30.0), (0.65, 0.85), (4.0, 6.0)],
         ),
         m(
             "tank",
             "Tank leaching",
-            [(12.0, 22.0), (40.0, 80.0), (0.8, 0.92), (3.0, 5.0)],
+            [(20.4, 37.4), (40.0, 80.0), (0.8, 0.92), (3.0, 5.0)],
         ),
     ]
 }
@@ -350,11 +362,12 @@ mod tests {
     }
 
     #[test]
-    fn in_situ_leaching_needs_both_proofs() {
+    fn in_situ_leaching_needs_every_proof() {
         let proven = Site {
             forest_reserve: Some(false),
             false_floor: Some(true),
             stable_slopes: Some(true),
+            above_groundwater: Some(true),
         };
         assert!(failed("isl", &proven).is_empty());
         for site in [
@@ -370,10 +383,29 @@ mod tests {
                 stable_slopes: None,
                 ..proven
             },
+            // JMG: in-situ leaching only on clay above the groundwater.
+            Site {
+                above_groundwater: None,
+                ..proven
+            },
+            Site {
+                above_groundwater: Some(false),
+                ..proven
+            },
         ] {
             assert_eq!(failed("isl", &site).len(), 1, "{site:?}");
             assert!(failed("heap", &site).is_empty());
         }
+    }
+
+    #[test]
+    fn heap_and_tank_costs_centre_on_their_cited_figures() {
+        let mid = |key| {
+            let m = ree_methods().into_iter().find(|m| m.key == key).unwrap();
+            (m.scores[0].0 + m.scores[0].1) / 2.0
+        };
+        assert!((mid("heap") - 12.40).abs() < 0.05, "Makuutu DFS 2023");
+        assert!((mid("tank") - 28.9).abs() < 0.05, "Aclara Penco PEA 2026");
     }
 
     #[test]

@@ -390,7 +390,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
                     reason: format!("The worst tenth of futures average {}.", processing::money(s.cvar10)),
                 },
                 next: next.into(),
-                source: "E24 cash flow with Malaysian capital allowances and the ECER investment tax allowance, run on every resample of the resource with an uncertain basket price (E23)".into(),
+                source: "E24 cash flow with Malaysian capital allowances and the ECER investment tax allowance, run on every resample of the resource with an uncertain basket price (E23); unless a cost is set, the clay costs the middle of step 4's leach method's range (E13)".into(),
                 working: "/processing?tab=ree",
                 inputs,
             }
@@ -1522,6 +1522,70 @@ mod tests {
             s[3].confidence.reason
         );
         assert!(s[4].answer.contains("breaks even"), "{}", s[4].answer);
+    }
+
+    #[test]
+    fn in_situ_leaching_waits_for_the_groundwater_answer_on_the_method_page() {
+        let mut p = Project::demo();
+        let answers = |water: &str| {
+            [
+                ("forest", "no"),
+                ("floor", "yes"),
+                ("slopes", "yes"),
+                ("water", water),
+            ]
+            .iter()
+            .map(|(k, v)| (k.to_string(), v.to_string()))
+            .collect()
+        };
+        p.save_settings("method", &answers("not known"));
+        let s = ree_steps(&p);
+        assert!(
+            s[3].answer
+                .contains("JMG allows in-situ leaching only above it"),
+            "{}",
+            s[3].answer
+        );
+        p.save_settings("method", &answers("yes"));
+        let s = ree_steps(&p);
+        assert!(!s[3].answer.contains("ruled out"), "{}", s[3].answer);
+    }
+
+    #[test]
+    fn ree_step_5_costs_the_clay_by_the_method_step_4_picks() {
+        let mut p = Project::demo();
+        let p50 = |p: &Project, q: &[(&str, &str)]| {
+            let q: HashMap<String, String> = q
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
+            ree_page::outlook(p, &q)
+                .expect("clay")
+                .summary
+                .expect("npvs")
+                .p50
+        };
+        // Equal weights pick heap leaching: Makuutu's US$12.40 a tonne.
+        let s = ree_steps(&p);
+        assert!(s[3].answer.contains("Use heap leaching") && s[4].source.contains("E13"));
+        assert_eq!(p50(&p, &[]), p50(&p, &[("ropex", "12.4")]));
+        // Weigh recovery 9 times everything else, and tank leaching wins at Penco's US$28.9.
+        let judge = [("j1", "1/9"), ("j3", "1/9"), ("j5", "9")];
+        p.save_settings(
+            "method",
+            &judge
+                .iter()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect(),
+        );
+        assert!(
+            ree_steps(&p)[3].answer.contains("Use tank leaching"),
+            "{}",
+            ree_steps(&p)[3].answer
+        );
+        assert_eq!(p50(&p, &[]), p50(&p, &[("ropex", "28.9")]));
+        // A cost set on the page still wins.
+        assert_ne!(p50(&p, &[("ropex", "5")]), p50(&p, &[]));
     }
 
     #[test]

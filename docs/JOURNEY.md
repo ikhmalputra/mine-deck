@@ -292,7 +292,10 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
     worth for the route choice and the NPV. Gold is wired (screening): the diagnostic leach, GRG
     and PRI tests, valued on step 5's futures. Step 5's range draws the same ore unknowns, so the
     call widens until the ore is tested. H16 scores it on the sample districts (below).
-  - E44 REE leach method: in-situ, heap or tank leach, with a groundwater risk flag.
+  - E44 REE leach method: done inside E13, which already screened and ranked in-situ, heap
+    and tank leaching. E13 adds JMG's rule (in-situ leaching only on clay above the groundwater).
+    Heap and tank costs centre on cited figures (Makuutu DFS, Aclara Penco PEA). REE step 5 costs
+    the clay at the first-ranked method's middle cost. In-situ leaching has no public cost.
 - **Answer on screen:** "Oxide is free-milling and fresh rock is refractory. Use CIL for oxide and
   flotation for fresh. Run six more bottle rolls on fresh first, because they move the NPV most."
 - **How we know:** Proof B (the four Pahang routes), Proof E (SX against CETEM), and the source of
@@ -343,7 +346,7 @@ its tolerance is frozen.
 | E41 | Discovery test | Intercepts against break-even cut-off and gram-metres; missing disclosure items | E9 intercepts, E24 costs, QA/QC | Break-even cut-off formula; JORC 2012 Table 1 item list | A checklist, not a sign-off | S |
 | E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith (later) | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
 | E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; H16 on the sample districts: right choice 73 of 87, value forecast 3 times low | Screening only | M |
-| E44 | REE leach method | In-situ, heap or tank leach; groundwater risk flag | Profile, slope, groundwater depth, desorption | Published ion-adsorption clay pilots | Weak public references | M |
+| E44 | REE leach method | In-situ, heap or tank leach; JMG's groundwater rule; cited heap and tank costs (in E13) | Site answers, AHP weights | Makuutu DFS 2023, Aclara Penco PEA 2026, JMG 2023 | Screening; in-situ cost assumed | S |
 | E45 | Sample district | Simulated licences with hidden truth that answer every field request, at a cost | Seed, deposit model | Pre-registered, like Proofs A–G | See below | L |
 | E23 | Price decks | Price paths with ranges | Public price series | LBMA gold; REE oxide prices | REE oxide prices are mostly paid | S |
 | R1 | Tenure and permit table | Steps, agencies and blockers for each state, commodity and stage | Research notes, company updates | Cited row by row | Not legal advice | S |
@@ -415,7 +418,7 @@ commodities in the same slice.
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13); S6b, the vein domain and top-cut (H14). Density waits | E11 from the other session | L |
-| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired. Done: S7a, E43 on gold (screening), H16 | S6 | M |
+| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired. Done: S7a, E43 on gold (screening), H16, E44 (in E13) | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
 
 After S8, the sample company runs J0–J9 end to end, with a score, for gold and for REE.

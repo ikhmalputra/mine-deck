@@ -102,6 +102,7 @@ impl Choice {
                 forest_reserve: yes_no("forest"),
                 false_floor: yes_no("floor"),
                 stable_slopes: yes_no("slopes"),
+                above_groundwater: yes_no("water"),
             },
         }
     }
@@ -399,6 +400,7 @@ pub fn method_page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (ask("forest", "In a permanent forest reserve?", c.site.forest_reserve))
                         (ask("floor", "Confining floor under the ore proven?", c.site.false_floor))
                         (ask("slopes", "Slopes shown stable when wet?", c.site.stable_slopes))
+                        (ask("water", "Clay shown above the groundwater?", c.site.above_groundwater))
                         button.sec formaction="/settings" formmethod="post" { "Save as my settings" }
                     }
                 }
@@ -428,7 +430,7 @@ pub fn method_page(p: &Project, q: &HashMap<String, String>) -> Markup {
                                     p.small.muted { b { (m.name) } " is out: " (s.why) ". Source: " (s.source) "." }
                                 }
                             }
-                            p.small.muted { "The costs, recoveries and harm scores of the three methods are assumptions until PMC's testwork and quotes replace them." }
+                            p.small.muted { "Heap and tank leaching's operating costs centre on cited all-in costs a tonne of clay: US$12.40 (Makuutu Stage 1 DFS, 2023) and US$28.9 (Aclara Penco updated PEA, 2026). No public study costs in-situ leaching. Every other cost, recovery and harm score is an assumption until PMC's testwork and quotes replace it. Step 5 costs the clay at the first-ranked method's middle cost." }
                         }
                     }
                 }

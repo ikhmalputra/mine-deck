@@ -1,6 +1,6 @@
 # E44 · How to get the rare earths out of the clay: plan, revised
 
-Status: revised plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built, 14 December 2026.
 
 ## Why the first plan was wrong
 
