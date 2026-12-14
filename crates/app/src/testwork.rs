@@ -9,9 +9,11 @@
 //!   Its worth is the EVSI of that signal (E7, by regression).
 //! - **Reference:** one unknown with a linear value matches the closed form
 //!   (Raiffa and Schlaifer 1961) to within 5%.
-//! - **Limits:** screening only. It is not proven on the sample district,
-//!   which holds no true metallurgy. Test costs are assumed. One plant
-//!   treats the blend of ore types.
+//! - **Proof:** H16 (`testwork_proof`): on 87 sample districts its leaches
+//!   took the plant choice from 36 to 73 right, but it forecast their worth
+//!   125 times too low: the untested spread is far narrower than Pahang's.
+//! - **Limits:** screening only. Test costs are assumed. One plant treats
+//!   the blend of ore types.
 
 use mine_deck_engines::{route, voi};
 use mine_deck_platform::Realisation;
@@ -139,6 +141,10 @@ pub struct Plan {
     pub evpi: f64,
     /// Step 4's route in each future, on that future's own ore: step 5's NPVs.
     pub route_npvs: Vec<f64>,
+    /// The action with the highest mean value over the futures: a route, or
+    /// None to walk away. Only H16's scorer reads it.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub choice: Option<route::RouteKey>,
 }
 
 impl Plan {
@@ -419,8 +425,13 @@ pub(crate) fn plan_on(
             }
         })
         .collect();
+    let mean = |a: usize| values.iter().map(|v| v[a]).sum::<f64>() / n.max(1) as f64;
+    let choice = (0..=live.len())
+        .max_by(|&a, &b| mean(a).total_cmp(&mean(b)))
+        .and_then(|a| live.get(a).map(|r| r.key));
     Some(Plan {
         rows,
+        choice,
         evpi: voi::evpi(&values),
         route_npvs: (0..n)
             .map(|i| {
@@ -458,7 +469,8 @@ pub fn table(plan: &Plan) -> maud::Markup {
             "Value: what the test's result is worth to the build, route or walk-away choice (" (ENGINE) ", E7 regression on step 5's futures). Knowing the ore exactly would be worth at most " (money(plan.evpi)) ". "
             "Samples split by each ore type's share of the assay metres above the cut-off, with at least 2 in each. "
             "The Bond work index is not valued: the operating cost is one figure a tonne, so grinding energy does not move it. "
-            "Screening only: the planner is not yet proven on the sample district, which holds no true metallurgy."
+            "Screening only. On the sample districts the leaches it asks for made the plant choice right in 73 of 87, against 36 untested, but on average they were worth 125 times its forecast, so its values run far too low ("
+            a href="/engines/test-work" { "proof H16" } ")."
         }
     }
 }
@@ -507,6 +519,21 @@ mod tests {
                 o.npvs[i]
             );
         }
+    }
+
+    #[test]
+    fn the_choice_is_the_route_or_walk_away_with_the_best_mean() {
+        let p = Project::demo();
+        let rs = settings(&p, &[]);
+        let chosen = plan(&p, &rs).expect("a plan").choice;
+        // The sample makes money on average, so the deck builds step 4's route.
+        let (v, _) = journey::valued_route_with(&p, rs);
+        assert_eq!(chosen, Some(v.expect("a route").route.key));
+        // At a price where nothing pays, it walks away.
+        let mut q = Project::demo();
+        q.save_settings("gold", &[("price".to_string(), "1500".to_string())].into());
+        let poor = settings(&q, &[("price", "1500")]);
+        assert_eq!(plan(&q, &poor).expect("a plan").choice, None);
     }
 
     #[test]

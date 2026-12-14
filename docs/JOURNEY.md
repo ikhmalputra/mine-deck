@@ -265,6 +265,13 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   deck's holes is 7%, the same as with no new holes, against 14% for the same spots drilled
   vertical. The holes no longer do harm, but the spots beat random ones in only 45 of 87, and the
   forecast upgrade ran low (28% forecast, 33% drilled).
+- **Test-work planner result (H16):** each sample district now holds a hidden true ore. Fresh
+  rock holds 5% to 85% of its gold in sulphides, and one district in four is carbonaceous. On 87
+  districts the deck's plant choice is the true best in 36 with no tests, 73 after the planner's
+  leaches, and 68 after 3 for each ore type. The leaches gained a mean US$53.8m after cost (90%
+  band US$32m to US$77m). The planner forecast US$0.43m, 125 times too low: its untested spread
+  (30% ± 15 points) is far narrower than the Pahang range. It also hits its largest count, 20
+  samples, in 56 districts. The GRG and PRI tests are not scored.
 
 ### J7 · Metallurgical test work
 
@@ -282,8 +289,7 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   - E43 test-work planner: which tests, how many samples for each domain, and what each test is
     worth for the route choice and the NPV. Gold is wired (screening): the diagnostic leach, GRG
     and PRI tests, valued on step 5's futures. Step 5's range draws the same ore unknowns, so the
-    call widens until the ore is tested. Its proof on the sample district (H16) waits for true
-    metallurgy in the district.
+    call widens until the ore is tested. H16 scores it on the sample districts (below).
   - E44 REE leach method: in-situ, heap or tank leach, with a groundwater risk flag.
 - **Answer on screen:** "Oxide is free-milling and fresh rock is refractory. Use CIL for oxide and
   flotation for fresh. Run six more bottle rolls on fresh first, because they move the NPV most."
@@ -334,7 +340,7 @@ its tolerance is frozen.
 | E40 | Drill planner | Collar, azimuth, dip, length and true width; REE auger grid and depth | Target geometry, E6 depth | Exact geometry; Selinsing hole orientations | Assumes a planar target | S |
 | E41 | Discovery test | Intercepts against break-even cut-off and gram-metres; missing disclosure items | E9 intercepts, E24 costs, QA/QC | Break-even cut-off formula; JORC 2012 Table 1 item list | A checklist, not a sign-off | S |
 | E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith (later) | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
-| E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; proven on the sample district | Screening only | M |
+| E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; H16 on the sample districts: right choice 73 of 87, value forecast 125 times low | Screening only | M |
 | E44 | REE leach method | In-situ, heap or tank leach; groundwater risk flag | Profile, slope, groundwater depth, desorption | Published ion-adsorption clay pilots | Weak public references | M |
 | E45 | Sample district | Simulated licences with hidden truth that answer every field request, at a cost | Seed, deposit model | Pre-registered, like Proofs A–G | See below | L |
 | E23 | Price decks | Price paths with ranges | Public price series | LBMA gold; REE oxide prices | REE oxide prices are mostly paid | S |
@@ -407,7 +413,7 @@ commodities in the same slice.
 | S4 | J3 | E38 anomalies, E39 catchments, E1 on import. Done: S4a, E38 (H10); S4b, E39 (H11); S4c, E1 on every import and change | S2 | M |
 | S5 | J4–J5 | E37 stage gates, E40 planner, E41 discovery test, MWD wired. Done: S5a, E40 and E41 on gold (H12); S5b, E37 gate on the drill plan. MWD waits for the REE auger work | S4 | M |
 | S6 | J6 | E42 domains; VOI hole batch in the app. Done: S6a, the next five holes (H13); S6b, the vein domain and top-cut (H14). Density waits | E11 from the other session | L |
-| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired. Done: S7a, E43 on gold (screening). H16 waits for true metallurgy in the district | S6 | M |
+| S7 | J7 | E43 test-work planner, E44 REE leach method, E16 wired. Done: S7a, E43 on gold (screening), H16 | S6 | M |
 | S8 | J8–J9 | E23 prices, royalty rows, E14 and E15 wired, decision pack export | S7 | M |
 
 After S8, the sample company runs J0–J9 end to end, with a score, for gold and for REE.

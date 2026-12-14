@@ -54,6 +54,7 @@ mod streams;
 mod svg;
 mod sx_proof_page;
 mod testwork;
+mod testwork_proof;
 mod vein;
 
 use std::collections::HashMap;
@@ -198,6 +199,18 @@ async fn infill_proof() -> Html<String> {
         "How we know",
         false,
         infill::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn testwork_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Lab tests",
+        "How we know",
+        false,
+        testwork_proof::page(),
     );
     Html(page.into_string())
 }
@@ -753,6 +766,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/infill", get(infill_proof))
         .route("/engines/vein", get(vein_proof))
         .route("/engines/angled-holes", get(angled_proof))
+        .route("/engines/test-work", get(testwork_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))

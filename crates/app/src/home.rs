@@ -172,6 +172,7 @@ pub fn engines() -> Markup {
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }
+                        p.small { a href="/engines/test-work" { "Proof H16 · Lab tests →" } " Does the test-work planner pick the leaches that change the plant choice?" }
                     }
                     @if c == "Operations (later)" {
                         p.small { a href="/operations" { "Operations →" } " Is the mine delivering?" }

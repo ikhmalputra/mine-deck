@@ -1,6 +1,6 @@
 # H16 · Is the test-work planner right? Plan
 
-Status: plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built, 14 December 2026. Result on `/engines/test-work`.
 
 ## The question
 

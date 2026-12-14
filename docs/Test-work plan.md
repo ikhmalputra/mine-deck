@@ -81,9 +81,8 @@ Cut each rule and see its test fail.
 
 ## Not in this slice
 
-- **Proof on the sample district (H16).** The district holds no true metallurgy for each
-  domain. Adding it, and scoring the planner against it, is its own slice, like H12 to H15.
-  Until then the planner is a screening tool, and the card says so.
+- **Proof on the sample district (H16).** Built as its own slice; see `docs/H16 plan.md` and
+  `/engines/test-work`.
 - **A plant for each domain.** One plant treats the blend, as now.
 - **The Bond work index test.** E16 already feeds the plant's grinding power. But operating
   cost is one figure a tonne, so the work index does not move the value. The card lists the

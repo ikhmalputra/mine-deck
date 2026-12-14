@@ -74,3 +74,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H13 | The next five holes against five at random on the 200 sample districts | `/engines/infill` | `The next five holes: do they teach the most` | real |
 | H14 | The vein domain against kriging on the 200 sample districts | `/engines/vein` | `The vein domain: does it make the ounces more accurate` | real |
 | H15 | Infill holes angled across the vein against vertical ones on the 200 sample districts | `/engines/angled-holes` | `Infill holes across the vein` | real |
+| H16 | The test-work planner's leaches against none and a fixed rule on the 200 sample districts | `/engines/test-work` | `Lab tests: does the planner pick the right ones` | real |

@@ -1,0 +1,39 @@
+{
+  "districts": 200,
+  "forecast_deck": 430937.0,
+  "forecast_ratio": 124.89,
+  "gain_deck": {
+    "hi": 77013616.0,
+    "lo": 32444627.0,
+    "mean": 53798326.0
+  },
+  "gain_rule": {
+    "hi": 71752399.0,
+    "lo": 26614931.0,
+    "mean": 48577769.0
+  },
+  "gain_rule_no_pay": -9346.0,
+  "meaning": "The leaches pay, and far more than the planner says. With no tests the deck's plant choice is the true best in 36 of 87 districts; after the planner's leaches in 73, and after 3 for each ore type in 68. The planner forecast a mean of US$0.43m for its leaches; they gave US$53.8m, 125 times as much. It assumes the sulphide share is within 15 points of 30%, but the districts draw it from 5% to 85% in fresh rock, as the Pahang mines span, so it values knowing the ore far too low. Its count still worked here: it asked for leaches in 61 districts, 20 or more in 56 of them, and they changed the choice in 51. The 26 districts where it said no leach pays are all ones the deck walks away from; there the fixed rule gained nothing (US$9k less each, its cost).",
+  "no_pay": 26,
+  "preregistration_hash": "a782c72b54dbfc50",
+  "realised_deck": 53818516.0,
+  "right_deck": {
+    "hi": 0.902,
+    "k": 73,
+    "lo": 0.748,
+    "n": 87
+  },
+  "right_none": {
+    "hi": 0.519,
+    "k": 36,
+    "lo": 0.316,
+    "n": 87
+  },
+  "right_rule": {
+    "hi": 0.855,
+    "k": 68,
+    "lo": 0.684,
+    "n": 87
+  },
+  "used": 87
+}
