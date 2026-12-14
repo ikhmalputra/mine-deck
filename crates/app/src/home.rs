@@ -170,6 +170,7 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/infill" { "Proof H13 · The next five holes →" } " Do the deck's infill holes teach the most?" }
                         p.small { a href="/engines/vein" { "Proof H14 · The vein domain →" } " Does estimating the vein apart make the ounces more accurate?" }
                         p.small { a href="/engines/angled-holes" { "Proof H15 · Infill holes across the vein →" } " Do angled infill holes stop making the ounces worse?" }
+                        p.small { a href="/engines/density" { "Proof H18 · Density by weathering zone →" } " Does weighing core pieces make the range of gold hold the truth?" }
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }

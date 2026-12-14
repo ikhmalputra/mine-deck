@@ -1,0 +1,26 @@
+{
+  "proof": "H18 · Density by weathering zone (J6.5), version 1: when the deck weighs one core piece in ten and sizes each block at its ore type's density, does its range of contained gold hold the truth more often than with one density of 2.6 t/m3? Scored on the 200 simulated licences of H8 (docs/Density plan.md)",
+  "frozen_on": "2026-12-14",
+  "frozen_at_commit": "3397cba",
+  "seen_before_freeze": "The H8 to H17 pre-registrations and results. On the sample district (seed 2) only: that the deck's mean density of each ore type lies within 4 standard errors of the truth. No arm of this proof has run on any district, and no range has been compared with a truth that uses the true densities.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's holes",
+  "used": "Districts with at least 3 holes whose base model holds true gold at or above 0.5 g/t under this proof's truth",
+  "truth_density": "Each district's true density of each ore type, drawn uniformly on its own stream (seed x golden ratio XOR 0x0D65): oxide 2.10 to 2.30, transition 2.47 to 2.55, fresh 2.66 to 2.74 t/m3. Transition and fresh span the mineralised values at Selinsing and Buffalo Reef; both report oxide at 2.20, and the +-0.10 is assumed (Snowden, Selinsing NI 43-101, 31 January 2019, Tables 14.16 and 14.43). The ore type is oxide within the weathered rock, transition for the next 20 m, fresh below",
+  "truth": "In the base model's estimated blocks: a block is ore when the mean of the district's grade at 4 x 4 x 2 points in it is at or above 0.5 g/t (H8's rule). Its gold is the sum over those points of grade x one 32nd of the block's volume x the true density of that point's ore type",
+  "pieces": "One core piece in ten assay intervals, in table order (sample::density): its ore type's true density plus a normal spread of sd 0.10 t/m3, on stream kind 20",
+  "arms": {
+    "one": "The Exploration page's model and 500 realisations at its defaults: cut-off 0.5 g/t, density 2.6 +- 0.08 t/m3, volume +- 15%. No density table",
+    "domain": "The same, with the pieces loaded as a density table: each block takes the domain of the nearest hole's interval at its height, and each domain's density is drawn in each realisation from its pieces' mean and the spread of that mean"
+  },
+  "report": {
+    "covered_one, covered_domain": "Used districts where the P10 to P90 range of contained gold holds the truth, with a Wilson 95% band",
+    "error_one, error_domain": "Median over used districts of |P50 - truth| / truth",
+    "bias_one, bias_domain": "Median over used districts of (P50 - truth) / truth"
+  },
+  "shared_with_the_deck": [
+    "The ore type rule: the assays' domain codes come from the same depth of weathering as the truth, so the deck knows each interval's ore type without error",
+    "The block grades: both arms use the same kriged grades, so H18 scores only the density, not the grade",
+    "The pieces' spread of 0.10 t/m3 is assumed; Selinsing's reported spread was not read"
+  ]
+}

@@ -49,7 +49,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | synthetic |
 | J6.3 | The next five holes, and when to stop | `/exploration/classes` | `The next five holes` | synthetic |
 | J6.4 | A vein domain and a top-cut | `/exploration?est=vein` | `Vein domain (E42)` | synthetic |
-| J6.5 | Density by regolith | — | `density by regolith` | missing |
+| J6.5 | Density by weathering zone | `/exploration` | `Density by weathering zone` | synthetic |
 | J7.1 | A new company's Processing says what to test first | `/processing` | `No test work yet` | real |
 | J7.2 | The gold plant on the company's holes | `/processing` | `The gold plant, running` | synthetic |
 | J7.3 | A clay block through leach, purification and MREC | `/processing?tab=ree` | `MREC` | synthetic |
@@ -76,3 +76,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H15 | Infill holes angled across the vein against vertical ones on the 200 sample districts | `/engines/angled-holes` | `Infill holes across the vein` | real |
 | H16 | The test-work planner's leaches against none and a fixed rule on the 200 sample districts | `/engines/test-work` | `Lab tests: does the planner pick the right ones` | real |
 | H17 | The desk study's area against the hidden gold on the 200 sample districts | `/engines/desk-study` | `The desk study: does the map point at the gold` | real |
+| H18 | Density by weathering zone against one density on the 200 sample districts | `/engines/density` | `Density by weathering zone: does the range hold the gold` | real |
