@@ -115,7 +115,23 @@ pub struct Model {
     pub share: Vec<Option<f64>>,
     /// The top-cut on vein composites, g/t, when one applies (vein domain only).
     pub cap: Option<f64>,
+    /// Density by domain from the `density` table (J6.5); None: one density.
+    pub density: Option<DensityByDomain>,
 }
+
+/// Density by domain: the assays' domain codes, each one's measured core
+/// pieces, and each block's domain.
+#[derive(Debug, Clone)]
+pub struct DensityByDomain {
+    pub codes: Vec<String>,
+    /// Core pieces measured in each domain.
+    pub n: Vec<usize>,
+    pub domains: estimate::Domains,
+}
+
+/// The spread of one core piece's density when a domain has only one, t/m³.
+/// shortcut: an assumed piece-to-piece spread; take it from the company's own pieces once there are more.
+pub const PIECE_SD: f64 = 0.1;
 
 impl Model {
     /// Blocks estimated by each kriging pass, and those left to IDW.
@@ -481,9 +497,104 @@ impl Project {
         if let Some((_, _, m)) = cache.iter().find(|(_, k, _)| *k == method) {
             return m.clone();
         }
-        let m = Arc::new(build_model(&self.drilling(), method));
+        let d = self.drilling();
+        let mut m = build_model(&d, method);
+        m.density = self.density_by_domain(&d, &m.blocks);
+        let m = Arc::new(m);
         cache.push((self.revision, method, m.clone()));
         m
+    }
+}
+
+impl Project {
+    /// J6.5: each domain's density from the `density` table (hole_id, from,
+    /// to, density), and each block's domain. None without that table or
+    /// without a `domain` column in the assays.
+    fn density_by_domain(&self, d: &Drilling, b: &Blocks) -> Option<DensityByDomain> {
+        let t = self.table("density")?;
+        let (ch, cf, ct, cd) = (
+            t.col("hole_id")?,
+            t.col("from")?,
+            t.col("to")?,
+            t.col("density")?,
+        );
+        let mut codes: Vec<String> = d
+            .holes
+            .iter()
+            .flat_map(|h| h.intervals.iter().map(|i| i.domain.clone()))
+            .filter(|c| !c.is_empty())
+            .collect();
+        codes.sort();
+        codes.dedup();
+        if codes.is_empty() {
+            return None;
+        }
+        let at = |c: &str| codes.iter().position(|x| x == c);
+        let mut pieces: Vec<Vec<f64>> = vec![Vec::new(); codes.len()];
+        for r in &t.rows {
+            let (Some(from), Some(to), Some(v)) = (num(&r[cf]), num(&r[ct]), num(&r[cd])) else {
+                continue;
+            };
+            let mid = (from + to) / 2.0;
+            let k = d
+                .holes
+                .iter()
+                .find(|h| h.id == r[ch])
+                .and_then(|h| h.intervals.iter().find(|i| i.from <= mid && mid < i.to))
+                .and_then(|i| at(&i.domain));
+            if let Some(k) = k {
+                pieces[k].push(v);
+            }
+        }
+        let density = pieces
+            .iter()
+            .map(|xs| {
+                let n = xs.len() as f64;
+                (!xs.is_empty()).then(|| {
+                    let mean = xs.iter().sum::<f64>() / n;
+                    let sd = if xs.len() >= 2 {
+                        (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt()
+                    } else {
+                        PIECE_SD
+                    };
+                    (mean, sd / n.sqrt())
+                })
+            })
+            .collect();
+        // Each hole's domained intervals by height: (elevation of the middle, domain).
+        let marks: Vec<(Xyz, Vec<(f64, usize)>)> = d
+            .holes
+            .iter()
+            .map(|h| {
+                let m = h
+                    .intervals
+                    .iter()
+                    .filter_map(|i| Some((h.hole.at((i.from + i.to) / 2.0).z, at(&i.domain)?)))
+                    .collect();
+                (h.collar, m)
+            })
+            .filter(|(_, m): &(Xyz, Vec<(f64, usize)>)| !m.is_empty())
+            .collect();
+        // shortcut: the nearest collar in plan, then that hole's interval nearest in height; angled holes drift from their collar, so upgrade to the nearest interval in 3D if domains look patchy.
+        let of_block = (0..b.len())
+            .map(|k| {
+                let (x, y, z) = b.centre(k);
+                let near = marks.iter().min_by(|a, c| {
+                    let d2 = |p: &Xyz| (p.x - x).powi(2) + (p.y - y).powi(2);
+                    d2(&a.0).total_cmp(&d2(&c.0))
+                });
+                near.and_then(|(_, m)| {
+                    m.iter()
+                        .min_by(|a, c| (a.0 - z).abs().total_cmp(&(c.0 - z).abs()))
+                })
+                .map_or(0, |&(_, k)| k)
+            })
+            .collect();
+        Some(DensityByDomain {
+            n: pieces.iter().map(Vec::len).collect(),
+            codes,
+            domains: estimate::Domains { of_block, density },
+        })
     }
 }
 
@@ -641,6 +752,7 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
         support,
         share,
         cap: top,
+        density: None,
     }
 }
 
@@ -1327,5 +1439,81 @@ mod vein_tests {
         let top = v.composites.iter().map(|c| c.grade).fold(0.0, f64::max);
         assert!(v.grades.iter().flatten().all(|g| *g <= top));
         assert_ne!(v.grades, ok.grades);
+    }
+}
+
+#[cfg(test)]
+mod density_tests {
+    use super::*;
+
+    /// J6.5: core pieces give each domain its density, and each block takes
+    /// the domain of the nearest hole's interval at its height.
+    #[test]
+    fn density_pieces_size_each_domain() {
+        let demo = Project::demo();
+        let mut p = Project::company();
+        for t in ["collars", "surveys", "assays"] {
+            let csv = demo.table(t).expect(t).to_csv();
+            crate::data::import(&mut p, t, "replace", &csv).unwrap();
+        }
+        let before = p.model();
+        assert!(before.density.is_none(), "no density table: one density");
+        let d = p.drilling();
+        let h = d
+            .holes
+            .iter()
+            .find(|h| {
+                ["OX", "FR"]
+                    .iter()
+                    .all(|c| h.intervals.iter().any(|i| i.domain == *c))
+            })
+            .expect("a hole through oxide into fresh rock");
+        let ox: Vec<&Interval> = h
+            .intervals
+            .iter()
+            .filter(|i| i.domain == "OX")
+            .take(2)
+            .collect();
+        // A fresh interval from the middle of the fresh zone, away from its boundary.
+        let frs: Vec<&Interval> = h.intervals.iter().filter(|i| i.domain == "FR").collect();
+        let fr = frs[frs.len() / 2];
+        let csv = format!(
+            "hole_id,from,to,density\n{id},{},{},1.9\n{id},{},{},2.1\n{id},{},{},2.8\n",
+            ox[0].from,
+            ox[0].to,
+            ox[1].from,
+            ox[1].to,
+            fr.from,
+            fr.to,
+            id = h.id
+        );
+        crate::data::import(&mut p, "density", "replace", &csv).unwrap();
+        let m = p.model();
+        let dd = m.density.as_ref().expect("density by domain");
+        let at = |c: &str| dd.codes.iter().position(|x| x == c).expect(c);
+        let (mean, se) = dd.domains.density[at("OX")].expect("oxide measured");
+        assert!((mean - 2.0).abs() < 1e-9 && dd.n[at("OX")] == 2, "{mean}");
+        assert!((se - 0.1).abs() < 1e-9, "sd 0.141 over root 2: {se}");
+        assert_eq!(dd.domains.density[at("FR")].map(|x| x.0), Some(2.8));
+        assert!(
+            dd.domains.density[at("TR")].is_none(),
+            "transition not measured"
+        );
+        // The block holding the first oxide piece is oxide; the fresh one, fresh.
+        let block = |iv: &Interval| {
+            let c = h.hole.at((iv.from + iv.to) / 2.0);
+            let b = &m.blocks;
+            let ijk = |v: f64, o: f64, s: f64| ((v - o) / s).floor() as usize;
+            b.index(
+                ijk(c.x, b.x0, b.dx),
+                ijk(c.y, b.y0, b.dy),
+                ijk(c.z, b.z0, b.dz),
+            )
+        };
+        assert_eq!(dd.domains.of_block[block(ox[0])], at("OX"));
+        assert_eq!(dd.domains.of_block[block(fr)], at("FR"));
+        // The realisations follow: the same model at one density gives other tonnes.
+        let t = |m: &Model| crate::exploration::realisations(m, 0.5, 2.6, 0.08, 0.15)[0].tonnes;
+        assert_ne!(t(&m), t(&before));
     }
 }

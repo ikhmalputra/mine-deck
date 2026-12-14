@@ -203,13 +203,27 @@ pub fn design(
     inp: &PitInputs,
     factors: &[f64],
 ) -> Pit {
+    design_with(b, grades, air, inp, factors, None)
+}
+
+/// [`design`] with each block at its own density, t/m³ (`inp.density` when None).
+pub fn design_with(
+    b: &Blocks,
+    grades: &[Option<f64>],
+    air: &[bool],
+    inp: &PitInputs,
+    factors: &[f64],
+    density: Option<&[f64]>,
+) -> Pit {
     let n = b.len();
-    let tonnes = b.volume() * inp.density;
+    let tonnes_of = |k: usize| b.volume() * density.map_or(inp.density, |d| d[k]);
     let tan_slope = inp.slope.to_radians().tan().max(0.05);
     let mut mined = vec![false; n];
     let mut shell = vec![None; n];
     for (s, &f) in factors.iter().enumerate() {
-        let values: Vec<f64> = (0..n).map(|k| inp.value(tonnes, grades[k], f).0).collect();
+        let values: Vec<f64> = (0..n)
+            .map(|k| inp.value(tonnes_of(k), grades[k], f).0)
+            .collect();
         float_cones(b, &values, air, tan_slope, &mut mined);
         for k in 0..n {
             if mined[k] && shell[k].is_none() {
@@ -231,6 +245,7 @@ pub fn design(
     let mut moved = 0.0;
     for &k in &order {
         let y = (moved / inp.mining_rate).floor() as usize;
+        let tonnes = tonnes_of(k);
         moved += tonnes;
         if years.len() <= y {
             years.resize(y + 1, PitYear::default());
@@ -361,6 +376,14 @@ mod tests {
         let mined = p.shell.iter().flatten().count() as f64;
         assert!((moved - mined * b.volume() * inp.density).abs() < 1e-6);
         assert!(p.years.windows(2).all(|w| w[1].depth >= w[0].depth));
+        // Each block at its own density: half the density, half the tonnes moved.
+        let light = vec![inp.density / 2.0; b.len()];
+        let q = design_with(&b, &grades, &air, &inp, &[0.6, 1.0, 1.5], Some(&light));
+        let ore = |p: &Pit| p.years.iter().map(|y| y.ore).sum::<f64>();
+        let moved_q: f64 = q.years.iter().map(|y| y.moved).sum();
+        let mined_q = q.shell.iter().flatten().count() as f64;
+        assert!((moved_q - mined_q * b.volume() * inp.density / 2.0).abs() < 1e-6);
+        assert!(ore(&q) < ore(&p));
     }
 
     #[test]

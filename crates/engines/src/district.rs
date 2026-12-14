@@ -256,6 +256,15 @@ pub struct Metallurgy {
     pub grg: f64,
 }
 
+/// True dry bulk density of each ore type (oxide, transition, fresh), t/m³:
+/// each district draws uniformly in its range. Transition and fresh span
+/// Selinsing's and Buffalo Reef's mineralised values; both report oxide at
+/// 2.20, and the ±0.10 around it is assumed (Snowden, Selinsing NI 43-101,
+/// 31 January 2019, Tables 14.16 and 14.43).
+pub const DENSITY: [(f64, f64); 3] = [(2.10, 2.30), (2.47, 2.55), (2.66, 2.74)];
+/// Transition rock reaches this far below the base of the weathering, m.
+pub const TRANSITION_M: f64 = 20.0;
+
 /// Share of the gold in sulphides and carbonates in oxide ore.
 pub const OXIDE_REFRACTORY: f64 = 0.05;
 /// Spread of one lab composite's refractory share about its ore type's, absolute.
@@ -278,6 +287,8 @@ pub struct District {
     pub channels: Vec<Channel>,
     /// How the gold sits in the ore: the hidden answer for H16.
     pub metallurgy: Metallurgy,
+    /// True density of each ore type, t/m³: the hidden answer for H18.
+    pub density: [f64; 3],
     /// Granite regolith background TREO, ppm, and the profile's peak depth
     /// as a share of the depth to fresh rock.
     clay: (f64, f64),
@@ -470,6 +481,10 @@ impl District {
             grg: between(&mut o, 0.10, 0.50),
         };
 
+        // Density has its own stream too (H18).
+        let mut q = SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x0D65);
+        let density = DENSITY.map(|(lo, hi)| between(&mut q, lo, hi));
+
         District {
             seed,
             shears,
@@ -478,12 +493,26 @@ impl District {
             patches,
             channels,
             metallurgy,
+            density,
             clay,
             relief,
             weathering,
             granite,
             volcanics,
             alluvium,
+        }
+    }
+
+    /// The ore type `below` m under the ground at (x, y): 0 oxide, within the
+    /// weathered rock; 1 transition, the next [`TRANSITION_M`]; 2 fresh.
+    pub fn ore_type(&self, x: f64, y: f64, below: f64) -> usize {
+        let w = self.regolith_depth(x, y);
+        if below < w {
+            0
+        } else if below < w + TRANSITION_M {
+            1
+        } else {
+            2
         }
     }
 
@@ -971,6 +1000,25 @@ mod tests {
                 "seed {seed}: the biggest stream drains {most} cells"
             );
         }
+    }
+
+    /// J6.5: each district's true density by ore type stays in the Selinsing
+    /// report's range, and the ore type follows the depth of weathering.
+    #[test]
+    fn each_ore_type_has_a_density_in_the_selinsing_range() {
+        for seed in 1..=200 {
+            let d = District::new(seed);
+            for (k, &(lo, hi)) in DENSITY.iter().enumerate() {
+                assert!((lo..=hi).contains(&d.density[k]), "seed {seed}, type {k}");
+            }
+            let w = d.regolith_depth(1000.0, 1000.0);
+            assert_eq!(d.ore_type(1000.0, 1000.0, w - 1.0), 0);
+            assert_eq!(d.ore_type(1000.0, 1000.0, w + 1.0), 1);
+            assert_eq!(d.ore_type(1000.0, 1000.0, w + 21.0), 2);
+        }
+        // Its own stream: H16's ore does not move.
+        let a = District::new(7);
+        assert_ne!(a.density, District::new(8).density);
     }
 
     #[test]

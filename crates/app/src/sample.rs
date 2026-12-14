@@ -51,6 +51,41 @@ pub(crate) fn stream(d: &District, kind: u64) -> SplitMix64 {
     SplitMix64::new(d.seed.wrapping_mul(1_000_003) ^ kind)
 }
 
+/// The assays' domain code of each ore type.
+pub const ORE_TYPES: [&str; 3] = ["OX", "TR", "FR"];
+
+/// J6.5: one core piece in `every` assay intervals weighed in air and in
+/// water: its ore type's true density plus a piece-to-piece spread.
+pub(crate) fn density(d: &District, assays: &Table, every: usize) -> Table {
+    let mut r = stream(d, 20);
+    let mut t = Table::new(
+        "density",
+        "Dry bulk density of core pieces, weighed in air and in water (t/m³)",
+        &["hole_id", "from", "to", "density"],
+    );
+    let (Some(h), Some(f), Some(to), Some(dm)) = (
+        assays.col("hole_id"),
+        assays.col("from"),
+        assays.col("to"),
+        assays.col("domain"),
+    ) else {
+        return t;
+    };
+    for row in assays.rows.iter().step_by(every.max(1)) {
+        let Some(k) = ORE_TYPES.iter().position(|c| *c == row[dm]) else {
+            continue;
+        };
+        let v = d.density[k] + crate::project::PIECE_SD * r.next_normal();
+        t.push(vec![
+            row[h].clone(),
+            row[f].clone(),
+            row[to].clone(),
+            format!("{v:.2}"),
+        ]);
+    }
+    t
+}
+
 /// Soil lines every 150 m, stations every 50 m, none in the reserve.
 pub(crate) fn soil(d: &District) -> Table {
     let mut r = stream(d, 1);
@@ -460,14 +495,7 @@ fn drill(d: &District, target: (f64, f64)) -> Vec<Table> {
                 }
                 let batch = format!("B{batch_n:03}");
                 let sample_id = format!("S{sample_n:05}");
-                let weathered = d.regolith_depth(p.x, p.y);
-                let domain = if below < weathered {
-                    "OX"
-                } else if below < weathered + 20.0 {
-                    "TR"
-                } else {
-                    "FR"
-                };
+                let domain = ORE_TYPES[d.ore_type(p.x, p.y, below)];
                 assays.push(vec![
                     hole_id.clone(),
                     sample_id.clone(),
@@ -579,9 +607,14 @@ pub fn project(seed: u64) -> (Project, Option<(f64, f64)>) {
 pub fn tables() -> (Vec<Table>, Vec<Table>) {
     static MADE: OnceLock<(Vec<Table>, Vec<Table>)> = OnceLock::new();
     MADE.get_or_init(|| {
-        let (p, t1) = project(SEED);
-        let d = p.district.as_ref().expect("a district");
-        let invented = crate::demo::tables(d, t1.expect("the sample has a first target"));
+        let (mut p, t1) = project(SEED);
+        let d = p.district.clone().expect("a district");
+        let invented = crate::demo::tables(&d, t1.expect("the sample has a first target"));
+        // Only the sample loads core density (J6.5): the scored districts of
+        // H8, H13, H14 and H15 keep the one density their rules froze.
+        let assays = p.table("assays").expect("the sample is drilled");
+        let pieces = density(&d, assays, 10);
+        p.tables.push(pieces);
         (p.tables, invented)
     })
     .clone()
@@ -932,6 +965,32 @@ pub fn page() -> Markup {
 mod tests {
     use super::score::{result_json, score, Scored, SEEDS};
     use super::*;
+
+    /// J6.5: the sample weighs one core piece in ten, and the deck's density
+    /// for each ore type lands on that type's true density.
+    #[test]
+    fn the_sample_measures_density_on_one_core_piece_in_ten() {
+        let (tables, _) = tables();
+        let t = tables
+            .iter()
+            .find(|t| t.name == "density")
+            .expect("a density table");
+        let a = tables.iter().find(|t| t.name == "assays").expect("assays");
+        assert_eq!(t.rows.len(), a.rows.len().div_ceil(10));
+        let p = crate::project::Project::demo();
+        let m = p.model();
+        let dd = m.density.as_ref().expect("density by domain");
+        let d = District::new(SEED);
+        for (k, c) in ORE_TYPES.iter().enumerate() {
+            let i = dd.codes.iter().position(|x| x == c).expect(c);
+            let (mean, se) = dd.domains.density[i].expect("measured");
+            assert!(
+                (mean - d.density[k]).abs() < 4.0 * se.max(0.01),
+                "{c}: {mean} against {}",
+                d.density[k]
+            );
+        }
+    }
 
     #[test]
     fn the_preregistration_is_unchanged_since_the_freeze() {

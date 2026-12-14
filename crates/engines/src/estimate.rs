@@ -228,17 +228,57 @@ pub fn monte_carlo(
     n: u32,
     seed: u64,
 ) -> Vec<Realised> {
+    monte_carlo_by_domain(blocks, grades, composites, u, None, n, seed)
+}
+
+/// Density by domain (oxide, transition, fresh): each block's domain, and
+/// each domain's measured mean density and the spread of that mean, t/m³.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Domains {
+    /// The domain of each block: an index into `density`.
+    pub of_block: Vec<usize>,
+    /// Each domain's (mean, sd of the mean); None where nothing is measured,
+    /// so its blocks keep the one density of [`Uncertainty`].
+    pub density: Vec<Option<(f64, f64)>>,
+}
+
+impl Domains {
+    /// Each block's density at the domains' means; `fallback` where unmeasured.
+    pub fn block_density(&self, fallback: f64) -> Vec<f64> {
+        self.of_block
+            .iter()
+            .map(|&d| self.density[d].map_or(fallback, |(m, _)| m))
+            .collect()
+    }
+}
+
+/// [`monte_carlo`], with each measured domain's density drawn in each
+/// realisation and applied to its own blocks.
+pub fn monte_carlo_by_domain(
+    blocks: &Blocks,
+    grades: &[Option<f64>],
+    composites: &[f64],
+    u: &Uncertainty,
+    domains: Option<&Domains>,
+    n: u32,
+    seed: u64,
+) -> Vec<Realised> {
     let mean = if composites.is_empty() {
         0.0
     } else {
         composites.iter().sum::<f64>() / composites.len() as f64
     };
-    let estimated: Vec<f64> = grades.iter().flatten().copied().collect();
     (0..n)
         .map(|index| {
             let mut rng = Realisation { index, seed }.stream(ENGINE);
             let density = (u.density + u.density_sd * rng.next_normal()).max(0.1);
             let vol = (1.0 + u.volume_sd * rng.next_normal()).max(0.0);
+            let by_domain: Vec<f64> = domains.map_or_else(Vec::new, |d| {
+                d.density
+                    .iter()
+                    .map(|x| x.map_or(density, |(m, s)| (m + s * rng.next_normal()).max(0.1)))
+                    .collect()
+            });
             let gf = if mean > 0.0 {
                 let m = composites.len();
                 let s: f64 = (0..m)
@@ -248,10 +288,13 @@ pub fn monte_carlo(
             } else {
                 1.0
             };
-            let bt = blocks.volume() * density * vol;
             let mut tonnes = 0.0;
             let mut metal = 0.0;
-            for g in &estimated {
+            for (k, g) in grades.iter().enumerate() {
+                let Some(g) = g else { continue };
+                // Same order as the one-density run, so its results do not move.
+                let bt =
+                    blocks.volume() * domains.map_or(density, |d| by_domain[d.of_block[k]]) * vol;
                 let g = g * gf;
                 if g >= u.cutoff {
                     tonnes += bt;
@@ -431,6 +474,38 @@ mod tests {
         for x in r {
             assert!((x.tonnes - 5000.0).abs() < 1e-9);
             assert!((x.grade - 1.0).abs() < 1e-12);
+        }
+    }
+
+    #[test]
+    fn density_by_domain_sizes_each_block() {
+        let b = Blocks {
+            x0: 0.0,
+            y0: 0.0,
+            z0: 0.0,
+            dx: 10.0,
+            dy: 10.0,
+            dz: 10.0,
+            nx: 3,
+            ny: 1,
+            nz: 1,
+        };
+        let g = [Some(1.0), Some(1.0), Some(1.0)];
+        let u = Uncertainty {
+            density: 2.5,
+            density_sd: 0.0,
+            volume_sd: 0.0,
+            cutoff: 0.5,
+        };
+        // Two blocks of a measured domain at 2.0; the third's domain is not
+        // measured, so it keeps the one density.
+        let d = Domains {
+            of_block: vec![0, 0, 1],
+            density: vec![Some((2.0, 0.0)), None],
+        };
+        let r = monte_carlo_by_domain(&b, &g, &[1.0, 1.0, 1.0], &u, Some(&d), 4, 1);
+        for x in r {
+            assert!((x.tonnes - 6500.0).abs() < 1e-9, "{}", x.tonnes);
         }
     }
 

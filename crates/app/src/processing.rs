@@ -228,19 +228,26 @@ fn design_pit(p: &Project, s: &Settings, recovery: f64) -> Option<PitSummary> {
             z > crate::project::collar_surface(&collars, x, y)
         })
         .collect();
-    let block_t = b.volume() * DENSITY;
-    let above: Vec<f64> = m
+    // Each block at its domain's density when the density table gives one (J6.5).
+    let density = m.density.as_ref().map(|d| d.domains.block_density(DENSITY));
+    let block_t = |k: usize| b.volume() * density.as_ref().map_or(DENSITY, |d| d[k]);
+    let above: Vec<(f64, f64)> = m
         .grades
         .iter()
-        .flatten()
-        .copied()
-        .filter(|&g| g >= s.cutoff)
+        .enumerate()
+        .filter_map(|(k, g)| g.filter(|&g| g >= s.cutoff).map(|g| (block_t(k), g)))
         .collect();
     if above.is_empty() {
         return None;
     }
-    let resource_t = above.len() as f64 * block_t;
-    let resource_grade = above.iter().sum::<f64>() / above.len() as f64;
+    // One density keeps the old sums, so the frozen proofs' replays do not move.
+    let (resource_t, resource_grade) = if density.is_some() {
+        let t: f64 = above.iter().map(|x| x.0).sum();
+        (t, above.iter().map(|x| x.0 * x.1).sum::<f64>() / t)
+    } else {
+        let n = above.len() as f64;
+        (n * block_t(0), above.iter().map(|x| x.1).sum::<f64>() / n)
+    };
     let mut strip = 1.0;
     let mut mine = 0.0;
     let mut out = None;
@@ -253,7 +260,7 @@ fn design_pit(p: &Project, s: &Settings, recovery: f64) -> Option<PitSummary> {
         }
         let mut inp = pit_inputs(s, recovery, mine);
         inp.mining_rate = rate;
-        let d = pit::design(b, &m.grades, &air, &inp, &SHELLS);
+        let d = pit::design_with(b, &m.grades, &air, &inp, &SHELLS, density.as_deref());
         let ore_t: f64 = d.years.iter().map(|y| y.ore).sum();
         let moved: f64 = d.years.iter().map(|y| y.moved).sum();
         let grade = d.years.iter().map(|y| y.grade * y.ore).sum::<f64>() / ore_t.max(1e-9);
@@ -863,6 +870,42 @@ fn flowsheet(b: &Balance) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// J6.5: the pit and step 5 size each block at its domain's density.
+    #[test]
+    fn the_pit_and_step_5_use_the_density_by_domain() {
+        let demo = Project::demo();
+        let mut p = Project::company();
+        for t in ["collars", "surveys", "assays"] {
+            let csv = demo.table(t).expect(t).to_csv();
+            crate::data::import(&mut p, t, "replace", &csv).unwrap();
+        }
+        let s = Settings::for_project(&p, &HashMap::new());
+        let before = run(&p, &s).unwrap();
+        // Every domain measured at 2.0 t/m³, against the one density of 2.6.
+        let d = p.drilling();
+        let mut csv = String::from("hole_id,from,to,density\n");
+        for c in ["OX", "TR", "FR"] {
+            let (h, i) = d
+                .holes
+                .iter()
+                .find_map(|h| h.intervals.iter().find(|i| i.domain == c).map(|i| (h, i)))
+                .expect(c);
+            csv.push_str(&format!("{},{},{},2.0\n", h.id, i.from, i.to));
+        }
+        crate::data::import(&mut p, "density", "replace", &csv).unwrap();
+        let after = run(&p, &s).unwrap();
+        let (a, b) = (after.pit.as_ref().unwrap(), before.pit.as_ref().unwrap());
+        assert!(
+            (a.resource_t / b.resource_t - 2.0 / 2.6).abs() < 1e-9,
+            "{} {}",
+            a.resource_t,
+            b.resource_t
+        );
+        let moved = |x: &PitSummary| x.ore_t + x.waste_t;
+        assert!(moved(a) < moved(b) * 0.9, "the pit moves lighter rock");
+        assert!(after.tonnes < before.tonnes * 0.9);
+    }
 
     /// Step 5's working page leads with step 5's own call, and the plant
     /// sandbox below it makes no call of its own.

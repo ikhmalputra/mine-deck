@@ -78,14 +78,41 @@ pub fn realisations(
         volume_sd,
         cutoff,
     };
-    estimate::monte_carlo(
+    estimate::monte_carlo_by_domain(
         &m.blocks,
         &m.grades,
         &m.composite_grades,
         &u,
+        m.density.as_ref().map(|d| &d.domains),
         REALISATIONS,
         SEED,
     )
+}
+
+/// One sentence for step 3 and this page when no core density is loaded.
+pub const NO_DENSITY: &str = "No core density is loaded, so every tonne uses one density of 2.6 t/m³. At Selinsing, oxide ore is 2.20 t/m³, so oxide tonnes may be about 15% too high. Weigh core pieces in air and in water in each weathering zone, and load them as a density table.";
+
+/// J6.5: each ore type's density from the core pieces.
+fn density_card(m: &Model) -> Markup {
+    let Some(d) = &m.density else {
+        return html! { p.small { b { "Density by weathering zone. " } (NO_DENSITY) } };
+    };
+    html! {
+        h3 { "Density by weathering zone" }
+        table.t {
+            thead { tr { th { "Domain" } th.n { "Core pieces" } th.n { "Density, t/m³" } } }
+            tbody {
+                @for (k, c) in d.codes.iter().enumerate() {
+                    tr {
+                        td { (c) }
+                        td.n { (d.n[k]) }
+                        td.n { @match d.domains.density[k] { Some((mean, se)) => (format!("{mean:.2} ± {se:.2}")), None => "not measured: the sliders' density" } }
+                    }
+                }
+            }
+        }
+        p.small.muted { "Each block takes the domain of the nearest hole's interval at its height. The realisations, the pit and step 5 use these densities; the sliders above set only the domains with no pieces. For comparison, Selinsing's mineralised ore is 2.20 oxide, 2.47 transition and 2.66 fresh (Snowden, 2019)." }
+    }
 }
 
 /// A collar spot worth drilling next (E7): the centre of a plan column.
@@ -497,6 +524,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     (slider("density", "Dry bulk density", s.density, 1.6, 3.2, 0.05, "t/m³"))
                     (slider("density_sd", "± density", s.density_sd, 0.0, 0.4, 0.01, "t/m³"))
                     (slider("volume_sd", "± volume (share)", s.volume_sd, 0.0, 0.5, 0.01, ""))
+                    (density_card(&m))
                     p.small.muted { "E9 volumetric Monte Carlo" (badge("screen")) ": " (REALISATIONS) " realisations of density, volume and mean grade (bootstrap of the composites). Blocks are 20 × 20 × 10 m, estimated from up to 12 composites. E10 kriging" (badge("ref")) " (it reproduces the Isaaks & Srivastava worked example) uses 2 × 2 × 2 block discretisation on the variogram fitted below, in two search passes; inverse distance searches 55 m and is kept for comparison. This is a screening estimate, not a reportable resource." }
                 }
                 }
@@ -887,6 +915,38 @@ fn signed3(v: f64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// J6.5: the page shows each ore type's measured density, and with no
+    /// density table says every tonne uses one density.
+    #[test]
+    fn the_page_shows_density_by_weathering_zone() {
+        let p = Project::demo();
+        let h = page(&p, &HashMap::new()).into_string();
+        assert!(
+            h.contains("Density by weathering zone") && h.contains("<td>OX</td>"),
+            "the sample's pieces"
+        );
+        let mut c = Project::company();
+        for t in ["collars", "surveys", "assays"] {
+            let csv = p.table(t).expect(t).to_csv();
+            crate::data::import(&mut c, t, "replace", &csv).unwrap();
+        }
+        let h = page(&c, &HashMap::new()).into_string();
+        assert!(h.contains("No core density is loaded"));
+        let three = &crate::journey::steps(&c)[2];
+        assert!(
+            three
+                .confidence
+                .reason
+                .contains("No core density is loaded"),
+            "{}",
+            three.confidence.reason
+        );
+        assert!(!crate::journey::steps(&p)[2]
+            .confidence
+            .reason
+            .contains("No core density"));
+    }
 
     #[test]
     fn gold_at_stake_peaks_where_the_call_is_a_coin_flip() {

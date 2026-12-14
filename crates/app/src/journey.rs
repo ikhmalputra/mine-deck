@@ -577,7 +577,10 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 s if s < 3.0 => "fair",
                 _ => "low",
             },
-            reason: format!("From {holes} drill holes, the high case is {spread:.1} times the low case."),
+            reason: format!(
+                "From {holes} drill holes, the high case is {spread:.1} times the low case.{}",
+                if model.density.is_none() { format!(" {}", exploration::NO_DENSITY) } else { String::new() }
+            ),
         },
         next: {
             let spot = exploration::where_next(&model, 0.5, 2.6, 1);

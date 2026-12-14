@@ -12,9 +12,8 @@ use crate::rules::{Rules, RULES};
 use crate::{permits, processing, states};
 
 /// Journey work the deck does not do yet, so the pack lists it as missing.
-pub const MISSING: [&str; 2] = [
+pub const MISSING: [&str; 1] = [
     "Mining tenements, catchments and Orang Asli land: no public map with a usable licence (J0)",
-    "Density by regolith; every tonnage uses one density of 2.6 t/m³ (J6)",
 ];
 
 const CSS: &str = "
@@ -62,6 +61,9 @@ pub fn risks(p: &Project, steps: &[Step]) -> Vec<String> {
             "Changed outside the change log: {}.",
             off.join(", ")
         ));
+    }
+    if !p.drilling().holes.is_empty() && p.model().density.is_none() {
+        out.push(format!("Density: {}", crate::exploration::NO_DENSITY));
     }
     out.extend(MISSING.iter().map(|m| format!("Not done yet: {m}.")));
     out
@@ -136,7 +138,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
             section.card {
                 h2 { "5. Resource inputs for the Competent Person" }
                 (trust(&steps[2]))
-                p { b { "The deck proposes. A Competent Person signs." } " Cut-off 0.5 g/t, one density of 2.6 t/m³, and the estimator chosen in the Exploration centre." }
+                p { b { "The deck proposes. A Competent Person signs." } " Cut-off 0.5 g/t, " (if p.model().density.is_some() { "density by weathering zone from the core pieces" } else { "one density of 2.6 t/m³" }) ", and the estimator chosen in the Exploration centre." }
             }
             section.card {
                 h2 { "6. Route and value" }
@@ -270,9 +272,10 @@ mod tests {
             &[("go".to_string(), "85".to_string())].into(),
         );
         assert!(!risks(&p, &steps).iter().any(|r| r.starts_with("Go bar")));
-        assert!(risks(&p, &steps)
+        // The sample weighs core pieces, so density is not an open risk there.
+        assert!(!risks(&p, &steps)
             .iter()
-            .any(|r| r.contains("Density by regolith")));
+            .any(|r| r.contains("No core density")));
         assert!(!risks(&p, &steps)
             .iter()
             .any(|r| r.contains("test-work plan")));
