@@ -88,6 +88,7 @@ pub struct HoleData {
 }
 
 /// What reading the drilling tables found.
+#[derive(Clone)]
 pub struct Drilling {
     pub holes: Vec<HoleData>,
     pub issues: Vec<String>,
@@ -785,7 +786,7 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
                             .filter(|(_, z)| **z == code.as_str())
                             .map(|((p, h), _)| (*p, *h))
                             .unzip();
-                        // The zone's own inverse distance, so a block kriging cannot reach falls back within its zone.
+                        // The zone's own inverse distance picks the blocks to estimate: a zone with too few samples leaves its blocks empty rather than take other zones' grade.
                         let own = estimate::idw(&blocks, &pts, &IDW, surface);
                         let foot: Vec<Option<f64>> = (0..blocks.len())
                             .map(|n| own[n].filter(|_| zone[n] == k))
@@ -1529,15 +1530,11 @@ mod vein_tests {
 mod density_tests {
     use super::*;
 
-    /// E42 by weathering zone: a hard boundary. Fresh rock's vein grades do
-    /// not reach an oxide block in the zoned method; they do in the vein domain.
-    #[test]
-    fn the_zoned_vein_domain_keeps_each_zone_to_its_own_samples() {
-        let p = Project::demo();
-        let d = p.drilling();
-        let v = p.model().variogram;
-        // Double fresh rock's vein grades: the indicators do not move, and the variogram is fixed.
-        let mut richer = p.drilling();
+    /// Oxide blocks whose grade moves when fresh rock's vein grades double,
+    /// and the oxide blocks estimated. The indicators do not move, and the
+    /// variogram is fixed.
+    fn oxide_moves(d: &Drilling, method: Method, v: Variogram) -> (usize, usize) {
+        let mut richer = d.clone();
         for h in &mut richer.holes {
             for i in h
                 .intervals
@@ -1547,24 +1544,56 @@ mod density_tests {
                 i.grade *= 2.0;
             }
         }
-        let (codes, zone) =
-            zones(&d, &build(&d, Method::Zoned, Some(v), false).blocks).expect("zones");
-        let ox = codes.iter().position(|c| c == "OX").expect("oxide");
-        let moved = |method: Method| {
-            let (a, b) = (
-                build(&d, method, Some(v), false),
-                build(&richer, method, Some(v), false),
-            );
-            (0..a.blocks.len())
-                .filter(|&n| zone[n] == ox && a.grades[n].is_some())
-                .filter(|&n| (a.grades[n].unwrap() - b.grades[n].unwrap_or(0.0)).abs() > 1e-9)
-                .count()
-        };
-        assert!(
-            moved(Method::Vein) > 0,
-            "the vein domain carries fresh grade into oxide blocks"
+        let (a, b) = (
+            build(d, method, Some(v), false),
+            build(&richer, method, Some(v), false),
         );
-        assert_eq!(moved(Method::Zoned), 0);
+        let (codes, zone) = zones(d, &a.blocks).expect("zones");
+        let ox = codes.iter().position(|c| c == "OX").expect("oxide");
+        let oxide: Vec<usize> = (0..a.blocks.len())
+            .filter(|&n| zone[n] == ox && a.grades[n].is_some())
+            .collect();
+        let moved = oxide
+            .iter()
+            .filter(|&&n| (a.grades[n].unwrap() - b.grades[n].unwrap_or(0.0)).abs() > 1e-9)
+            .count();
+        (moved, oxide.len())
+    }
+
+    /// E42 by weathering zone: a hard boundary. Fresh rock's vein grades do
+    /// not reach an oxide block in the zoned method; they do in the vein domain.
+    #[test]
+    fn the_zoned_vein_domain_keeps_each_zone_to_its_own_samples() {
+        let p = Project::demo();
+        let (d, v) = (p.drilling(), p.model().variogram);
+        assert!(
+            oxide_moves(&d, Method::Vein, v).0 > 0,
+            "the vein domain carries fresh grade into oxide"
+        );
+        assert_eq!(oxide_moves(&d, Method::Zoned, v).0, 0);
+        // Oxide logged on one composite's length only: too few samples to estimate. The
+        // oxide blocks stay empty rather than take other zones' grade.
+        let mut one = d.clone();
+        let keep = one
+            .holes
+            .iter()
+            .position(|h| h.intervals.iter().any(|i| i.domain == "OX"))
+            .expect("a hole in oxide");
+        let first = one.holes[keep]
+            .intervals
+            .iter()
+            .find(|i| i.domain == "OX")
+            .expect("oxide")
+            .from;
+        let c = (first / COMPOSITE_M).ceil() * COMPOSITE_M;
+        for (k, h) in one.holes.iter_mut().enumerate() {
+            for i in h.intervals.iter_mut().filter(|i| i.domain == "OX") {
+                if k != keep || i.from < c || i.to > c + COMPOSITE_M {
+                    i.domain = "TR".into();
+                }
+            }
+        }
+        assert_eq!(oxide_moves(&one, Method::Zoned, v), (0, 0));
     }
 
     /// Without domain codes the zoned method is the vein domain.

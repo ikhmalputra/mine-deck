@@ -547,7 +547,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         tr { td { "Sill (nugget + spherical)" } td.n { (format!("{:.3}", v.nugget + v.sill)) } td.n.muted { (format!("composite variance {:.3}", variance_of(&m.composite_grades))) } }
                     } }
                     @if matches!(m.method, Method::Vein | Method::Zoned) {
-                        p.small { (vein_note(&m)) " " a href="/engines/vein" { "How well it works (H14)" } }
+                        p.small { (vein_note(&m)) " " @if m.zones.is_empty() { a href="/engines/vein" { "How well it works (H14)" } } @else { a href="/engines/zoned" { "How well it works (H19): worse than the vein domain" } } }
                     }
                     h3 { "Cross-validation: each hole estimated without itself" }
                     @if let (Some(ok), Some(iw)) = (m.xval_ok, m.xval_idw) {
@@ -1032,6 +1032,10 @@ mod tests {
             "the choice is offered"
         );
         assert!(z.contains("Vein domain (E42)") && z.contains("estimated apart: FR, OX, TR"));
+        assert!(
+            z.contains(r#"href="/engines/zoned""#),
+            "it points at H19's result"
+        );
     }
 
     #[test]

@@ -1,6 +1,6 @@
 # E42 · The vein domain within each weathering zone, and H19: plan
 
-Status: proposed, 14 December 2026.
+Status: built, 14 December 2026. H19 result: worse than the vein domain; the default stays the vein domain (fixtures/zoned/result.json).
 
 ## The gap
 

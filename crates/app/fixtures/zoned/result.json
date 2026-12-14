@@ -1,1 +1,28 @@
-{"preregistration_hash": "cc7fdd7220df672e"}
+{
+  "bias_vein": 0.032,
+  "bias_zoned": 0.095,
+  "covered_vein": {
+    "hi": 0.988,
+    "k": 84,
+    "lo": 0.903,
+    "n": 87
+  },
+  "covered_zoned": {
+    "hi": 0.96,
+    "k": 80,
+    "lo": 0.843,
+    "n": 87
+  },
+  "districts": 200,
+  "error_vein": 0.063,
+  "error_zoned": 0.113,
+  "meaning": "A hard boundary at each weathering zone does not work on these districts. It stops the false oxide gold, but it goes too far: oxide falls from 2.54 to 0.50 times the true gold, because the boundary also cuts off real oxide ore. The false gold moves into the transition zone, from 1.20 to 2.84 times the truth. That zone is only 20 m thick, so its own few samples spread sideways across the whole band; a third of its false ore blocks take the full vein grade because no low sample is in reach. The P50 misses by 11.3% against 6.3%, and the range holds the truth in 80 of 87 districts against 84. Keep the plain vein domain as the default. The fault H18 found is the vein's share carried up past the top of each shoot, and a weathering boundary is the wrong tool for it. Checked after the run on the same 87 districts, outside the frozen rules.",
+  "preregistration_hash": "cc7fdd7220df672e",
+  "ratio_vein_fresh": 0.976,
+  "ratio_vein_oxide": 2.542,
+  "ratio_vein_transition": 1.2,
+  "ratio_zoned_fresh": 0.972,
+  "ratio_zoned_oxide": 0.5,
+  "ratio_zoned_transition": 2.836,
+  "used": 87
+}
