@@ -516,6 +516,7 @@ o=vec4(min(c,1.)*al,al);}`));
       }
       const v = chosen();
       if (v === 'mean') return D.map.mean;
+      if (v === 'desk' && D.desk) return D.desk;
       if (v === 'sd') { const mx = D.map.sd.reduce((a, b) => Math.max(a, b), 1e-9); return D.map.sd.map((x) => x / mx); }
       const layer = D.layers.find((l) => l.key === v);
       return layer ? layer.values : D.map.p_top;

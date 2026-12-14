@@ -198,6 +198,7 @@ pub fn discovery_json(p: &Project, q: &HashMap<String, String>) -> Value {
         "soil": r.ev.soil_points.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "collars": collars.iter().map(|(x, y)| [x.round(), y.round()]).collect::<Vec<_>>(),
         "shears": shears,
+        "desk": discovery::desk(p, &s).map(|d| d.area.iter().map(|&a| u8::from(a)).collect::<Vec<_>>()),
         "nogo": nogo,
     })
 }

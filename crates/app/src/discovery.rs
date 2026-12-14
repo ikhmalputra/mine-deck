@@ -270,6 +270,76 @@ pub fn evidence(p: &Project, s: &Settings) -> Evidence {
     }
 }
 
+/// J2: the share of the open licence the first soil lines cover.
+pub const DESK_SHARE: f64 = 0.3;
+/// The layers known before any field work: shears, rock and magnetics.
+const DESK_LAYERS: [usize; 3] = [2, 3, 4];
+
+/// J2 desk study: where the first soil goes, from the map layers alone.
+pub struct Desk {
+    /// The weighted mean of the desk layers in each cell, 0–1.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub score: Vec<f64>,
+    /// The top `DESK_SHARE` of the open cells by score.
+    pub area: Vec<bool>,
+    /// Soil samples over the area, and over the whole open licence.
+    pub samples: usize,
+    pub all: usize,
+}
+
+/// `None` without the district's geology map: a company's ground has none yet.
+pub fn desk(p: &Project, s: &Settings) -> Option<Desk> {
+    let map = p.district.as_ref()?;
+    let ev = evidence(p, s);
+    let w: f64 = DESK_LAYERS.iter().map(|&k| s.weights[k]).sum();
+    let score: Vec<f64> = (0..GRID.len())
+        .map(|c| {
+            DESK_LAYERS
+                .iter()
+                .map(|&k| s.weights[k] * ev.layers[k].values[c])
+                .sum::<f64>()
+                / w.max(1e-9)
+        })
+        .collect();
+    let mut open: Vec<usize> = (0..GRID.len())
+        .filter(|&c| {
+            let (x, y) = GRID.centre(c);
+            !map.in_reserve(x, y)
+        })
+        .collect();
+    let all = open.len();
+    open.sort_by(|&a, &b| score[b].total_cmp(&score[a]));
+    let mut area = vec![false; GRID.len()];
+    let n = (all as f64 * DESK_SHARE).round() as usize;
+    for &c in &open[..n] {
+        area[c] = true;
+    }
+    // The J3 soil grid: lines 150 m apart, stations 50 m apart.
+    let samples =
+        |cells: usize| (cells as f64 * GRID.cell * GRID.cell / (150.0 * 50.0)).round() as usize;
+    Some(Desk {
+        score,
+        area,
+        samples: samples(n),
+        all: samples(all),
+    })
+}
+
+fn desk_card(p: &Project, s: &Settings) -> Markup {
+    html! {
+        div.card style="margin-top:12px" {
+            h2 style="margin:0 0 6px" { "Before the soil: the desk study" }
+            @match desk(p, s) {
+                Some(d) => {
+                    p { b { (format!("Sample here first: {} soil samples", d.samples)) } (format!(" over the {:.0}% of the licence the map ranks highest: near the mapped shears, on favourable rock and on magnetic lows, against {} for the whole licence.", DESK_SHARE * 100.0, d.all)) }
+                    p.small.muted { "Colour the ground by Desk study to see it. " a href="/engines/desk-study" { "Proof H17: how often that area holds the gold →" } }
+                }
+                None => p.small { "The deck cannot load a geology map yet, so it cannot rank the licence before the soil. Until it can, sample the whole licence." }
+            }
+        }
+    }
+}
+
 /// E6: depth to fresh rock from the `hvsr` table.
 pub struct Regolith {
     /// The law used: fitted on holes at stations, or the published one.
@@ -534,6 +604,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         @if !r.quiet() {
                             (trust("screening", &format!("The weights are judgement. {sure} of {} targets stay on top however the weights are redrawn.", r.targets.len())))
                         }
+                        (desk_card(p, &s))
                         @if let Some(f) = &r.soil { (crate::soil_signal::card(f)) }
                         @if let Some(f) = crate::streams::found(p) { (crate::streams::card(&f)) }
                         @if let (Some(t), false) = (next, r.quiet()) { (crate::scout::plan_card(p, t.rank, (t.x, t.y))) }
@@ -548,7 +619,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }))
                     (tool(2, "Colour the ground by", "The combined answer, or one clue on its own to see what drives it.", html! {
                         div.chips {
-                            @for (v, label) in [("ptop", "Chance of a target"), ("mean", "Score"), ("sd", "Doubt")].into_iter().chain(LAYERS.iter().map(|l| (l.0, l.1))) {
+                            @for (v, label) in [("ptop", "Chance of a target"), ("mean", "Score"), ("sd", "Doubt")].into_iter().chain(p.district.as_ref().map(|_| ("desk", "Desk study"))).chain(LAYERS.iter().map(|l| (l.0, l.1))) {
                                 label { input type="radio" name="view" value=(v) checked[s.view == v]; span { (label) } }
                             }
                         }
@@ -746,6 +817,70 @@ mod tests {
         assert!(h.contains("No stream sample is above the threshold"));
         // The drill plan is for the target the headline names.
         assert!(h.contains(&format!("Drill plan for T{} (E40)", best.rank)));
+    }
+
+    /// J2: before any soil, the map layers alone pick the first 30% to sample.
+    #[test]
+    fn the_desk_study_ranks_the_licence_on_the_map_alone() {
+        let p = Project::demo();
+        let map = p.district.as_ref().expect("a map");
+        let open: Vec<usize> = (0..GRID.len())
+            .filter(|&c| {
+                let (x, y) = GRID.centre(c);
+                !map.in_reserve(x, y)
+            })
+            .collect();
+        // With the reserve layers live, its ground could rank high; it is still out.
+        let s = Settings::from(&HashMap::from([("nogo".to_string(), "off".to_string())]));
+        let d = desk(&p, &s).expect("the sample has a map");
+        let n = d.area.iter().filter(|&&a| a).count();
+        assert_eq!(n, (open.len() as f64 * DESK_SHARE).round() as usize);
+        assert!(
+            open.iter().filter(|&&c| d.area[c]).count() == n,
+            "none in the reserve"
+        );
+        // One soil station in three 50 m cells: lines 150 m apart, stations 50 m apart.
+        assert_eq!(d.samples, (n as f64 / 3.0).round() as usize);
+        assert_eq!(d.all, (open.len() as f64 / 3.0).round() as usize);
+        // The area is the top of the desk score: no cell outside beats one inside.
+        let low = open
+            .iter()
+            .filter(|&&c| d.area[c])
+            .map(|&c| d.score[c])
+            .fold(f64::INFINITY, f64::min);
+        assert!(open
+            .iter()
+            .filter(|&&c| !d.area[c])
+            .all(|&c| d.score[c] <= low));
+        // The soil does not move it.
+        let mut q = Project::demo();
+        q.tables.retain(|t| t.name != "soil");
+        assert_eq!(desk(&q, &s).expect("a map").area, d.area);
+        // Closer to a shear scores higher, all else equal.
+        let mut far = Settings::from(&tenement());
+        far.weights = [0.0, 0.0, 1.0, 0.0, 0.0, 0.0];
+        let only = desk(&p, &far).expect("a map");
+        let sh = &map.shears[0];
+        let (on, off) = (
+            sh.at(sh.length() / 2.0, 0.0),
+            sh.at(sh.length() / 2.0, 600.0),
+        );
+        assert!(only.score[cell(on.0, on.1)] > only.score[cell(off.0, off.1)]);
+        // A company's ground has no map, so nothing is ranked.
+        assert!(desk(&Project::company(), &s).is_none());
+    }
+
+    #[test]
+    fn the_tenement_screen_says_where_to_sample_first() {
+        let p = Project::demo();
+        let d = desk(&p, &Settings::from(&tenement())).expect("a map");
+        let h = page(&p, &tenement()).into_string();
+        let want = format!("Sample here first: {} soil samples", d.samples);
+        assert!(h.contains(&want), "{want}");
+        assert!(h.contains(&format!("{} for the whole licence", d.all)));
+        assert!(h.contains("value=\"desk\"") && h.contains("/engines/desk-study"));
+        let c = page(&Project::company(), &tenement()).into_string();
+        assert!(c.contains("cannot load a geology map yet") && !c.contains("value=\"desk\""));
     }
 
     /// H8 found the page names a target on every barren licence; E38 lets it stop.
