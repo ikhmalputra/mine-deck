@@ -1,6 +1,7 @@
 # The gold page agrees with step 5: plan
 
-Status: plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built, 14 December 2026. The page reads step 5 itself (`journey::steps`), so the call is
+step 5's word for word. The page takes about 0.2 s warm.
 
 ## The gap
 

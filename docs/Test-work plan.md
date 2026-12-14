@@ -88,6 +88,7 @@ Cut each rule and see its test fail.
   cost is one figure a tonne, so the work index does not move the value. The card lists the
   test as needed for plant design, with no value.
 - **The ore unknowns on the gold page.** Step 5, the decision pack and the infill page draw the
-  ore unknowns (commit 1a273f9). The Processing gold page does not: see `docs/Gold page plan.md`.
+  ore unknowns (commit 1a273f9). The Processing gold page now leads with step 5's call; its plant
+  what-if below still holds the ore fixed and makes no call (`docs/Gold page plan.md`).
 - **The REE tests and E44 (the leach method).** These are first on the cut line in
   JOURNEY.md.

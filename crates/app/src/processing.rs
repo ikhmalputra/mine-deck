@@ -547,7 +547,13 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
     let rules = Rules::of(p);
     let r = run(p, &s);
     let pp = s.plant;
+    let five = &crate::journey::steps(p)[4];
     html! {
+        div.card style="margin-bottom:14px" {
+            div.row style="justify-content:space-between" { h2 style="margin:0" { "Step 5's call" } a.small href="/" { "Back to the deck" } }
+            p.ans { (five.answer) }
+            p.small.muted { "The plant step 4 picks, its recovery on the ore still untested (E43), and your saved settings. The plant settings below are a what-if: they do not move this call until you save them." }
+        }
         (crate::live::gold_hero())
         details.deep {
         summary { "Behind the simulation: feed, plant and money settings, the balance to the gram, and NPV" }
@@ -637,7 +643,6 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
         v.sort_by(f64::total_cmp);
         v
     };
-    let verdict = verdict(sm, s.go);
     let check = b.feed.gold_g - (b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g);
     html! {
         div.stats {
@@ -646,7 +651,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
             (stat("Mine life", &format!("{life} years"), &format!("{} oz recovered", svg::short(total_oz))))
             (stat("Cash cost", &format!("US${cost_oz:.0}/oz"), "operating cost and royalty"))
             (stat("NPV P50", &sm.map_or("–".into(), |x| money(x.p50)), &sm.map_or(String::new(), |x| format!("P90 {} · P10 {}", money(x.p90), money(x.p10)))))
-            div.stat { div.sl { "Decision" } div.sv { span class={"pill " (verdict.1)} style="font-size:18px" { (verdict.0) } } div.sn { (verdict.2) } }
+            (stat("Futures that make money", &sm.map_or("–".into(), |x| format!("{:.0}%", x.p_positive * 100.0)), "this plant, with the ore as assumed"))
         }
         div.card {
             div.row style="justify-content:space-between" { h2 style="margin:0" { "Flowsheet and mass balance (per year)" } span.small.muted { "E17 gold plant" (badge("rule")) " · E16 Bond" (badge("ref")) " · E20 SO₂ : CN⁻" (badge("ref")) } }
@@ -677,7 +682,7 @@ fn results(s: &Settings, o: &Outcome) -> Markup {
                 } }
             }
             div.card {
-                h2 { "NPV across " (o.npvs.len()) " realisations" }
+                h2 { "This plant, with the ore as assumed: NPV across " (o.npvs.len()) " realisations" }
                 (PreEscaped(svg::histogram(&o.npvs.iter().map(|v| v / 1e6).collect::<Vec<_>>(), 30, "NPV, US$ millions", &sm.map_or(vec![], |x| vec![("P90", x.p90 / 1e6), ("P50", x.p50 / 1e6), ("P10", x.p10 / 1e6)]))))
                 @if let Some(x) = sm {
                     table.t { tbody {
@@ -858,6 +863,30 @@ fn flowsheet(b: &Balance) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Step 5's working page leads with step 5's own call, and the plant
+    /// sandbox below it makes no call of its own.
+    #[test]
+    fn the_gold_page_leads_with_step_5s_call() {
+        let p = Project::demo();
+        let h = page(&p, &HashMap::new()).into_string();
+        let five = &crate::journey::steps(&p)[4];
+        let answer = maud::html! { (five.answer) }.into_string();
+        assert!(h.contains(&answer), "{}", five.answer);
+        assert!(
+            h.find(&answer) < h.find("This plant, with the ore as assumed"),
+            "step 5 first"
+        );
+        assert!(
+            !h.contains("Go bar") && !h.contains(">Decision<"),
+            "one call on the page"
+        );
+        // Too few holes: step 5 says so, and the sandbox still shows.
+        let c = Project::company();
+        let h = page(&c, &HashMap::new()).into_string();
+        let answer = maud::html! { (crate::journey::steps(&c)[4].answer) }.into_string();
+        assert!(h.contains(&answer) && h.contains("id=\"proc\""));
+    }
 
     fn with(kv: &[(&str, &str)]) -> Settings {
         Settings::from(
