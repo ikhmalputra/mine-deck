@@ -165,6 +165,7 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/ree-score" { "Proof H9 · Rare-earth score →" } " Does the clay score agree with JMG's own areas?" }
                         p.small { a href="/engines/soil-signal" { "Proof H10 · Soil anomalies →" } " Can the deck tell a gold signal in soil from noise?" }
                         p.small { a href="/engines/stream-catchments" { "Proof H11 · Stream catchments →" } " Do stream samples lead to the gold?" }
+                        p.small { a href="/engines/desk-study" { "Proof H17 · The desk study →" } " Does the map point the first soil at the gold?" }
                         p.small { a href="/engines/scout" { "Proof H12 · Scout drilling →" } " Do four holes on the first target find the gold?" }
                         p.small { a href="/engines/infill" { "Proof H13 · The next five holes →" } " Do the deck's infill holes teach the most?" }
                         p.small { a href="/engines/vein" { "Proof H14 · The vein domain →" } " Does estimating the vein apart make the ounces more accurate?" }

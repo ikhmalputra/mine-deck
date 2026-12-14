@@ -1,0 +1,24 @@
+{
+  "proof": "H17 · The desk study (J2), version 1: before any soil is taken, does the 30% of the licence that the map layers rank highest hold the gold? Scored on the 200 simulated licences of H8 (docs/Desk study plan.md)",
+  "frozen_on": "2026-12-14",
+  "frozen_at_commit": "586f541",
+  "seen_before_freeze": "The H8 to H16 pre-registrations and results. The desk study's sample counts on the sample district (seed 2), and that, on closeness to a shear alone, the middle of shear 1 scores above a point 600 m off it. The desk area has not been compared with any shoot on any district.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's surveys",
+  "used": "Districts that hold gold and have at least one open 50 m cell within 200 m of a shoot's footprint",
+  "desk": "discovery::desk at the page defaults: the weighted mean of closeness to a mapped shear (2.5), the rock unit's favourability (1.5) and the ranked magnetic low from the survey table (1.0); the top 30% of the open cells by that score, the forest reserve left out",
+  "gold": "The footprint cells: open 50 m cells whose centre lies within 200 m of a shoot's footprint (H8's hit distance and chance cells)",
+  "chance": "A random 30% of the open cells holds 30% of the footprint cells on average",
+  "report": {
+    "capture": "Mean over used districts of the share of footprint cells inside the desk area, with a 90% bootstrap band (2,000 resamples of the districts, seed 17)",
+    "capture_no_mag": "The same with the magnetics weight set to 0: the survey carries the shoots' own low, which a bought airborne survey may not resolve",
+    "half, none": "Used districts where the area holds at least half of the footprint cells, and none of them, each with a Wilson 95% band",
+    "samples, all": "Mean soil samples over the desk area and over the whole open licence, over all 200 districts, on the J3 grid (lines 150 m apart, stations 50 m apart)",
+    "barren": "Districts with no gold: the desk study sends soil there too, since only the soil can tell"
+  },
+  "shared_with_the_deck": [
+    "Every shear is mapped, barren ones included, and the rock map is true",
+    "The magnetic survey carries a low over each shoot's footprint as well as each shear",
+    "So the result is an upper bound on what a desk study on a real licence gets"
+  ]
+}

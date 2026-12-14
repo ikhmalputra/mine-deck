@@ -252,6 +252,7 @@ fn every_page_loads_for_a_new_company_and_on_the_sample() {
         "/engines/vein",
         "/engines/angled-holes",
         "/engines/test-work",
+        "/engines/desk-study",
         "/field-plan.csv?c=gold",
         "/field-plan.gpx?c=ree",
         "/discovery",

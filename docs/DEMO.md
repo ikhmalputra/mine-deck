@@ -32,7 +32,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J0.5 | A rare-earth score over all of Malaysia | `/engines/ree-score` | `The score over all of Malaysia` | real |
 | J1.1 | The permit path for the chosen state and commodity | `/` | `The permit path in` | real |
 | J2.1 | The sample list for the first spot | `/field-plan.csv?c=gold` | `au_ppb` | real |
-| J2.2 | The desk study inside the licence | — | `desk study` | missing |
+| J2.2 | The desk study inside the licence | `/discovery?place=tenement` | `Sample here first` | synthetic |
 | J3.1 | The first batch checked: QA/QC and what is loaded | `/` | `Your data` | synthetic |
 | J3.2 | Soil anomalies levelled and thresholded | `/discovery?place=tenement` | `Threshold: gold above the median` | synthetic |
 | J3.3 | Stream samples traced to their catchments | `/discovery?place=tenement` | `Stream catchments (E39)` | synthetic |
@@ -75,3 +75,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H14 | The vein domain against kriging on the 200 sample districts | `/engines/vein` | `The vein domain: does it make the ounces more accurate` | real |
 | H15 | Infill holes angled across the vein against vertical ones on the 200 sample districts | `/engines/angled-holes` | `Infill holes across the vein` | real |
 | H16 | The test-work planner's leaches against none and a fixed rule on the 200 sample districts | `/engines/test-work` | `Lab tests: does the planner pick the right ones` | real |
+| H17 | The desk study's area against the hidden gold on the 200 sample districts | `/engines/desk-study` | `The desk study: does the map point at the gold` | real |
