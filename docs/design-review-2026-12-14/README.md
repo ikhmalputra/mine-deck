@@ -1,6 +1,6 @@
 # Design research, 14 December 2026: where the deck stands, and the bar to reach
 
-Status: direction board made (15 December 2026). Next: the owner picks a direction.
+Status: direction chosen (15 December 2026): C for map and 3-D pages, A for data pages. Mock-ups made; next: sign-off, then the build.
 
 ## The target
 
@@ -143,4 +143,32 @@ All three directions show the three goals on the home page: governance (the lab'
 its control chart), discovery and exploration (the map and the ounce range), and environment
 (the before-and-after view). Sentinel-1 is shown as not built, because it is not.
 
-Next: the owner picks one direction, or a mix of named parts. Then full mock-ups of every page.
+### The choice
+
+The owner chose a mix (15 December 2026): C where the page needs a map or 3-D, A where it is
+only data. Both use one token set: one dark ground, Inter and JetBrains Mono, the same status
+colours. So the product keeps one theme.
+
+| Look | Pages |
+| --- | --- |
+| C · Spatial | Deck home, Discovery, Exploration, Data (the 3-D lab stream), the watch |
+| A · Instrument | Engines, every proof page, the decision pack, Data's table tabs |
+
+### The mock-ups
+
+Eight screens, on the same canvas below the three directions. One set of colours on every page. All numbers are real deck output.
+
+| Screen | Look | What it shows |
+| --- | --- | --- |
+| [Deck home](chosen/home.png) | C | The map full screen; the three goals as panels |
+| [Discovery](chosen/discovery.png) | C | Score map with the 8 leads; the gain curve against guessing; what the model learned |
+| [Exploration](chosen/exploration.png) | C | Ore blocks in 3-D with the next hole; ounce range, grade–tonnage, classes, intercepts |
+| [Data](chosen/data.png) | C | Every assay down the holes, coloured by its lab check; standards, blanks, the change-log chain |
+| [Watch](chosen/watch.png) | C | 2018 and 2026 side by side; places to visit; how sure, by tier; Sentinel-1 shown as not built |
+| [Engines](chosen/engines.png) | A | All 12 pre-registered tests with their verdicts; 61 of 61 reference checks; trust mix |
+| [H19 proof](chosen/proof.png) | A | One test, its chart, its frozen rules |
+| [Decision pack](chosen/pack.png) | A | The call against the go bar; value by price; what to buy next; the weakest step; rules; permits |
+
+Left out: the "Vein domain by zone" choice on Exploration, because H19 showed it is worse.
+
+Next: sign-off, then the build.
