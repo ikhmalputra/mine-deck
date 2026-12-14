@@ -48,11 +48,27 @@ impl Settings {
         }
     }
 
-    /// The settings for this project: the price starts at its deck's base.
+    /// The settings for this project: the price starts at its deck's base,
+    /// and a drilled project's grade and oxide share at what its holes show.
     pub fn for_project(p: &Project, q: &HashMap<String, String>) -> Self {
         let mut s = Settings::from(q);
         if !q.contains_key("price") {
             s.price = Rules::of(p).gold_deck()[1];
+        }
+        if p.drilling().holes.len() >= crate::journey::MIN_HOLES {
+            if !q.contains_key("grade") {
+                // Step 3's middle grade above 0.5 g/t.
+                let reals = crate::exploration::realisations(&p.model(), 0.5, 2.6, 0.08, 0.15);
+                let mut g: Vec<f64> = reals.iter().map(|r| r.grade).collect();
+                g.sort_by(f64::total_cmp);
+                if !g.is_empty() {
+                    s.ore.grade = mine_deck_engines::economics::percentile(&g, 0.5);
+                }
+            }
+            let types = crate::testwork::ore_types(p, 0.5);
+            if !q.contains_key("oxide") && !types.is_empty() {
+                s.ore.oxide = types.iter().find(|t| t.0 == "oxide").map_or(0.0, |t| t.1);
+            }
         }
         s
     }
@@ -231,5 +247,34 @@ fn results(s: &Settings) -> Markup {
             }
             p.small.muted { b { "Holds in" } ": the share of 1,000 plausible profiles around each reading (" (route::PROFILE_SPREAD) ") for which the selector still picks the route the mine built. It answers the fair objection that the profiles are our reading: the picks do not hang on the exact numbers. " "The ore profiles are our reading of each mine's public description, not measured values; PMC's metallurgists should replace them with testwork. The test runs in CI at US$3,600/oz with a 15% no-cyanide weight; here it runs at the price and weight you set, so you can see where the answer would change." }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_drilled_project_routes_on_its_own_grade_and_oxide() {
+        let p = Project::demo();
+        let s = Settings::for_project(&p, &HashMap::new());
+        // Step 3's estimate: the middle grade above 0.5 g/t.
+        let reals = crate::exploration::realisations(&p.model(), 0.5, 2.6, 0.08, 0.15);
+        let mut g: Vec<f64> = reals.iter().map(|r| r.grade).collect();
+        g.sort_by(f64::total_cmp);
+        let mid = mine_deck_engines::economics::percentile(&g, 0.5);
+        assert!((s.ore.grade - mid).abs() < 1e-9, "{} vs {mid}", s.ore.grade);
+        // The sample's assays above the cut-off are transition and fresh rock.
+        assert_eq!(s.ore.oxide, 0.0);
+        // What the user sets still wins.
+        let q = HashMap::from([
+            ("grade".to_string(), "2".to_string()),
+            ("oxide".to_string(), "70".to_string()),
+        ]);
+        let s = Settings::for_project(&p, &q);
+        assert_eq!((s.ore.grade, s.ore.oxide), (2.0, 0.7));
+        // Undrilled: the profile stays assumed.
+        let s = Settings::for_project(&Project::company(), &HashMap::new());
+        assert_eq!((s.ore.grade, s.ore.oxide), (1.5, 0.4));
     }
 }

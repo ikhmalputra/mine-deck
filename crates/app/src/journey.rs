@@ -622,7 +622,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                         },
                         None => Confidence {
                             level: if gap >= 10.0 { "fair" } else { "low" },
-                            reason: format!("{beats}, but the ore profile is assumed, not measured."),
+                            reason: format!("{beats}, but where the gold sits in the ore (sulphides, gravity gold, preg-robbing) is assumed, not measured."),
                         },
                     }
                 },
@@ -1629,7 +1629,8 @@ mod tests {
                 ("sulph".to_string(), sulph.to_string()),
             ])
         };
-        p.save_settings("route", &nocn("30"));
+        // (The sample's ore is fresh rock, where flotation reaches 63% at 30% in sulphides.)
+        p.save_settings("route", &nocn("10"));
         assert!(valued_route(&p).0.is_none());
         let s = steps(&p);
         assert!(s[4].answer.starts_with("Not yet known"), "{}", s[4].answer);

@@ -205,7 +205,7 @@ fn worth(values: &[Vec<f64>], signal: &[f64]) -> f64 {
 
 /// Each ore type's share of the assay metres at or above `cutoff`, from the
 /// `domain` column of `assays` (OX, TR, FR). Empty without that column.
-fn ore_types(p: &Project, cutoff: f64) -> Vec<(&'static str, f64)> {
+pub(crate) fn ore_types(p: &Project, cutoff: f64) -> Vec<(&'static str, f64)> {
     let Some(t) = p.table("assays") else {
         return Vec::new();
     };
