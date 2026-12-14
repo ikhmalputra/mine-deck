@@ -1246,6 +1246,7 @@ fn clay_map(h: &[(String, f64, f64, Vec<ClayInterval>)], cutoff: f64, min_m: f64
                 .iter()
                 .map(|i| i.treo() * (i.to - i.from))
                 .sum::<f64>()
+                + 0.0 // an empty sum is -0.0, which prints as "-0"
         })
         .collect();
     let max = gt.iter().copied().fold(1e-9, f64::max);
@@ -1434,6 +1435,13 @@ fn mccabe_svg(m: &ree::McCabe) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A hole with no clay above cut-off reads 0, not -0 (an empty f64 sum is -0.0).
+    #[test]
+    fn a_barren_auger_hole_reads_zero() {
+        let h = page(&Project::demo(), &HashMap::new()).into_string();
+        assert!(h.contains(": 0 ppm·m") && !h.contains(": -0 ppm·m"));
+    }
 
     #[test]
     fn the_cash_flow_uses_malaysian_allowances_and_the_ecer_allowance() {
