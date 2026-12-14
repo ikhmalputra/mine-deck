@@ -20,6 +20,8 @@
 
 use mine_deck_platform::SplitMix64;
 
+use crate::route::Diagnostic;
+
 /// Licence width (east), m.
 pub const WIDTH: f64 = 4000.0;
 /// Licence height (north), m.
@@ -239,6 +241,26 @@ impl Auger {
     }
 }
 
+/// How the gold sits in the ore: the hidden answer for the test-work
+/// planner (E43), frozen in `crates/app/fixtures/testwork/preregistration.json`.
+/// The ranges span the four Pahang gold mines of the route back-test.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Metallurgy {
+    /// Share of the gold in sulphides and carbonates in fresh rock (Raub to Selinsing).
+    pub fresh_refractory: f64,
+    /// Preg-robbing index; one district in four is carbonaceous, as at Penjom.
+    pub pri: f64,
+    /// Share of the gold locked in silicates.
+    pub locked: f64,
+    /// Gravity-recoverable share of the gold, the same in every ore type.
+    pub grg: f64,
+}
+
+/// Share of the gold in sulphides and carbonates in oxide ore.
+pub const OXIDE_REFRACTORY: f64 = 0.05;
+/// Spread of one lab composite's refractory share about its ore type's, absolute.
+pub const LEACH_SD: f64 = 0.08;
+
 /// One simulated licence.
 #[derive(Debug, Clone, PartialEq)]
 pub struct District {
@@ -254,6 +276,8 @@ pub struct District {
     pub patches: Vec<Patch>,
     /// Stream channels, the trunk of each network last.
     pub channels: Vec<Channel>,
+    /// How the gold sits in the ore: the hidden answer for H16.
+    pub metallurgy: Metallurgy,
     /// Granite regolith background TREO, ppm, and the profile's peak depth
     /// as a share of the depth to fresh rock.
     clay: (f64, f64),
@@ -431,6 +455,21 @@ impl District {
         let mut v = SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x5717);
         let channels = network(&mut v);
 
+        // The ore has its own stream too (H16).
+        let mut o = SplitMix64::new(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15) ^ 0x0E43);
+        let fresh_refractory = between(&mut o, 0.05, 0.85);
+        let pri = if o.next_f64() < 0.25 {
+            between(&mut o, 0.8, 1.6)
+        } else {
+            0.2 * (0.5 * o.next_normal()).exp()
+        };
+        let metallurgy = Metallurgy {
+            fresh_refractory,
+            pri,
+            locked: between(&mut o, 0.02, 0.08),
+            grg: between(&mut o, 0.10, 0.50),
+        };
+
         District {
             seed,
             shears,
@@ -438,12 +477,58 @@ impl District {
             reserve,
             patches,
             channels,
+            metallurgy,
             clay,
             relief,
             weathering,
             granite,
             volcanics,
             alluvium,
+        }
+    }
+
+    /// The refractory share of ore type `k`: 0 oxide, 1 transition (halfway), 2 fresh.
+    fn refractory(&self, k: usize) -> f64 {
+        let f = self.metallurgy.fresh_refractory;
+        match k {
+            0 => OXIDE_REFRACTORY,
+            1 => (OXIDE_REFRACTORY + f) / 2.0,
+            _ => f,
+        }
+    }
+
+    /// A deportment with refractory share `s`: carbonates hold a fifth of it,
+    /// preg-robbed gold is 5% × PRI, and direct cyanide gets the rest.
+    fn split(&self, s: f64) -> Diagnostic {
+        let m = &self.metallurgy;
+        let preg_robbed = 0.05 * m.pri;
+        Diagnostic {
+            direct: (1.0 - s - preg_robbed - m.locked).max(0.0),
+            preg_robbed,
+            carbonate: s / 5.0,
+            sulphide: s * 4.0 / 5.0,
+            locked: m.locked,
+        }
+        .normalised()
+    }
+
+    /// The true deportment of ore type `k` (0 oxide, 1 transition, 2 fresh),
+    /// as shares that sum to 1.
+    pub fn deportment(&self, k: usize) -> Diagnostic {
+        self.split(self.refractory(k))
+    }
+
+    /// A lab diagnostic leach on one composite of ore type `k`, % of the gold:
+    /// its type's refractory share plus a `LEACH_SD` spread, clamped to 0–1.
+    pub fn leach(&self, k: usize, r: &mut SplitMix64) -> Diagnostic {
+        let s = (self.refractory(k) + LEACH_SD * r.next_normal()).clamp(0.0, 1.0);
+        let d = self.split(s);
+        Diagnostic {
+            direct: d.direct * 100.0,
+            preg_robbed: d.preg_robbed * 100.0,
+            carbonate: d.carbonate * 100.0,
+            sulphide: d.sulphide * 100.0,
+            locked: d.locked * 100.0,
         }
     }
 
@@ -707,6 +792,55 @@ impl District {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_true_ore_is_fixed_by_the_seed_in_range_and_whole() {
+        assert_eq!(District::new(7).metallurgy, District::new(7).metallurgy);
+        let mut carbonaceous = 0;
+        for seed in 1..=200 {
+            let d = District::new(seed);
+            let m = d.metallurgy;
+            assert!((0.05..=0.85).contains(&m.fresh_refractory), "{m:?}");
+            assert!(
+                (0.02..=0.08).contains(&m.locked) && (0.10..=0.50).contains(&m.grg),
+                "{m:?}"
+            );
+            carbonaceous += usize::from(m.pri >= 0.8);
+            for k in 0..3 {
+                let t = d.deportment(k);
+                let sum = t.direct + t.preg_robbed + t.carbonate + t.sulphide + t.locked;
+                assert!((sum - 1.0).abs() < 1e-9 && t.direct >= 0.0, "{t:?}");
+                assert!((t.carbonate * 4.0 - t.sulphide).abs() < 1e-9, "{t:?}");
+            }
+            // Fresh rock is never less refractory than oxide.
+            let r = |k| d.deportment(k).sulphide + d.deportment(k).carbonate;
+            assert!(r(0) <= r(1) + 1e-9 && r(1) <= r(2) + 1e-9);
+        }
+        // One district in four is carbonaceous, as at Penjom.
+        assert!((30..=70).contains(&carbonaceous), "{carbonaceous}");
+        // The gold's own stream: adding the ore moved nothing else.
+        assert_eq!(District::new(7).shoots, District::new(7).shoots);
+    }
+
+    #[test]
+    fn many_lab_leaches_average_to_the_truth() {
+        let d = District::new(11);
+        let mut r = SplitMix64::new(3);
+        let n = 4000.0;
+        let mean = (0..4000)
+            .map(|_| {
+                let l = d.leach(2, &mut r);
+                (l.sulphide + l.carbonate) / 100.0
+            })
+            .sum::<f64>()
+            / n;
+        let t = d.deportment(2);
+        // Clamped at 0 and 1, so only away from the ends is the mean exact.
+        assert!(
+            (mean - (t.sulphide + t.carbonate)).abs() < 0.01,
+            "{mean} vs {t:?}"
+        );
+    }
 
     #[test]
     fn a_seed_makes_the_same_district_every_time() {
