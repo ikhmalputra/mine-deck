@@ -942,6 +942,10 @@ mod tests {
             "{}",
             three.confidence.reason
         );
+        let steps = crate::journey::steps(&c);
+        assert!(crate::pack::risks(&c, &steps)
+            .iter()
+            .any(|r| r.contains("No core density")));
         assert!(!crate::journey::steps(&p)[2]
             .confidence
             .reason

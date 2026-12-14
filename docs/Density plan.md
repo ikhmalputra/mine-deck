@@ -1,6 +1,6 @@
 # J6.5 · Density by weathering zone, and H18: plan
 
-Status: approved with option A, 14 December 2026. Building.
+Status: built, 14 December 2026. H18 result: the densities are right, but the range of gold does not improve (fixtures/density/result.json).
 
 ## The gap
 

@@ -19,8 +19,8 @@ pub fn page() -> Markup {
     let r = result();
     let pre: Value = serde_json::from_str(PREREGISTRATION).expect("parses");
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-    let pc = |v: &Value| format!("{:+.0}%", v.as_f64().unwrap_or(0.0) * 100.0);
-    let abs = |v: &Value| format!("{:.0}%", v.as_f64().unwrap_or(0.0) * 100.0);
+    let pc = |v: &Value| format!("{:+.1}%", v.as_f64().unwrap_or(0.0) * 100.0);
+    let abs = |v: &Value| format!("{:.1}%", v.as_f64().unwrap_or(0.0) * 100.0);
     let band = |v: &Value| {
         let p = |k: &str| v[k].as_f64().unwrap_or(0.0) * 100.0;
         format!("{} ({:.0}–{:.0}%)", of(v), p("lo"), p("hi"))

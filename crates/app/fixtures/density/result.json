@@ -1,1 +1,22 @@
-{"preregistration_hash": "183d255c18d6f671"}
+{
+  "bias_domain": 0.032,
+  "bias_one": 0.024,
+  "covered_domain": {
+    "hi": 0.988,
+    "k": 84,
+    "lo": 0.903,
+    "n": 87
+  },
+  "covered_one": {
+    "hi": 0.988,
+    "k": 84,
+    "lo": 0.903,
+    "n": 87
+  },
+  "districts": 200,
+  "error_domain": 0.063,
+  "error_one": 0.058,
+  "meaning": "Density by weathering zone does not make the range of gold more right on these districts. The P10 to P90 range holds the truth in 84 of 87 districts either way, because the 15% spread of volume is wider than the error of density. The P50 misses by 6.3% against 5.8% at one density. The densities are right: 98% of ore blocks get their true weathering zone, and each zone's mean is within 0.002 t/m3 of the truth. The fault is in the grade model: it puts 23% of its ore blocks in oxide and transition rock, where 14% of the true gold is. At 2.6 t/m3 that light rock was weighed too heavy, which hid part of the model's overestimate. With the right densities the lean shows: +3.2%. Keep the measured densities, because a Competent Person needs them. The next gain is in the grade model near the base of the weathering, not in density. Checked after the run on the same 87 districts, outside the frozen rules.",
+  "preregistration_hash": "183d255c18d6f671",
+  "used": 87
+}
