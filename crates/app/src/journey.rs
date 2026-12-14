@@ -1780,16 +1780,26 @@ mod tests {
         let mut p = Project::demo();
         let s = steps(&p);
         assert!(
-            s[3].next.starts_with("Run 10 diagnostic leaches first"),
+            s[3].next.starts_with("Run 20 diagnostic leaches first"),
             "{}",
             s[3].next
         );
         assert!(s[3].source.contains("E43"), "{}", s[3].source);
-        // The holes net a little more than the leaches here, so they stay first.
+        // The leaches net more than the holes here, so they come first.
         assert!(
-            s[4].next.starts_with("Drill 10 more holes"),
+            s[4].next.starts_with("Run 20 diagnostic leaches first")
+                && s[4].next.contains("Then drill 10 more holes"),
             "{}",
             s[4].next
+        );
+        // With every lab test out of reach, the holes come first again.
+        let mut q = Project::demo();
+        q.save_settings("route", &dear_tests());
+        let sq = steps(&q);
+        assert!(
+            sq[4].next.starts_with("Drill 10 more holes"),
+            "{}",
+            sq[4].next
         );
         // Dear holes: the call is "test more", and the lab test that pays comes first.
         p.save_settings(
@@ -1808,7 +1818,7 @@ mod tests {
             s[4].next
         );
         assert!(
-            s[4].next.contains("Run 10 diagnostic leaches"),
+            s[4].next.contains("Run 20 diagnostic leaches"),
             "{}",
             s[4].next
         );

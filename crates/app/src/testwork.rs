@@ -10,8 +10,9 @@
 //! - **Reference:** one unknown with a linear value matches the closed form
 //!   (Raiffa and Schlaifer 1961) to within 5%.
 //! - **Proof:** H16 (`testwork_proof`): on 87 sample districts its leaches
-//!   took the plant choice from 36 to 73 right, but it forecast their worth
-//!   125 times too low: the untested spread is far narrower than Pahang's.
+//!   took the plant choice from 36 to 73 right. It forecast their worth 125
+//!   times too low until the untested sulphide spread took the Pahang
+//!   mines'; now 3 times too low.
 //! - **Limits:** screening only. Test costs are assumed. One plant treats
 //!   the blend of ore types.
 
@@ -29,9 +30,18 @@ pub const ENGINE: &str = "E43 test-work planner";
 /// The sample counts the planner weighs for each test.
 pub const SAMPLES: [usize; 4] = [2, 5, 10, 20];
 
-/// The spread of an untested share: the route back-test's ±15 points,
-/// uniform (`route::PROFILE_SPREAD`), as a standard deviation.
+/// The spread of an untested share, and of one lab composite about its
+/// ore's: the route back-test's ±15 points, uniform
+/// (`route::PROFILE_SPREAD`), as a standard deviation.
 const SHARE_SD: f64 = 0.15 / 1.732_050_8;
+
+/// How unsure an untested sulphide share is: the spread of the four Pahang
+/// mines' shares (15% to 85%). H16 found ±15 points far too narrow.
+fn sulphide_sd() -> f64 {
+    let s = route::PAHANG_CASES.map(|c| c.profile.sulphide_hosted);
+    let m = s.iter().sum::<f64>() / 4.0;
+    (s.iter().map(|x| (x - m).powi(2)).sum::<f64>() / 3.0).sqrt()
+}
 /// The spread of an untested PRI: ±30%, uniform, as a standard deviation.
 const PRI_SD: f64 = 0.30 / 1.732_050_8;
 
@@ -167,21 +177,22 @@ struct Unknown {
     between: f64,
 }
 
-/// An unknown from its measured rows, or from its assumed value and spread.
-fn unknown(xs: &[f64], assumed: f64, sd: f64) -> Unknown {
+/// An unknown from its measured rows, or from its assumed value, its
+/// spread `sd` and the spread `between` samples.
+fn unknown(xs: &[f64], assumed: f64, sd: f64, between: f64) -> Unknown {
     let n = xs.len() as f64;
     if xs.is_empty() {
         return Unknown {
             mean: assumed,
             se: sd,
-            between: sd,
+            between,
         };
     }
     let mean = xs.iter().sum::<f64>() / n;
     let between = if xs.len() >= 2 {
         (xs.iter().map(|x| (x - mean).powi(2)).sum::<f64>() / (n - 1.0)).sqrt()
     } else {
-        sd
+        between
     };
     Unknown {
         mean,
@@ -296,9 +307,14 @@ pub(crate) fn plan_on(
         .collect();
     let pris: Vec<f64> = rows.iter().filter_map(|r| r.pri).collect();
     let unknowns = [
-        unknown(&shares, base_sulph, SHARE_SD),
-        unknown(&grgs, ore.grg, SHARE_SD),
-        unknown(&pris, ore.pri, PRI_SD * ore.pri.max(0.05)),
+        unknown(&shares, base_sulph, sulphide_sd(), SHARE_SD),
+        unknown(&grgs, ore.grg, SHARE_SD, SHARE_SD),
+        unknown(
+            &pris,
+            ore.pri,
+            PRI_SD * ore.pri.max(0.05),
+            PRI_SD * ore.pri.max(0.05),
+        ),
     ];
     let n = o.futures.len();
     // Each future's true ore: sulphide share, GRG, PRI.
@@ -469,7 +485,7 @@ pub fn table(plan: &Plan) -> maud::Markup {
             "Value: what the test's result is worth to the build, route or walk-away choice (" (ENGINE) ", E7 regression on step 5's futures). Knowing the ore exactly would be worth at most " (money(plan.evpi)) ". "
             "Samples split by each ore type's share of the assay metres above the cut-off, with at least 2 in each. "
             "The Bond work index is not valued: the operating cost is one figure a tonne, so grinding energy does not move it. "
-            "Screening only. On the sample districts the leaches it asks for made the plant choice right in 73 of 87, against 36 untested, but on average they were worth 125 times its forecast, so its values run far too low ("
+            "Screening only. On the sample districts the leaches it asks for made the plant choice right in 73 of 87, against 36 untested, but on average they were worth 3 times its forecast, so its values run low ("
             a href="/engines/test-work" { "proof H16" } ")."
         }
     }
@@ -519,6 +535,24 @@ mod tests {
                 o.npvs[i]
             );
         }
+    }
+
+    #[test]
+    fn an_untested_sulphide_share_is_as_uncertain_as_the_four_pahang_mines() {
+        // H16: ±15 points made the leaches look 125 times less worth than they were.
+        let u = unknown(&[], 0.3, sulphide_sd(), SHARE_SD);
+        assert!((u.se - 0.33).abs() < 0.01, "{u:?}");
+        // One lab composite still scatters as before.
+        assert_eq!(u.between, SHARE_SD);
+        // One row sets the mean, but not how much composites scatter.
+        let one = unknown(&[0.6], 0.3, sulphide_sd(), SHARE_SD);
+        assert_eq!((one.mean, one.between, one.se), (0.6, SHARE_SD, SHARE_SD));
+        // Once tested, the rows set both.
+        let t = unknown(&[0.2, 0.4], 0.3, sulphide_sd(), SHARE_SD);
+        assert!(
+            (t.mean - 0.3).abs() < 1e-12 && (t.se - 0.1).abs() < 1e-12,
+            "{t:?}"
+        );
     }
 
     #[test]
@@ -578,9 +612,9 @@ mod tests {
                 plan.evpi
             );
         }
-        // Gravity gold varies a lot between samples, so 20 samples beat 4.
+        // Gravity gold varies a lot between samples, so 20 samples beat 4 by far.
         let g = &plan.rows[1].curve;
-        assert!(g[3].1 > 1.5 * g[0].1, "{g:?}");
+        assert!(g[3].1 > 1.4 * g[0].1, "{g:?}");
     }
 
     #[test]

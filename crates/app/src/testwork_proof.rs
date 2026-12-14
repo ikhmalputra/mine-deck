@@ -48,6 +48,7 @@ pub fn page() -> Markup {
                 tr { td { "Districts where the planner says no leach pays; the fixed rule's gain there" } td.n { (r["no_pay"]) ", " (usd(&r["gain_rule_no_pay"])) } }
             } }
             p { b { "What it means: " } (text(&r["meaning"])) }
+            p.small.muted { "Run history: the first run forecast US$0.43m against the same US$53.8m, 125 times too low. The planner took an untested sulphide share to be within 15 points of its assumed 30%, but the four Pahang mines span 15% to 85%. It now takes their spread (a standard deviation of 33 points). The choices did not change: it already asked for the most leaches it weighs, 20, in most districts. This page shows the second run." }
         }
         div.card style="margin-top:14px" {
             h2 { "The rules" }
@@ -392,7 +393,7 @@ pub mod score {
     fn the_page_shows_each_sum_once() {
         let h = page().into_string();
         assert!(
-            h.contains("73 of 87") && h.contains("US$53.8m"),
+            h.contains("73 of 87") && h.contains("US$17.2m"),
             "the pinned result"
         );
         assert!(

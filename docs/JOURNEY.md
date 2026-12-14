@@ -269,9 +269,11 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
   rock holds 5% to 85% of its gold in sulphides, and one district in four is carbonaceous. On 87
   districts the deck's plant choice is the true best in 36 with no tests, 73 after the planner's
   leaches, and 68 after 3 for each ore type. The leaches gained a mean US$53.8m after cost (90%
-  band US$32m to US$77m). The planner forecast US$0.43m, 125 times too low: its untested spread
-  (30% ± 15 points) is far narrower than the Pahang range. It also hits its largest count, 20
-  samples, in 56 districts. The GRG and PRI tests are not scored.
+  band US$32m to US$77m). The first run's forecast was US$0.43m, 125 times too low: the
+  untested sulphide spread (30% ± 15 points) was far narrower than the Pahang range. The
+  planner now takes the four Pahang mines' spread (sd 33 points), and the second run's forecast
+  is US$17.2m, 3 times too low. It asks for its largest count, 20 samples, in most districts. The
+  GRG and PRI tests are not scored.
 
 ### J7 · Metallurgical test work
 
@@ -340,7 +342,7 @@ its tolerance is frozen.
 | E40 | Drill planner | Collar, azimuth, dip, length and true width; REE auger grid and depth | Target geometry, E6 depth | Exact geometry; Selinsing hole orientations | Assumes a planar target | S |
 | E41 | Discovery test | Intercepts against break-even cut-off and gram-metres; missing disclosure items | E9 intercepts, E24 costs, QA/QC | Break-even cut-off formula; JORC 2012 Table 1 item list | A checklist, not a sign-off | S |
 | E42 | Domains, top-cut, density | Indicator grade shells; top-cut by percentile and CV; density by regolith (later) | Composites, logs | GSLIB `ik3d` | No implicit (RBF) surfaces | L |
-| E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; H16 on the sample districts: right choice 73 of 87, value forecast 125 times low | Screening only | M |
+| E43 | Test-work planner | Tests and samples for each domain; VOI of each test on route and NPV | Domains, route, REE front end, E24 | None published; H16 on the sample districts: right choice 73 of 87, value forecast 3 times low | Screening only | M |
 | E44 | REE leach method | In-situ, heap or tank leach; groundwater risk flag | Profile, slope, groundwater depth, desorption | Published ion-adsorption clay pilots | Weak public references | M |
 | E45 | Sample district | Simulated licences with hidden truth that answer every field request, at a cost | Seed, deposit model | Pre-registered, like Proofs A–G | See below | L |
 | E23 | Price decks | Price paths with ranges | Public price series | LBMA gold; REE oxide prices | REE oxide prices are mostly paid | S |
