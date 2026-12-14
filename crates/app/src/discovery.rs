@@ -332,7 +332,7 @@ fn desk_card(p: &Project, s: &Settings) -> Markup {
             @match desk(p, s) {
                 Some(d) => {
                     p { b { (format!("Sample here first: {} soil samples", d.samples)) } (format!(" over the {:.0}% of the licence the map ranks highest: near the mapped shears, on favourable rock and on magnetic lows, against {} for the whole licence.", DESK_SHARE * 100.0, d.all)) }
-                    p.small.muted { "Colour the ground by Desk study to see it. " a href="/engines/desk-study" { "Proof H17: how often that area holds the gold →" } }
+                    p.small.muted { "Run a few lines outside it too: a real map misses shears. Colour the ground by Desk study to see it. " a href="/engines/desk-study" { "Proof H17: how often that area holds the gold →" } }
                 }
                 None => p.small { "The deck cannot load a geology map yet, so it cannot rank the licence before the soil. Until it can, sample the whole licence." }
             }
@@ -822,7 +822,15 @@ mod tests {
     /// J2: before any soil, the map layers alone pick the first 30% to sample.
     #[test]
     fn the_desk_study_ranks_the_licence_on_the_map_alone() {
-        let p = Project::demo();
+        // The sample district has no reserve; take the first district with one.
+        let seed = (1..)
+            .find(|&s| {
+                !mine_deck_engines::district::District::new(s)
+                    .reserve
+                    .is_empty()
+            })
+            .expect("a district with a reserve");
+        let p = crate::sample::project(seed).0;
         let map = p.district.as_ref().expect("a map");
         let open: Vec<usize> = (0..GRID.len())
             .filter(|&c| {
@@ -830,6 +838,7 @@ mod tests {
                 !map.in_reserve(x, y)
             })
             .collect();
+        assert!(open.len() < GRID.len(), "the district has a reserve");
         // With the reserve layers live, its ground could rank high; it is still out.
         let s = Settings::from(&HashMap::from([("nogo".to_string(), "off".to_string())]));
         let d = desk(&p, &s).expect("the sample has a map");
@@ -853,7 +862,7 @@ mod tests {
             .filter(|&&c| !d.area[c])
             .all(|&c| d.score[c] <= low));
         // The soil does not move it.
-        let mut q = Project::demo();
+        let mut q = crate::sample::project(seed).0;
         q.tables.retain(|t| t.name != "soil");
         assert_eq!(desk(&q, &s).expect("a map").area, d.area);
         // Closer to a shear scores higher, all else equal.

@@ -1,1 +1,31 @@
-{"preregistration_hash": "dd83b602c36b3772"}
+{
+  "all": 1574.0,
+  "barren": 108,
+  "capture": {
+    "hi": 0.93,
+    "lo": 0.874,
+    "mean": 0.904
+  },
+  "capture_no_mag": {
+    "hi": 0.887,
+    "lo": 0.828,
+    "mean": 0.858
+  },
+  "districts": 200,
+  "half": {
+    "hi": 0.989,
+    "k": 89,
+    "lo": 0.908,
+    "n": 92
+  },
+  "meaning": "The desk area is 30% of the licence and holds 90% of the gold ground, at about a third of the soil samples (472 against 1,574). It misses all of it in 1 district of 92. Most of that comes from the shears: without the magnetics the area still holds 86%. But in these districts every shoot sits on a mapped shear, so H17 shows the desk study follows the map well, not that a real licence's gold follows its mapped shears. On a real licence the map misses shears and the gold can sit off them, so the soil should still test a few lines outside the area.",
+  "none": {
+    "hi": 0.059,
+    "k": 1,
+    "lo": 0.002,
+    "n": 92
+  },
+  "preregistration_hash": "dd83b602c36b3772",
+  "samples": 472.0,
+  "used": 92
+}

@@ -143,6 +143,11 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **Gate:** the company approves the recon plan.
 - **How we know:** on the sample district, the desk score puts the hidden deposit in its top
   fraction, or it does not.
+- **Done (gold):** the Discovery page ranks the licence on shears, rock and magnetics, and sends
+  the first soil to the top 30%. H17: that area holds 90% of the gold ground on 92 sample
+  districts (86% without magnetics), with about a third of the samples. Every shoot there sits on
+  a mapped shear, so this is an upper bound. Not done: imagery scars (E31), old workings, a sample
+  cost, the REE desk study, and a geology map import for a company's own licence.
 - **Limits:** canopy and cloud limit imagery. The price of JMG data is unknown.
 
 ### J3 · Reconnaissance sampling

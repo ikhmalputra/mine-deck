@@ -1,6 +1,7 @@
 # J2.2 · The desk study inside the licence, and H17: plan
 
-Status: plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built, 14 December 2026. The field plan CSV is not limited to the area: that CSV is for
+step 1's spot, not for the licence grid.
 
 ## The gap
 

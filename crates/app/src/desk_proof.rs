@@ -32,7 +32,7 @@ pub fn page() -> Markup {
                 tr { td { "… with the magnetics left out" } td.n { (range(&r["capture_no_mag"])) } }
                 tr { td { "Districts where the area holds at least half the gold ground" } td.n { (band(&r["half"])) } }
                 tr { td { "… none of it" } td.n { (band(&r["none"])) } }
-                tr { td { "Soil samples: the desk area, the whole licence (mean)" } td.n { (r["samples"]) ", " (r["all"]) } }
+                tr { td { "Soil samples: the desk area, the whole licence (mean)" } td.n { (format!("{:.0}, {:.0}", r["samples"].as_f64().unwrap_or(0.0), r["all"].as_f64().unwrap_or(0.0))) } }
                 tr { td { "Districts with no gold, where the soil still has to go to find that out" } td.n { (r["barren"]) } }
             } }
             p { b { "What it means: " } (text(&r["meaning"])) }
@@ -186,6 +186,15 @@ pub mod score {
         let [c, m] = g.capture.expect("the sample district holds gold");
         assert!((0.0..=1.0).contains(&c) && (0.0..=1.0).contains(&m));
         assert!(g.samples < g.all);
+    }
+
+    #[test]
+    fn the_page_shows_the_pinned_result() {
+        let h = page().into_string();
+        assert!(
+            h.contains("90% (87% to 93%)") && h.contains("89 of 92") && h.contains("472, 1574"),
+            "the pinned result"
+        );
     }
 
     #[test]
