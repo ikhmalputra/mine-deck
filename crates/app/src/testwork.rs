@@ -499,6 +499,27 @@ mod tests {
     }
 
     #[test]
+    fn another_route_is_priced_as_if_step_4_had_picked_it() {
+        // The planner moves the chosen plant's costs to each other route; that
+        // must land where pricing that route from the start lands.
+        let p = Project::demo();
+        let (g, gs) = journey::valued_route_with(&p, settings(&p, &[]));
+        let (f, fs) =
+            journey::valued_route_with(&p, settings(&p, &[("nocn", "on"), ("sulph", "80")]));
+        let (g, f) = (g.expect("a route").route, f.expect("a route").route);
+        assert_ne!(g.key, f.key);
+        let mut moved = gs.clone();
+        journey::reprice(&mut moved, &g, &f);
+        for (a, b) in [
+            (moved.payable, fs.payable),
+            (moved.opex_t, fs.opex_t),
+            (moved.capex_m, fs.capex_m),
+        ] {
+            assert!((a - b).abs() < 1e-9 * b.abs().max(1.0), "{a} vs {b}");
+        }
+    }
+
+    #[test]
     fn more_samples_are_never_worth_less_nor_more_than_knowing() {
         let p = Project::demo();
         let plan = plan(&p, &settings(&p, &[])).expect("a plan");
