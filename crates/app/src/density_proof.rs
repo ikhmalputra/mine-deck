@@ -69,6 +69,7 @@ pub mod score {
     use crate::sample::score::{band, round, SEEDS};
     use mine_deck_engines::district::District;
     use mine_deck_engines::economics::percentile;
+    use mine_deck_engines::estimate::Blocks;
     use serde_json::json;
     use std::collections::HashMap;
 
@@ -82,38 +83,42 @@ pub mod score {
         pub truth: f64,
     }
 
-    /// True gold at or above the cut-off in the estimated blocks, each of its
-    /// 4 × 4 × 2 points at its own ore type's true density.
+    /// Block `n`'s true mean grade over its 4 × 4 × 2 points, and its true
+    /// gold, g, each point at its own ore type's true density.
+    pub(crate) fn block(d: &District, b: &Blocks, n: usize) -> (f64, f64) {
+        let (cx, cy, cz) = b.centre(n);
+        let (mut sum, mut gold) = (0.0, 0.0);
+        for k in 0..2 {
+            for j in 0..4 {
+                for i in 0..4 {
+                    let x = cx + b.dx * ((f64::from(i) + 0.5) / 4.0 - 0.5);
+                    let y = cy + b.dy * ((f64::from(j) + 0.5) / 4.0 - 0.5);
+                    let below = d.surface(x, y) - (cz + b.dz * ((f64::from(k) + 0.5) / 2.0 - 0.5));
+                    let g = d.grade(x, y, below);
+                    sum += g;
+                    gold += g * d.density[d.ore_type(x, y, below)];
+                }
+            }
+        }
+        (sum / 32.0, gold * b.volume() / 32.0)
+    }
+
+    /// True gold at or above the cut-off in the estimated blocks.
     pub(crate) fn truth(d: &District, m: &Model) -> f64 {
-        let b = &m.blocks;
         let mut metal = 0.0;
         for (n, g) in m.grades.iter().enumerate() {
             if g.is_none() {
                 continue;
             }
-            let (cx, cy, cz) = b.centre(n);
-            let (mut sum, mut gold) = (0.0, 0.0);
-            for k in 0..2 {
-                for j in 0..4 {
-                    for i in 0..4 {
-                        let x = cx + b.dx * ((f64::from(i) + 0.5) / 4.0 - 0.5);
-                        let y = cy + b.dy * ((f64::from(j) + 0.5) / 4.0 - 0.5);
-                        let below =
-                            d.surface(x, y) - (cz + b.dz * ((f64::from(k) + 0.5) / 2.0 - 0.5));
-                        let g = d.grade(x, y, below);
-                        sum += g;
-                        gold += g * d.density[d.ore_type(x, y, below)];
-                    }
-                }
-            }
-            if sum / 32.0 >= CUTOFF {
-                metal += gold * b.volume() / 32.0;
+            let (mean, gold) = block(d, &m.blocks, n);
+            if mean >= CUTOFF {
+                metal += gold;
             }
         }
         metal
     }
 
-    fn range(m: &Model) -> [f64; 3] {
+    pub(crate) fn range(m: &Model) -> [f64; 3] {
         let s = Settings::from(&HashMap::new());
         let mut v: Vec<f64> = realisations(m, CUTOFF, s.density, s.density_sd, s.volume_sd)
             .iter()
@@ -146,7 +151,7 @@ pub mod score {
         })
     }
 
-    fn median(mut xs: Vec<f64>) -> f64 {
+    pub(crate) fn median(mut xs: Vec<f64>) -> f64 {
         xs.sort_by(f64::total_cmp);
         if xs.is_empty() {
             0.0

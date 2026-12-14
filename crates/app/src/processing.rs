@@ -577,6 +577,7 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                         }
                         div.row style="margin-bottom:8px" {
                             label.pick { input type="radio" name="est" value="vein" checked[s.method == Method::Vein]; span { "Vein domain" } }
+                            label.pick { input type="radio" name="est" value="zoned" checked[s.method == Method::Zoned]; span { "Vein domain by zone" } }
                             label.pick { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriged" } }
                             label.pick { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                         }

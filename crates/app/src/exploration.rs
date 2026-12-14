@@ -422,6 +422,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("cutoff", "Lowest grade", s.cutoff, 0.2, 3.0, 0.1, "g/t"))
                         div.chips {
                             label title="Kriging that estimates the vein and the rock around it apart (E42)" { input type="radio" name="est" value="vein" checked[s.method == Method::Vein]; span { "Vein domain" } }
+                            label title="The vein domain within each weathering zone: a block takes grade only from samples in its own zone (E42)" { input type="radio" name="est" value="zoned" checked[s.method == Method::Zoned]; span { "Vein domain by zone" } }
                             label title="Ordinary block kriging without a vein domain, kept for comparison" { input type="radio" name="est" value="ok" checked[s.method == Method::Kriging]; span { "Kriging" } }
                             label title="Inverse distance, a simpler estimate kept for comparison" { input type="radio" name="est" value="idw" checked[s.method == Method::Idw]; span { "Inverse distance" } }
                         }
@@ -545,7 +546,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         tr { td { "Nugget" } td.n { (format!("{:.3}", v.nugget)) } td.n.muted { (format!("{:.0}% of the sill", v.nugget / (v.nugget + v.sill).max(1e-12) * 100.0)) } }
                         tr { td { "Sill (nugget + spherical)" } td.n { (format!("{:.3}", v.nugget + v.sill)) } td.n.muted { (format!("composite variance {:.3}", variance_of(&m.composite_grades))) } }
                     } }
-                    @if m.method == Method::Vein {
+                    @if matches!(m.method, Method::Vein | Method::Zoned) {
                         p.small { (vein_note(&m)) " " a href="/engines/vein" { "How well it works (H14)" } }
                     }
                     h3 { "Cross-validation: each hole estimated without itself" }
@@ -658,8 +659,13 @@ fn vein_note(m: &Model) -> String {
         Some(c) => format!("vein composites are capped at {c:.2} g/t, their 97.5th percentile."),
         None => "none: the vein composites are too few or not skewed enough to need one.".into(),
     };
+    let zones = if m.zones.is_empty() {
+        String::new()
+    } else {
+        format!(" Each weathering zone is estimated apart: {}. A block takes grade only from samples in its own zone.", m.zones.join(", "))
+    };
     format!(
-        "Vein domain (E42): composites at or above {:.2} g/t are vein. The vein fills {:.0}% of the estimated rock; each block mixes the vein's grade and the grade of the rock around it by the vein's share of the block. Top-cut: {cap}",
+        "Vein domain (E42): composites at or above {:.2} g/t are vein. The vein fills {:.0}% of the estimated rock; each block mixes the vein's grade and the grade of the rock around it by the vein's share of the block. Top-cut: {cap}{zones}",
         crate::project::VEIN_G_T,
         mean * 100.0
     )
@@ -1019,6 +1025,13 @@ mod tests {
         assert!(h.contains("By search pass"));
         let ok = page(&p, &q(&[("est", "ok")])).into_string();
         assert!(ok.contains(r#"value="ok" checked"#) && !ok.contains("Vein domain (E42)"));
+        // The zoned vein domain is a choice, and says which zones it kept apart.
+        let z = page(&p, &q(&[("est", "zoned")])).into_string();
+        assert!(
+            z.contains(r#"value="zoned" checked"#),
+            "the choice is offered"
+        );
+        assert!(z.contains("Vein domain (E42)") && z.contains("estimated apart: FR, OX, TR"));
     }
 
     #[test]

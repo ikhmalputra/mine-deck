@@ -48,6 +48,9 @@ pub enum Method {
     /// its own indicator variogram, then the vein and the rock around it
     /// each from their own composites.
     Vein,
+    /// The vein domain within each weathering zone (E42): each zone's blocks
+    /// from that zone's composites only, a hard boundary at each zone's edge.
+    Zoned,
 }
 
 impl Method {
@@ -56,6 +59,7 @@ impl Method {
         match v.map(String::as_str) {
             Some("idw") => Method::Idw,
             Some("ok") => Method::Kriging,
+            Some("zoned") => Method::Zoned,
             // The default since H14: it beat kriging on the sample districts.
             _ => Method::Vein,
         }
@@ -67,6 +71,7 @@ impl Method {
             Method::Idw => "inverse distance",
             Method::Kriging => "ordinary kriging",
             Method::Vein => "kriging in a vein domain",
+            Method::Zoned => "kriging in a vein domain within each weathering zone",
         }
     }
 }
@@ -115,6 +120,8 @@ pub struct Model {
     pub share: Vec<Option<f64>>,
     /// The top-cut on vein composites, g/t, when one applies (vein domain only).
     pub cap: Option<f64>,
+    /// The weathering zones estimated apart (the zoned method with domain codes only).
+    pub zones: Vec<String>,
     /// Density by domain from the `density` table (J6.5); None: one density.
     pub density: Option<DensityByDomain>,
 }
@@ -506,6 +513,53 @@ impl Project {
     }
 }
 
+/// The assays' domain codes, sorted, and each block's code: the nearest
+/// hole's interval at the block's height. None without domain codes.
+pub(crate) fn zones(d: &Drilling, b: &Blocks) -> Option<(Vec<String>, Vec<usize>)> {
+    let mut codes: Vec<String> = d
+        .holes
+        .iter()
+        .flat_map(|h| h.intervals.iter().map(|i| i.domain.clone()))
+        .filter(|c| !c.is_empty())
+        .collect();
+    codes.sort();
+    codes.dedup();
+    if codes.is_empty() {
+        return None;
+    }
+    let at = |c: &str| codes.iter().position(|x| x == c);
+    // Each hole's domained intervals by height: (elevation of the middle, domain).
+    let marks: Vec<(Xyz, Vec<(f64, usize)>)> = d
+        .holes
+        .iter()
+        .map(|h| {
+            let m = h
+                .intervals
+                .iter()
+                .filter_map(|i| Some((h.hole.at((i.from + i.to) / 2.0).z, at(&i.domain)?)))
+                .collect();
+            (h.collar, m)
+        })
+        .filter(|(_, m): &(Xyz, Vec<(f64, usize)>)| !m.is_empty())
+        .collect();
+    // shortcut: the nearest collar in plan, then that hole's interval nearest in height; angled holes drift from their collar, so upgrade to the nearest interval in 3D if domains look patchy.
+    let of_block: Vec<usize> = (0..b.len())
+        .map(|k| {
+            let (x, y, z) = b.centre(k);
+            let near = marks.iter().min_by(|a, c| {
+                let d2 = |p: &Xyz| (p.x - x).powi(2) + (p.y - y).powi(2);
+                d2(&a.0).total_cmp(&d2(&c.0))
+            });
+            near.and_then(|(_, m)| {
+                m.iter()
+                    .min_by(|a, c| (a.0 - z).abs().total_cmp(&(c.0 - z).abs()))
+            })
+            .map_or(0, |&(_, k)| k)
+        })
+        .collect();
+    Some((codes, of_block))
+}
+
 impl Project {
     /// J6.5: each domain's density from the `density` table (hole_id, from,
     /// to, density), and each block's domain. None without that table or
@@ -518,17 +572,7 @@ impl Project {
             t.col("to")?,
             t.col("density")?,
         );
-        let mut codes: Vec<String> = d
-            .holes
-            .iter()
-            .flat_map(|h| h.intervals.iter().map(|i| i.domain.clone()))
-            .filter(|c| !c.is_empty())
-            .collect();
-        codes.sort();
-        codes.dedup();
-        if codes.is_empty() {
-            return None;
-        }
+        let (codes, of_block) = zones(d, b)?;
         let at = |c: &str| codes.iter().position(|x| x == c);
         let mut pieces: Vec<Vec<f64>> = vec![Vec::new(); codes.len()];
         for r in &t.rows {
@@ -559,35 +603,6 @@ impl Project {
                     };
                     (mean, sd / n.sqrt())
                 })
-            })
-            .collect();
-        // Each hole's domained intervals by height: (elevation of the middle, domain).
-        let marks: Vec<(Xyz, Vec<(f64, usize)>)> = d
-            .holes
-            .iter()
-            .map(|h| {
-                let m = h
-                    .intervals
-                    .iter()
-                    .filter_map(|i| Some((h.hole.at((i.from + i.to) / 2.0).z, at(&i.domain)?)))
-                    .collect();
-                (h.collar, m)
-            })
-            .filter(|(_, m): &(Xyz, Vec<(f64, usize)>)| !m.is_empty())
-            .collect();
-        // shortcut: the nearest collar in plan, then that hole's interval nearest in height; angled holes drift from their collar, so upgrade to the nearest interval in 3D if domains look patchy.
-        let of_block = (0..b.len())
-            .map(|k| {
-                let (x, y, z) = b.centre(k);
-                let near = marks.iter().min_by(|a, c| {
-                    let d2 = |p: &Xyz| (p.x - x).powi(2) + (p.y - y).powi(2);
-                    d2(&a.0).total_cmp(&d2(&c.0))
-                });
-                near.and_then(|(_, m)| {
-                    m.iter()
-                        .min_by(|a, c| (a.0 - z).abs().total_cmp(&(c.0 - z).abs()))
-                })
-                .map_or(0, |&(_, k)| k)
             })
             .collect();
         Some(DensityByDomain {
@@ -638,10 +653,19 @@ pub fn top_cut(grades: &[f64]) -> Option<f64> {
 pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap: bool) -> Model {
     let mut composites = Vec::new();
     let mut hole_of = Vec::new();
+    let mut zone_of: Vec<&str> = Vec::new();
     for (hi, h) in d.holes.iter().enumerate() {
         if let Ok(cs) = composite(&h.intervals, COMPOSITE_M) {
             for c in cs.iter().filter(|c| c.sampled > 0.5) {
-                let p = h.hole.at((c.from + c.to) / 2.0);
+                let mid = (c.from + c.to) / 2.0;
+                let p = h.hole.at(mid);
+                // shortcut: a composite across a zone boundary takes its middle's zone; split composites at boundaries if contacts look smeared.
+                zone_of.push(
+                    h.intervals
+                        .iter()
+                        .find(|i| i.from <= mid && mid < i.to)
+                        .map_or("", |i| i.domain.as_str()),
+                );
                 hole_of.push(hi);
                 composites.push(Point {
                     x: p.x,
@@ -713,7 +737,7 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
     let variogram = fixed.unwrap_or(aniso.model);
     let search = krige_search(&variogram);
     let (xval_ok, xval_idw) = cross_validate(&composites, &hole_of, &variogram, search);
-    let (mut share, mut top) = (vec![None; blocks.len()], None);
+    let (mut share, mut top, mut zone_codes) = (vec![None; blocks.len()], None, Vec::new());
     let (grades, variance, pass, support) = match method {
         Method::Idw => (
             idw,
@@ -722,19 +746,60 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
             vec![None; blocks.len()],
         ),
         Method::Kriging => krige(&blocks, &composites, &hole_of, &variogram, &idw, search),
-        Method::Vein => {
-            let ok = krige(&blocks, &composites, &hole_of, &variogram, &idw, search);
-            let v = vein(
-                &blocks,
-                &composites,
-                &hole_of,
-                &variogram,
-                &ok.0,
-                search,
-                cap,
-            );
-            (share, top) = (v.1, v.2);
-            (v.0, ok.1, ok.2, ok.3)
+        Method::Vein | Method::Zoned => {
+            // The indicator variogram and the top-cut come from every composite, so a thin zone needs no fit of its own.
+            let (mi, cut) = vein_fit(&composites, cap);
+            top = cut;
+            let zoned = (method == Method::Zoned)
+                .then(|| zones(d, &blocks))
+                .flatten();
+            match zoned {
+                None => {
+                    let ok = krige(&blocks, &composites, &hole_of, &variogram, &idw, search);
+                    let v = vein(
+                        &blocks,
+                        &composites,
+                        &hole_of,
+                        &variogram,
+                        &mi,
+                        &ok.0,
+                        search,
+                        top,
+                    );
+                    share = v.1;
+                    (v.0, ok.1, ok.2, ok.3)
+                }
+                Some((codes, zone)) => {
+                    zone_codes.clone_from(&codes);
+                    let mut out = (
+                        vec![None; blocks.len()],
+                        vec![None; blocks.len()],
+                        vec![0; blocks.len()],
+                        vec![None; blocks.len()],
+                    );
+                    for (k, code) in codes.iter().enumerate() {
+                        let (pts, holes): (Vec<Point>, Vec<usize>) = composites
+                            .iter()
+                            .zip(&hole_of)
+                            .zip(&zone_of)
+                            .filter(|(_, z)| **z == code.as_str())
+                            .map(|((p, h), _)| (*p, *h))
+                            .unzip();
+                        // The zone's own inverse distance, so a block kriging cannot reach falls back within its zone.
+                        let own = estimate::idw(&blocks, &pts, &IDW, surface);
+                        let foot: Vec<Option<f64>> = (0..blocks.len())
+                            .map(|n| own[n].filter(|_| zone[n] == k))
+                            .collect();
+                        let ok = krige(&blocks, &pts, &holes, &variogram, &foot, search);
+                        let v = vein(&blocks, &pts, &holes, &variogram, &mi, &ok.0, search, top);
+                        for n in (0..blocks.len()).filter(|&n| foot[n].is_some()) {
+                            (out.0[n], out.1[n], out.2[n], out.3[n], share[n]) =
+                                (v.0[n], ok.1[n], ok.2[n], ok.3[n], v.1[n]);
+                        }
+                    }
+                    out
+                }
+            }
         }
     };
     Model {
@@ -752,6 +817,7 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
         support,
         share,
         cap: top,
+        zones: zone_codes,
         density: None,
     }
 }
@@ -760,15 +826,37 @@ pub(crate) fn build(d: &Drilling, method: Method, fixed: Option<Variogram>, cap:
 /// (1 − share) × grade of the rock around it. Blocks kriging left alone stay
 /// so; the search pass, variance and support stay kriging's, so the
 /// classes do not move. Returns grades, shares and the top-cut.
+/// The vein domain's indicator variogram, and its top-cut when `cap` is on.
+fn vein_fit(pts: &[Point], cap: bool) -> (Variogram, Option<f64>) {
+    let ind: Vec<Point> = pts
+        .iter()
+        .map(|p| Point {
+            grade: if p.grade >= VEIN_G_T { 1.0 } else { 0.0 },
+            ..*p
+        })
+        .collect();
+    let vein: Vec<f64> = pts
+        .iter()
+        .map(|p| p.grade)
+        .filter(|&g| g >= VEIN_G_T)
+        .collect();
+    (
+        kriging::fit_anisotropic(&ind, LAG, N_LAGS).model,
+        if cap { top_cut(&vein) } else { None },
+    )
+}
+
+#[allow(clippy::too_many_arguments)]
 fn vein(
     blocks: &Blocks,
     pts: &[Point],
     hole_of: &[usize],
     m: &Variogram,
+    mi: &Variogram,
     ok: &[Option<f64>],
     radius: f64,
-    cap: bool,
-) -> (Vec<Option<f64>>, Vec<Option<f64>>, Option<f64>) {
+    top: Option<f64>,
+) -> (Vec<Option<f64>>, Vec<Option<f64>>) {
     let flag = |p: &Point| p.grade >= VEIN_G_T;
     let ind: Vec<Point> = pts
         .iter()
@@ -777,8 +865,7 @@ fn vein(
             ..*p
         })
         .collect();
-    let mi = kriging::fit_anisotropic(&ind, LAG, N_LAGS).model;
-    let (share, _, sp, _) = krige(blocks, &ind, hole_of, &mi, ok, krige_search(&mi));
+    let (share, _, sp, _) = krige(blocks, &ind, hole_of, mi, ok, krige_search(mi));
     let part = |inside: bool| -> (Vec<Point>, Vec<usize>) {
         pts.iter()
             .zip(hole_of)
@@ -788,11 +875,6 @@ fn vein(
     };
     let (mut vp, vh) = part(true);
     let (rp, rh) = part(false);
-    let top = if cap {
-        top_cut(&vp.iter().map(|p| p.grade).collect::<Vec<_>>())
-    } else {
-        None
-    };
     if let Some(c) = top {
         vp.iter_mut().for_each(|p| p.grade = p.grade.min(c));
     }
@@ -818,7 +900,7 @@ fn vein(
             grades[n] = Some(s * v + (1.0 - s) * r);
         }
     }
-    (grades, shares, top)
+    (grades, shares)
 }
 
 /// Kriging search radius in anisotropic distance: the ellipsoid holds the
@@ -1343,7 +1425,8 @@ mod vein_tests {
     ) -> (Vec<f64>, Vec<f64>, Option<f64>) {
         let m = kriging::fit_anisotropic(pts, LAG, N_LAGS).model;
         let ok = vec![Some(0.0); b.len()];
-        let (g, s, top) = vein(b, pts, hole, &m, &ok, krige_search(&m), cap);
+        let (mi, top) = vein_fit(pts, cap);
+        let (g, s) = vein(b, pts, hole, &m, &mi, &ok, krige_search(&m), top);
         (
             g.into_iter().flatten().collect(),
             s.into_iter().flatten().collect(),
@@ -1445,6 +1528,57 @@ mod vein_tests {
 #[cfg(test)]
 mod density_tests {
     use super::*;
+
+    /// E42 by weathering zone: a hard boundary. Fresh rock's vein grades do
+    /// not reach an oxide block in the zoned method; they do in the vein domain.
+    #[test]
+    fn the_zoned_vein_domain_keeps_each_zone_to_its_own_samples() {
+        let p = Project::demo();
+        let d = p.drilling();
+        let v = p.model().variogram;
+        // Double fresh rock's vein grades: the indicators do not move, and the variogram is fixed.
+        let mut richer = p.drilling();
+        for h in &mut richer.holes {
+            for i in h
+                .intervals
+                .iter_mut()
+                .filter(|i| i.domain == "FR" && i.grade >= VEIN_G_T)
+            {
+                i.grade *= 2.0;
+            }
+        }
+        let (codes, zone) =
+            zones(&d, &build(&d, Method::Zoned, Some(v), false).blocks).expect("zones");
+        let ox = codes.iter().position(|c| c == "OX").expect("oxide");
+        let moved = |method: Method| {
+            let (a, b) = (
+                build(&d, method, Some(v), false),
+                build(&richer, method, Some(v), false),
+            );
+            (0..a.blocks.len())
+                .filter(|&n| zone[n] == ox && a.grades[n].is_some())
+                .filter(|&n| (a.grades[n].unwrap() - b.grades[n].unwrap_or(0.0)).abs() > 1e-9)
+                .count()
+        };
+        assert!(
+            moved(Method::Vein) > 0,
+            "the vein domain carries fresh grade into oxide blocks"
+        );
+        assert_eq!(moved(Method::Zoned), 0);
+    }
+
+    /// Without domain codes the zoned method is the vein domain.
+    #[test]
+    fn without_domain_codes_the_zoned_method_is_the_vein_domain() {
+        let mut d = Project::demo().drilling();
+        for h in &mut d.holes {
+            h.intervals.iter_mut().for_each(|i| i.domain.clear());
+        }
+        assert_eq!(
+            build(&d, Method::Zoned, None, true).grades,
+            build(&d, Method::Vein, None, true).grades
+        );
+    }
 
     /// J6.5: core pieces give each domain its density, and each block takes
     /// the domain of the nearest hole's interval at its height.
