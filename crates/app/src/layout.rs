@@ -32,6 +32,8 @@ pub fn page(nav: Nav, title: &str, project: &str, demo: bool, body: Markup) -> M
                 meta charset="utf-8";
                 meta name="viewport" content="width=device-width, initial-scale=1";
                 title { (title) " · Mine Deck" }
+                // An empty icon: no /favicon.ico request, no 404. The redesign picks the mark.
+                link rel="icon" href="data:,";
                 style { (PreEscaped(CSS)) }
             }
             body {
@@ -326,6 +328,14 @@ const JS: &str = r#"
 
 #[cfg(test)]
 mod tests {
+    /// Every page names its own icon, so the browser does not ask for a
+    /// /favicon.ico the server does not have and log a 404 on every page.
+    #[test]
+    fn every_page_names_its_icon() {
+        let h = super::page(super::Nav::Engines, "T", "x", false, maud::html! {}).into_string();
+        assert!(h.contains(r#"<link rel="icon" href="data:,">"#), "{h:.400}");
+    }
+
     #[test]
     fn a_slider_sentence_is_not_overwritten_by_its_number() {
         // An output with an id holds a sentence that its screen's own script writes.
