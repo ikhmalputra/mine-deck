@@ -58,6 +58,7 @@ mod sx_proof_page;
 mod testwork;
 mod testwork_proof;
 mod vein;
+mod zoned_proof;
 
 use std::collections::HashMap;
 use std::sync::{Arc, RwLock};
@@ -213,6 +214,18 @@ async fn density_proof() -> Html<String> {
         "How we know",
         false,
         density_proof::page(),
+    );
+    Html(page.into_string())
+}
+
+async fn zoned_proof() -> Html<String> {
+    // Simulated licences: no banner, as for H8.
+    let page = layout::page(
+        Nav::Engines,
+        "Zones",
+        "How we know",
+        false,
+        zoned_proof::page(),
     );
     Html(page.into_string())
 }
@@ -795,6 +808,7 @@ fn app(state: Shared) -> Router {
         .route("/engines/test-work", get(testwork_proof))
         .route("/engines/desk-study", get(desk_proof))
         .route("/engines/density", get(density_proof))
+        .route("/engines/zoned", get(zoned_proof))
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))

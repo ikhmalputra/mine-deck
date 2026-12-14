@@ -254,6 +254,7 @@ fn every_page_loads_for_a_new_company_and_on_the_sample() {
         "/engines/test-work",
         "/engines/desk-study",
         "/engines/density",
+        "/engines/zoned",
         "/field-plan.csv?c=gold",
         "/field-plan.gpx?c=ree",
         "/discovery",

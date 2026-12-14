@@ -171,6 +171,7 @@ pub fn engines() -> Markup {
                         p.small { a href="/engines/vein" { "Proof H14 · The vein domain →" } " Does estimating the vein apart make the ounces more accurate?" }
                         p.small { a href="/engines/angled-holes" { "Proof H15 · Infill holes across the vein →" } " Do angled infill holes stop making the ounces worse?" }
                         p.small { a href="/engines/density" { "Proof H18 · Density by weathering zone →" } " Does weighing core pieces make the range of gold hold the truth?" }
+                        p.small { a href="/engines/zoned" { "Proof H19 · The vein domain by weathering zone →" } " Does estimating each zone from its own samples stop the false oxide gold?" }
                     }
                     @if c == "Processing" {
                         p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }

@@ -1,0 +1,26 @@
+{
+  "proof": "H19 · The vein domain within each weathering zone (E42), version 1: does estimating each weathering zone from its own composites stop the false gold in oxide rock, without losing the true gold? Scored on the districts of H18 (docs/Grade by weathering zone plan.md)",
+  "frozen_on": "2026-12-14",
+  "frozen_at_commit": "27a4dc3",
+  "seen_before_freeze": "The H8 to H18 pre-registrations and results. A check after H18 on its 87 districts, with the plain vein domain only: the model's gold divided by the true gold is 2.56 in oxide, 1.20 in transition and 0.98 in fresh, and 2,171 of 2,677 false oxide ore blocks lie above every shoot's top. On the sample district (seed 2) only: that fresh rock's vein grades do not reach an oxide block in the zoned method. Before the freeze, the scorer ran once on all 200 districts inside a run of every replay test; that output was filtered to the failing line, so no number of it was seen.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8, each with H8's holes and H18's core density table (one piece in ten)",
+  "used": "H18's rule: districts with at least 3 holes whose plain vein domain model holds true gold at or above 0.5 g/t under H18's truth",
+  "arms": {
+    "vein": "The Exploration page's model with the plain vein domain (est=vein), its density by weathering zone from the core pieces, and 500 realisations at the page's defaults",
+    "zoned": "The same with the vein domain within each weathering zone (est=zoned): each zone's blocks are kriged, and fall back to inverse distance, from that zone's composites only. The variograms and the top-cut come from all composites"
+  },
+  "blocks": "Both arms are scored on the vein arm's estimated blocks. A block the zoned arm leaves unestimated holds no gold in that arm",
+  "truth": "H18's: a block is ore when the mean of the district's grade at 4 x 4 x 2 points in it is at or above 0.5 g/t, and its gold is the sum over those points of grade x one 32nd of the block's volume x the true density of that point's ore type",
+  "zone_of_a_block": "The true ore type at the block's centre (District::ore_type)",
+  "report": {
+    "ratio_<arm>_<zone>": "For each arm and each zone (oxide, transition, fresh), pooled over used districts: the sum of the model's gold in blocks it estimates at or above 0.5 g/t (grade x volume x the deck's block density) divided by the sum of true gold in true ore blocks. Oxide is the headline",
+    "covered_<arm>": "Used districts where the P10 to P90 range of contained gold holds the total true gold, with a Wilson 95% band",
+    "error_<arm>, bias_<arm>": "Median over used districts of |P50 - truth| / truth and of (P50 - truth) / truth"
+  },
+  "shared_with_the_deck": [
+    "The zone codes: the assays' domain codes come from the same depth of weathering as the truth, so the deck knows each interval's zone without error. A real logging of the base of oxidation has errors",
+    "The sample's ore shoots start at depths that do not depend on the weathering, so a zone boundary is not where the gold stops. A zoned arm that helps does so because the samples above a shoot are oxide, not because the truth was cut at the boundary",
+    "Oxide rock holds 80% of the grade of the rock below it in the truth (District::grade), a step at the boundary that the zoned arm can see and the vein arm smooths"
+  ]
+}

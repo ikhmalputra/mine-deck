@@ -77,3 +77,4 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | H16 | The test-work planner's leaches against none and a fixed rule on the 200 sample districts | `/engines/test-work` | `Lab tests: does the planner pick the right ones` | real |
 | H17 | The desk study's area against the hidden gold on the 200 sample districts | `/engines/desk-study` | `The desk study: does the map point at the gold` | real |
 | H18 | Density by weathering zone against one density on the 200 sample districts | `/engines/density` | `Density by weathering zone: does the range hold the gold` | real |
+| H19 | The vein domain by weathering zone against the plain vein domain on H18's districts | `/engines/zoned` | `The vein domain by weathering zone: does the oxide gold come right` | real |
