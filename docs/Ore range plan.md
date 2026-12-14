@@ -1,6 +1,8 @@
 # The ore unknowns in step 5's range: plan
 
-Status: plan, 14 December 2026. Waiting for Ikhmal's OK. No code is changed.
+Status: built 14 December 2026, with Ikhmal's OK. After the step 4 grade fix, the sample reads
+59% and a middle case of US$12.2m. The pack's and the infill card's drilling values use the same
+futures as step 5.
 
 ## The problem
 

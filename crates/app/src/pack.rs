@@ -70,9 +70,9 @@ pub fn risks(p: &Project, steps: &[Step]) -> Vec<String> {
 /// The next stage for gold: what more drilling is worth against its cost.
 fn next_stage(p: &Project) -> Option<String> {
     let (chosen, gs) = journey::valued_route(p);
-    chosen?;
+    let chosen = chosen?;
     let o = processing::run(p, &gs).ok()?;
-    let d = journey::drilling(p, &gs, &o.npvs)?;
+    let d = journey::drilling(p, &gs, &journey::ore_npvs(p, &gs, &chosen.route, &o))?;
     Some(format!(
         "Perfect knowledge of the deposit would be worth at most {}. {:.0} more holes of {:.0} m would add about {} of value, against a cost of {}.",
         processing::money(d.evpi),
@@ -239,6 +239,21 @@ mod tests {
         assert!(
             h.contains("Perfect knowledge of the deposit"),
             "the next stage is valued"
+        );
+        // The pack values drilling on step 5's futures, so both give one figure.
+        let (v, gs) = journey::valued_route(&p);
+        let o = processing::run(&p, &gs).unwrap();
+        let npvs = journey::ore_npvs(&p, &gs, &v.unwrap().route, &o);
+        let d = journey::drilling(&p, &gs, &npvs).unwrap();
+        let worth = format!(
+            "would add about {} of value",
+            processing::money(d.evsi.value)
+        );
+        assert!(h.contains(&worth), "pack lacks {worth}");
+        assert!(
+            s[4].answer.contains(&processing::money(d.evsi.value)),
+            "{}",
+            s[4].answer
         );
         let r = html(&p, true);
         let s = journey::ree_steps(&p);

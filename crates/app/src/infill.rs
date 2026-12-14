@@ -222,11 +222,15 @@ pub(crate) fn pct(v: &Value) -> String {
 /// E7's value of the batch to the build-or-walk-away call, and its cost:
 /// journey step 5's programme with `N` holes of the batch's mean length.
 fn value(p: &Project, sites: &[Site]) -> Option<(f64, f64)> {
-    let (_, mut gs) = crate::journey::valued_route(p);
+    let (chosen, mut gs) = crate::journey::valued_route(p);
     gs.holes = N as f64;
     gs.hole_m = sites.iter().map(|s| s.length).sum::<f64>() / sites.len().max(1) as f64;
     let o = crate::processing::run(p, &gs).ok()?;
-    let d = crate::journey::drilling(p, &gs, &o.npvs)?;
+    let npvs = match chosen {
+        Some(v) => crate::journey::ore_npvs(p, &gs, &v.route, &o),
+        None => o.npvs.clone(),
+    };
+    let d = crate::journey::drilling(p, &gs, &npvs)?;
     Some((d.evsi.value, d.cost))
 }
 

@@ -281,8 +281,9 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **New:**
   - E43 test-work planner: which tests, how many samples for each domain, and what each test is
     worth for the route choice and the NPV. Gold is wired (screening): the diagnostic leach, GRG
-    and PRI tests, valued on step 5's futures. Its proof on the sample district (H16) waits for
-    true metallurgy in the district.
+    and PRI tests, valued on step 5's futures. Step 5's range draws the same ore unknowns, so the
+    call widens until the ore is tested. Its proof on the sample district (H16) waits for true
+    metallurgy in the district.
   - E44 REE leach method: in-situ, heap or tank leach, with a groundwater risk flag.
 - **Answer on screen:** "Oxide is free-milling and fresh rock is refractory. Use CIL for oxide and
   flotation for fresh. Run six more bottle rolls on fresh first, because they move the NPV most."

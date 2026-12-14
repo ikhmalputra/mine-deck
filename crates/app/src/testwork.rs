@@ -137,6 +137,8 @@ impl Row {
 pub struct Plan {
     pub rows: Vec<Row>,
     pub evpi: f64,
+    /// Step 4's route in each future, on that future's own ore: step 5's NPVs.
+    pub route_npvs: Vec<f64>,
 }
 
 impl Plan {
@@ -420,6 +422,15 @@ pub(crate) fn plan_on(
     Some(Plan {
         rows,
         evpi: voi::evpi(&values),
+        route_npvs: (0..n)
+            .map(|i| {
+                let rec = verdicts[i]
+                    .iter()
+                    .find(|v| v.route.key == chosen.key)
+                    .map_or(0.0, |v| v.recovery);
+                processing::future_npv(gs, o.futures[i], rec, o.opex_t)
+            })
+            .collect(),
     })
 }
 

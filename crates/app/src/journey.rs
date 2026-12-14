@@ -4,7 +4,11 @@
 use std::collections::HashMap;
 
 use maud::{html, Markup, PreEscaped};
-use mine_deck_engines::{economics::percentile, gold_plant::GRAMS_PER_TROY_OZ, route, voi};
+use mine_deck_engines::{
+    economics::{self, percentile},
+    gold_plant::GRAMS_PER_TROY_OZ,
+    route, voi,
+};
 use mine_deck_platform::Realisation;
 
 use crate::project::{self, Project};
@@ -682,7 +686,9 @@ pub fn steps(p: &Project) -> Vec<Step> {
     }
     let valued = ran.map(|(_, o)| o).and_then(|o| {
         let deck = processing::deck_sentence(&o);
-        o.summary.map(|s| (s, o.npvs, o.pit, deck))
+        // The futures on their own ore (E43's draws), when the planner ran.
+        let npvs = tests_plan.as_ref().map_or(o.npvs, |t| t.route_npvs.clone());
+        economics::summarise(&npvs).map(|s| (s, npvs, o.pit, deck))
     });
     let worth = match valued {
         Some((s, npvs, pit, deck)) => {
@@ -746,9 +752,14 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 source: format!(
                     "E14 and E15 pit (screening) and E24 cash flow with royalty and tax, run on every realisation of the deposit with an uncertain gold price (E23){}{}",
                     chosen.as_ref().map_or(String::new(), |v| format!(
-                        ", on step 4's route ({}, {:.0}% recovery)",
+                        ", on step 4's route ({}, {:.0}% recovery{})",
                         v.route.short,
-                        v.recovery * 100.0
+                        v.recovery * 100.0,
+                        if tests_plan.is_some() {
+                            " on the middle ore; each future draws its own sulphide share, GRG and PRI (E43)"
+                        } else {
+                            ""
+                        }
                     )),
                     d.map_or(String::new(), |d| format!(
                         "; {}: regression on the new holes' mean grade, R² {:.2}",
@@ -903,6 +914,18 @@ pub(crate) fn reprice(gs: &mut processing::Settings, from: &route::Route, to: &r
     gs.payable *= to.payability / from.payability;
     gs.opex_t += to.opex - from.opex;
     gs.capex_m += (to.capex_per_tpa - from.capex_per_tpa) * gs.plant.tonnes_per_year / 1e6;
+}
+
+/// Step 5's NPVs for `chosen` on outcome `o`: each future on its own ore
+/// (E43's draws), or with the ore fixed when there is no plan.
+pub(crate) fn ore_npvs(
+    p: &Project,
+    gs: &processing::Settings,
+    chosen: &route::Route,
+    o: &processing::Outcome,
+) -> Vec<f64> {
+    let rs = route_page::Settings::for_project(p, &p.saved("route"));
+    testwork::plan_on(p, &rs, gs, chosen, o).map_or_else(|| o.npvs.clone(), |t| t.route_npvs)
 }
 
 /// What a drilling programme is worth to the step 5 call (E7).
@@ -1616,8 +1639,9 @@ mod tests {
             (on_route - off_route).abs() > 1e6,
             "{on_route} vs {off_route}"
         );
+        // Step 5 shows the route on each future's own ore (E43's draws).
         assert!(
-            s[4].answer.contains(&processing::money(on_route)),
+            s[4].answer.contains(&processing::money(ranges(&p).1.p50)),
             "{}",
             s[4].answer
         );
@@ -1684,6 +1708,63 @@ mod tests {
             s[4].next
         );
         assert!(s[4].source.contains("E7"), "{}", s[4].source);
+    }
+
+    /// Step 5's spread with the ore fixed, and the planner's for step 4's route.
+    fn ranges(p: &Project) -> (economics::NpvSummary, economics::NpvSummary) {
+        let (v, gs) = valued_route(p);
+        let o = processing::run(p, &gs).unwrap();
+        let rs = route_page::Settings::for_project(p, &p.saved("route"));
+        let t = testwork::plan_on(p, &rs, &gs, &v.unwrap().route, &o).unwrap();
+        (
+            o.summary.unwrap(),
+            economics::summarise(&t.route_npvs).unwrap(),
+        )
+    }
+
+    #[test]
+    fn untested_ore_widens_step_5s_range_and_step_5_shows_it() {
+        let p = Project::demo();
+        let (fixed, ore) = ranges(&p);
+        assert!(
+            ore.p10 - ore.p90 > fixed.p10 - fixed.p90,
+            "{ore:?} against {fixed:?}"
+        );
+        let s = steps(&p);
+        assert!(
+            s[4].answer.contains(&processing::money(ore.p50)),
+            "{}",
+            s[4].answer
+        );
+        assert!(
+            s[4].source.contains("draws its own sulphide share"),
+            "{}",
+            s[4].source
+        );
+        assert!(
+            s[4].answer
+                .contains(&format!("{:.0}% of 500", ore.p_positive * 100.0)),
+            "{}",
+            s[4].answer
+        );
+    }
+
+    #[test]
+    fn tight_ore_tests_bring_step_5_back_to_the_fixed_ore_range() {
+        let mut p = Project::demo();
+        let mut csv =
+            String::from("sample_id,direct,preg_robbed,carbonate,sulphide,locked,grg,pri\n");
+        for i in 0..30 {
+            csv.push_str(&format!("T{i},{},4,3,{},3,25,0.2\n", 85 + i % 2, 5 - i % 2));
+        }
+        crate::data::import(&mut p, "ore_tests", "replace", &csv).unwrap();
+        let (fixed, ore) = ranges(&p);
+        assert!(
+            (ore.p_positive - fixed.p_positive).abs() <= 0.02,
+            "{} against {}",
+            ore.p_positive,
+            fixed.p_positive
+        );
     }
 
     /// Route settings that price every lab test out of reach.
