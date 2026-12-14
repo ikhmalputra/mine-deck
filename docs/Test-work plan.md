@@ -87,7 +87,7 @@ Cut each rule and see its test fail.
 - **The Bond work index test.** E16 already feeds the plant's grinding power. But operating
   cost is one figure a tonne, so the work index does not move the value. The card lists the
   test as needed for plant design, with no value.
-- **The ore unknowns in step 5's range.** Step 5's P(NPV > 0) still treats recovery as
-  known. To widen it changes the call, so that needs its own choice.
+- **The ore unknowns on the gold page.** Step 5, the decision pack and the infill page draw the
+  ore unknowns (commit 1a273f9). The Processing gold page does not: see `docs/Gold page plan.md`.
 - **The REE tests and E44 (the leach method).** These are first on the cut line in
   JOURNEY.md.
