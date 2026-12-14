@@ -1,6 +1,6 @@
 # Design research, 14 December 2026: where the deck stands, and the bar to reach
 
-Status: research done. Next: a board of two or three visual directions, for the owner to choose.
+Status: direction board made (15 December 2026). Next: the owner picks a direction.
 
 ## The target
 
@@ -122,7 +122,25 @@ them; points it could not confirm are left out.
 | Spinners instead of stable layouts | Data's "Building the scene" covers the 3-D on load |
 | Two visual languages | Light pages and dark pages |
 
-## Next step
+## The direction board
 
-A direction board: two or three distinct visual directions, each applied to the same two screens
-(the deck home and one proof page), on one page the owner can compare and comment on.
+The board is a private design canvas: https://claude.ai/artifact/BR5ze7tNFVM81JYBiZB4tC.
+The owner comments on it there. Copies of its six screens are in `board/`, at 1440 x 900.
+
+Each direction is shown on the same two screens: the deck home and the H19 proof page.
+
+| Direction | Look | Borrowed from | Cost to build |
+| --- | --- | --- | --- |
+| A · Instrument | Dark and dense. Inter for text, JetBrains Mono for numbers. Colour only for meaning. | Bloomberg Terminal, Kepler.gl, Linear | Lowest: a restyle of today's pages |
+| B · Field report | Light and editorial. Serif headlines. Each chart is a numbered figure with its source. | Our World in Data, the Financial Times | Low: every page is rewritten as answers |
+| C · Spatial | The map or the 3-D model fills the screen. Translucent panels sit at the edges. | Global Forest Watch, Planet, Seequent | Highest: every page needs a real map or 3-D scene |
+
+Every number on the board comes from the sample district or from H19's `result.json`. The
+pictures are real too: the E5 gold score for Peninsular Malaysia, the Sentinel-2 views of Sungai
+Kechau in 2018 and 2026, and the sample district's block model (429 blocks at or above 0.5 g/t).
+
+All three directions show the three goals on the home page: governance (the lab's 60 batches and
+its control chart), discovery and exploration (the map and the ounce range), and environment
+(the before-and-after view). Sentinel-1 is shown as not built, because it is not.
+
+Next: the owner picks one direction, or a mix of named parts. Then full mock-ups of every page.
