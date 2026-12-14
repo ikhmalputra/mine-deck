@@ -1,0 +1,38 @@
+{
+  "proof": "H16 · The test-work planner (E43), version 1: when the deck runs the diagnostic leaches its planner asks for, does the build-or-walk-away choice get better, and is the gain about what the planner forecast? Scored on the 200 simulated licences of H8 (docs/H16 plan.md)",
+  "frozen_on": "2026-12-14",
+  "frozen_at_commit": "e58f419",
+  "seen_before_freeze": "The H8 to H15 pre-registrations and results. The planner's output on the sample district (seed 2): run 10 diagnostic leaches, 3 transition and 7 fresh, worth about US$1.6m. The engine tests of the true ore on seeds 1 to 200 check only its ranges, its sums and that 4,000 leaches average to the truth. No deck step has run on the true ore, and no arm of this proof has run on any district.",
+  "pass_mark": "None. The result is reported with its confidence band, whatever it is.",
+  "districts": "Seeds 1 to 200, the districts of H8 (fixtures/district/preregistration.json), each with H8's holes",
+  "used": "Districts with at least 3 holes whose kriged base model holds true gold at or above 0.5 g/t (H13's rule), and where the planner gives a plan with no ore tests",
+  "truth": {
+    "ore_types": "Fresh rock holds a share of its gold in sulphides and carbonates, uniform 5% to 85% (Raub to Selinsing); oxide 5%; transition halfway. Carbonates hold a fifth of that share",
+    "pri": "Preg-robbing index: in one district in four uniform 0.8 to 1.6 (Penjom); otherwise lognormal, median 0.2, sigma 0.5. Preg-robbed gold is 5% x PRI of the gold",
+    "locked": "Silicate-locked gold uniform 2% to 8%; direct cyanide gets the rest",
+    "grg": "Gravity-recoverable gold uniform 10% to 50%, the same in each ore type",
+    "stream": "Its own random stream (district seed x golden ratio XOR 0x0E43), so no other proof moves",
+    "blend": "The plant's true ore is the three ore types weighted by their share of the assay metres at or above 0.5 g/t in each assay domain (testwork::ore_types), with the deck's own oxide share and grade, and the district's GRG and PRI",
+    "value": "The true value of building a route: the mean, over the deck's futures (processing::run at the gold page defaults), of the NPV at the route's recovery on the true ore (E17 with the true blended deportment as its diagnostic leach), with costs repriced from step 4's route as the planner does. Walking away is worth 0",
+    "best": "The true best action: walk away, or the route with the highest true value among those the true ore does not screen out"
+  },
+  "lab": "One composite of ore type k: District::leach, its type's refractory share plus a normal spread of sd 8 points, clamped to 0 to 100%, the rest split as in the truth. Composites of type k come from stream kind 11 + k (0 oxide, 1 transition, 2 fresh), so the n-th composite of a type is the same in every arm. Rows go in an ore_tests table (direct, preg_robbed, carbonate, sulphide, locked, % of the gold), with no grg or pri column",
+  "arms": {
+    "none": "No ore_tests table: the deck's assumed profile (sulphide 30%, PRI 0.3, GRG 25%)",
+    "deck": "The planner's diagnostic-leach row at its default cost of US$1,500 a sample: its sample count and its split by ore type. No leaches when that row's net value is not above 0",
+    "rule": "3 diagnostic leaches for each ore type the assays hold (2 to 5 composites a domain is the scoping rule in docs/Test-work plan.md)"
+  },
+  "choice": "In each arm the deck's action is the planner's choice: the route or walk-away with the highest mean value over its futures (testwork::Plan::choice)",
+  "report": {
+    "gain_deck, gain_rule": "Mean over used districts of the true value of the arm's action less that of the none arm's action, less the arm's test cost, US$; with a 90% bootstrap band (2,000 resamples of the districts, seed 16)",
+    "forecast_deck, realised_deck, forecast_ratio": "The planner's mean forecast value of its leaches (gross of cost) over used districts, the deck arm's mean realised gain gross of cost, and realised / forecast",
+    "right_none, right_deck, right_rule": "Districts where the arm's action is the true best one, with a Wilson 95% band",
+    "no_pay, gain_rule_no_pay": "Used districts where the deck runs no leaches, and the rule arm's mean gain on them"
+  },
+  "shared_with_the_deck": [
+    "The route recovery model (E17): the truth is scored on it, so H16 tests the planner's sampling and value logic, not the recovery model (proof B, the Pahang back-test, covers that)",
+    "The route costs, the pit, the gold price futures and the cash flow",
+    "The assay domains (OX, TR, FR) and their shares; the plant treats their blend"
+  ],
+  "not_scored": "The GRG and PRI tests: the arms fill no grg or pri column"
+}
