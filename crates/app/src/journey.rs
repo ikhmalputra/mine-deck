@@ -591,7 +591,13 @@ pub fn gold_answer(leads: &[Area], t: &Target) -> String {
         "The model keeps choosing this ground when the known sites are redrawn and when the suture line moves {:.0} km. That does not show that gold is there",
         peninsula::SUTURE_ERROR_KM
     );
-    let borneo = "Sabah and Sarawak are scored on the map but have no area here: their gold is of other kinds, and too few sites are listed there to run these checks.";
+    let m = peninsula::model();
+    let borneo = format!(
+        "Sabah and Sarawak have no area here: their gold is of other kinds, and the model puts the {} known sites there {:.0}% to {:.0}% of the way down its ranks, no better than guessing.",
+        m.east_rank.len(),
+        m.east_rank.iter().copied().fold(1.0, f64::min) * 100.0,
+        m.east_rank.iter().copied().fold(0.0, f64::max) * 100.0
+    );
     match leads {
         [] => format!("Test the ground at {spot} No ground holds up under every check, so this is only the best single cell."),
         [a] => format!("Test one area first: {}. {steady}. Start at {spot} {borneo}", a.name()),
@@ -1581,9 +1587,13 @@ mod tests {
         assert!(say.contains("does not show that gold is there"), "{say}");
         assert!(say.contains("cannot say which area is better"), "{say}");
         // Malaysia is more than the peninsula: say why Borneo has no area here.
+        assert!(say.contains("no better than guessing"), "{say}");
+        // The claim itself: known gold there sits about halfway down the ranks.
+        let r = &peninsula::model().east_rank;
+        let mean = r.iter().sum::<f64>() / r.len() as f64;
         assert!(
-            say.contains("Sabah and Sarawak are scored on the map"),
-            "{say}"
+            mean > 0.4,
+            "mean rank {mean}: it beats guessing in Borneo now"
         );
         assert!(!say.to_lowercase().contains("gold is likely"), "{say}");
         // The start cell is the lead area's best, so the field plan samples it.

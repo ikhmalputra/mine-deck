@@ -171,6 +171,11 @@ maps. Kapor reads within 10 m on Figures 7-2 and 7-10.
 The Bau town figure above (110°0'E) does not fit this grid. The town lies near
 110°9'E.
 
+**Superseded on 16 December 2026.** The ranks below are from the model before the suture and
+north–south grain clues were added. The current model ranks Jugan at 7%, Tai Parit at 54%, Mamut
+at 65% and Pejiru at 81%. Jugan and Mamut are outside its area of applicability. Do not quote the
+ranks below.
+
 E5, trained on the peninsula only, ranks these cells among Sabah and Sarawak:
 Jugan top 4%, Kapor and Pejiru Extension top 8%, Bogag-Pejiru top 13%, the
 central Bau cell (Sirenggok, Tai Parit, Bukit Young, Bekajang) top 17%, Taiton

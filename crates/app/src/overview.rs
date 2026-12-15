@@ -211,7 +211,7 @@ fn map(ree: bool, at: (f64, f64)) -> Markup {
                     (spot(&BORNEO, k))
                     text x="4" y=(format!("{:.1}", 6.0 * k)) style={ "fill:var(--muted);font:" (4.6 * k) "px var(--sans)" } {
                         "Sabah and Sarawak, smaller scale"
-                        tspan x="4" dy="1.25em" { (if ree { "Sarawak's clay is on volcanic rock, not granite" } else { "No hidden-site check here" }) }
+                        tspan x="4" dy="1.25em" { (if ree { "Sarawak's clay is on volcanic rock, not granite" } else { "Gold ranks no better than chance" }) }
                     }
                 }))
             }
@@ -372,7 +372,7 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                 p.small.muted style="margin:0" { (format!("{lat:.3}°N {lon:.3}°E")) " · " (line) }
                 @if !ree {
                     @if let [a, b] = journey::leads() {
-                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better. Sabah and Sarawak have too few known gold sites for this check." }
+                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better. It names none in Sabah and Sarawak: it ranks the known gold there no better than guessing." }
                     }
                     @if let Some(c) = crate::open_ground::coverage(state) {
                         p.small style="margin:0" { "The open map shows " (format!("{:.0}%", (100.0 * c.mapped_km2 / c.gazetted_km2).min(100.0))) " of " (state) "'s forest reserves. Check the start cell with the state first." }
