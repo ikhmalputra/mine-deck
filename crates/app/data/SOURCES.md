@@ -9,7 +9,7 @@ Nothing in them is invented.
 | --- | --- | --- |
 | Gold sites | USGS, *Compilation of Geospatial Data (GIS) for the Mineral Industries of Select Countries in the Indo-Pacific* (2024), doi:10.5066/P13YRCDU; USGS Mineral Resources Data System (MRDS) | Public domain |
 | Bau gold sites, Sarawak (test only) | Besra, *Bau Project Feasibility Study* (2013), positions read from its gridded maps; see `research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md` | Company report; only the positions are used, with the source named |
-| Bukit Mantri gold site, Sabah (test only) | JICA report 10986800 part 2, 1991 survey (<https://openjicareport.jica.go.jp/pdf/10986800_02.pdf>); see `research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md` | Public report; only the position and the assay range are used, with the source named |
+| Bukit Mantri gold site, Sabah (test only) | JICA report 10986800, 1991 survey, part 2 for the assays (<https://openjicareport.jica.go.jp/pdf/10986800_02.pdf>) and part 3 for the positions (<https://openjicareport.jica.go.jp/pdf/10986800_03.pdf>); see `research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md` | Public report; only the position and the assay range are used, with the source named |
 | Elevation, slope, relief | Copernicus DEM GLO-90, © DLR e.V. 2010–2014 and © Airbus Defence and Space GmbH 2014–2018, provided under COPERNICUS by the European Union and ESA | Copernicus DEM licence (free, with attribution) |
 | Magnetic anomaly | EMAG2v3 sea-level grid, NOAA NCEI | Public domain |
 | Geology, distance to granite | Chorlton, L.B. (2007), *Generalized Geology of the World*, GSC Open File 5529, through the Macrostrat API | CC-BY 4.0 |

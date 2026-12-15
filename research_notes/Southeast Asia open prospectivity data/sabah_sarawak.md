@@ -219,11 +219,26 @@ Both are scans with no text layer. The tables below were read by eye from the pa
   M-4, M-19, M-20, M-22, M-23 and M-24.
 - **Nagos:** 1 of 10 ore samples gave 1.18 g/t gold (N-12).
 - **Wullersdorf and Pock:** no ore sample reached 0.01 g/t gold.
-- The outcrop maps (Figures II-2-1 to II-2-4) are not in this file. The next part is
-  `10986800_03.pdf`. It has not been read.
-- **Position of Mantri:** the hill reads 4.506°N 118.084°E on Figure II-2-8, within about 3 km. Figure
-  II-2-7 puts the next hill, Wullersdorf, about 2 km from its place on Figure II-2-8.
-- Nagos is on neither map, so it has no position.
+- **Positions:** the outcrop maps are in the next part,
+  [10986800_03](https://openjicareport.jica.go.jp/pdf/10986800_03.pdf) (18 map pages). They were read
+  by eye.
+
+| Sample place | Gold (g/t) | Latitude | Longitude | Map |
+| --- | --- | --- | --- | --- |
+| Mantri M-19 | 3.42 | 4.5118 | 118.1104 | Figure II-2-1 |
+| Mantri M-20 | 1.16 | 4.5120 | 118.1106 | Figure II-2-1 |
+| Mantri M-4 | 1.90 | 4.5111 | 118.1094 | Figure II-2-1 |
+| Mantri M-22 | 1.42 | 4.5113 | 118.1088 | Figure II-2-1 |
+| Mantri M-23 | 2.08 | 4.5106 | 118.1082 | Figure II-2-1 |
+| Mantri M-24 | 2.02 | 4.5101 | 118.1080 | Figure II-2-1 |
+| Nagos N-12 | 1.18 | 4.345 | 118.391 | Figure II-2-6 |
+
+- The Mantri map marks each minute of latitude and longitude, so those positions are good to about
+  100 m on the map. The datum is not stated. That can add a few hundred metres.
+- The Nagos map is on two pages, so N-12 is good to about 300 m. N-11 (0.30 g/t) is on the same ridge.
+- The six Mantri samples lie within about 350 m of each other.
+- The Mantri cell is mostly outside Mount Wullersdorf Forest Reserve on OpenStreetMap. No mapped
+  reserve touches Nagos. OpenStreetMap maps only 3% of Sabah's forest reserves.
 
 ### Segama: traces of gold in streams
 
@@ -245,7 +260,9 @@ the Segama falls at 4.974°N 117.802°E, where that river passes the Danum Valle
 
 ### What this says about the model
 
-- Bukit Mantri ranks 34% down the ranks of Sabah and Sarawak. The cells around it run from 6% to 43%.
+- Bukit Mantri ranks 43% down the ranks of Sabah and Sarawak.
+- Nagos is not a test site. It stands on the coast, where the model has no land cell. The nearest
+  cell, about 2 km away, ranks 10%. This is the one good sign for the model in Borneo.
 - The five gold-bearing streams average 78%. All ground in the survey box averages 71%. So the model
   does not see the Segama gold. Five samples are too few to prove it.
 - Bukit Mantri is now a test site. The streams are not, because a trace in a pan is not a deposit.
