@@ -181,6 +181,20 @@ pub struct Score {
     pub recall: [f64; 4],
 }
 
+/// The forest the deck uses: trained on simulated holes 0–59 of the survey
+/// rig, debriefed. Grown once.
+pub fn trained() -> Option<&'static Forest> {
+    static FOREST: OnceLock<Option<Forest>> = OnceLock::new();
+    FOREST
+        .get_or_init(|| {
+            let holes: Vec<Hole> = (0..60)
+                .map(|s| rig::simulate(s, SURVEY_RIG, 25.0))
+                .collect();
+            Forest::train(&holes, 1)
+        })
+        .as_ref()
+}
+
 /// Trained on holes 0–59, scored on 30 other holes (split by whole hole, so
 /// no neighbouring sample leaks across). Computed once.
 pub fn held_out() -> Score {
@@ -191,7 +205,7 @@ pub fn held_out() -> Score {
         };
         let test = rows(&drill(10_000..10_030));
         let mut hit = [0.0; 4];
-        if let Some(forest) = Forest::train(&drill(0..60), 1) {
+        if let Some(forest) = trained() {
             for (x, c) in &test {
                 if forest.vote(x) == *c {
                     hit[*c] += 1.0;

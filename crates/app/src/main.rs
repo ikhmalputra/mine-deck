@@ -30,6 +30,7 @@ mod layout;
 mod live;
 mod mine;
 mod minerals_page;
+mod mwd_page;
 mod open_ground;
 mod ops_page;
 mod pack;
@@ -652,6 +653,11 @@ async fn fleet(State(s): State<Shared>, Query(q): Q) -> Html<String> {
     render(&p, Nav::Discovery, "Field plan", fleet_page::page(&p, &q))
 }
 
+async fn mwd(State(s): State<Shared>) -> Html<String> {
+    let p = s.read().expect("lock");
+    render(&p, Nav::Discovery, "A rig hole streams", mwd_page::page(&p))
+}
+
 async fn fleet_csv(State(s): State<Shared>, Query(q): Q) -> Response {
     fleet_file(&s.read().expect("lock"), &q, "csv")
 }
@@ -812,6 +818,7 @@ fn app(state: Shared) -> Router {
         .route("/discovery", get(discovery))
         .route("/discovery/fleet", get(fleet))
         .route("/discovery/spot", get(discovery_spot))
+        .route("/discovery/mwd", get(mwd))
         .route("/discovery/fleet.csv", get(fleet_csv))
         .route("/discovery/fleet.gpx", get(fleet_gpx))
         .route("/operations", get(operations))

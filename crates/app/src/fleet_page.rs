@@ -18,7 +18,7 @@ const CREW_M_MIN: f64 = 30.0;
 const RIG_M_MIN: f64 = 15.0;
 const SAMPLE_MIN: f64 = 20.0;
 const SETUP_MIN: f64 = 90.0;
-const HOLE_M: f64 = 10.0;
+pub(crate) const HOLE_M: f64 = 10.0;
 const SHIFT_MIN: f64 = 480.0;
 
 struct Batch {
@@ -76,6 +76,12 @@ fn batch(p: &Project) -> Option<Batch> {
         geo: field::origin(p),
         hole,
     })
+}
+
+/// The top-ranked hole in the plan, which the first rig drills first.
+pub(crate) fn first_hole(p: &Project) -> Option<String> {
+    let b = batch(p)?;
+    b.jobs.iter().position(|j| j.rig).map(|i| b.ids[i].clone())
 }
 
 struct Settings {
@@ -286,7 +292,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     @if let Some(a) = anchors {
                         p { b { "Before drilling: " } "set " (a.anchors) " anchors, and screw each one in until the torque reads at least " b { (format!("{:.1} kN·m", a.torque_knm)) } ". If one cannot reach it, do not pull on the rig: move or add an anchor." }
                     }
-                    p { b { "Do not expect " (HOLE_M) " m: " } "in simulated ground this rig stops short in " (format!("{:.0}%", b.hole.refusal * 100.0)) " of holes, half of them at " (format!("{:.1} m", b.hole.depth_m)) " or less. Drill one contractor hole to measure the ground before relying on this. " (badge("assume")) }
+                    p { b { "Do not expect " (HOLE_M) " m: " } "in simulated ground this rig stops short in " (format!("{:.0}%", b.hole.refusal * 100.0)) " of holes, half of them at " (format!("{:.1} m", b.hole.depth_m)) " or less. Drill one contractor hole to measure the ground before relying on this. " (badge("assume")) " " a href="/discovery/mwd" { "Watch the first hole stream →" } }
                 }
                 @if !mine.is_empty() {
                     div style="overflow-x:auto" {

@@ -116,6 +116,13 @@ reach.
   assumed noise, not real ground; a corestone gives no warning; one rig size only; it advises no
   crew yet.
 
+**A rig hole streams** (`/discovery/mwd`, `mwd_page.rs`, demo row J5.5): the plan's top-ranked
+hole, drilled by E32 on the 10 m rig with a seed from its station ID. A strip log replays the four
+sensor channels and E34's reading by depth, then reveals the debrief. The page says why the hole
+stopped. On this rig, all 200 simulated holes stop on torque before 10 m: friction on the flights
+in saprolite, or a corestone that stalls the head within one second. So E34 names the material
+(about 97% of seconds on 10 m rig holes) but cannot warn of the stop.
+
 ### Data centre (`/data`)
 
 The centre opens on its lab stream in 3-D (`data3d.js`, data from `/data/scene.json`): every

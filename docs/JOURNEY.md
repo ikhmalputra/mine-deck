@@ -208,7 +208,7 @@ Sources: `research_notes/Malaysia jungle discovery and mining app/malaysia_regul
 - **REE:** auger or aircore holes to saprock on a grid. Each hole gives a profile: total REE
   oxide (TREO), the thickness of the enriched horizon, and Th and U.
 - **Engines now:** E2 desurvey (real), E9 intercepts (real), E3 (real), E32 and E33 rig (demo),
-  E34 MWD (unwired).
+  E34 MWD (synthetic: `/discovery/mwd`, J5.5).
 - **New:**
   - E40 drill planner: collar, azimuth, dip and length from the target geometry; for REE, the
     auger grid and depth from E6.

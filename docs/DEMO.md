@@ -44,7 +44,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | J5.2 | The first holes and their intercepts | `/exploration` | `Significant intercepts` | synthetic |
 | J5.3 | The drill planner for the next target | `/discovery?place=tenement` | `Drill plan for T` | synthetic |
 | J5.4 | The discovery test on the first intercepts | `/exploration` | `That reaches the 10 g·m bar: a discovery` | synthetic |
-| J5.5 | A rig hole streams MWD | — | `MWD` | missing |
+| J5.5 | A rig hole streams MWD | `/discovery/mwd` | `Why it stopped` | synthetic |
 | J6.1 | The deposit with its range | `/exploration` | `How wide the range is` | synthetic |
 | J6.2 | Resource classes from the kriging | `/exploration/classes` | `Resource classes` | synthetic |
 | J6.3 | The next five holes, and when to stop | `/exploration/classes` | `The next five holes` | synthetic |
