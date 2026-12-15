@@ -14,7 +14,7 @@ use crate::journey::{basis, Confidence};
 use crate::layout::slider;
 use crate::project::Project;
 use crate::store::{num, Table};
-use crate::svg::{short, Frame};
+use crate::svg::short;
 
 const RETURNS: &str = "monthly_returns";
 const SURVEY: &str = "pit_survey";
@@ -569,13 +569,18 @@ fn closure_said(tenements: &[Tenement], complete: bool) -> Said {
     }
 }
 
-/// One step: the question, the answer, how far to trust it and what to do.
-fn step(
+/// One question as a column: its answer, a chart, the working, how far to
+/// trust it, and what to do next.
+#[allow(clippy::too_many_arguments)]
+fn column(
     p: &Project,
     n: usize,
+    name: &str,
     question: &str,
     inputs: &[&str],
     said: Said,
+    flag: Option<(&str, &str)>,
+    chart: String,
     working: Markup,
 ) -> Markup {
     let Said {
@@ -583,89 +588,249 @@ fn step(
         confidence,
         next,
     } = said;
-    html! {
-        section.card.step {
-            div.row style="justify-content:space-between" {
-                h2 style="margin:0" { (n) ". " (question) }
-                span.small.muted { (basis(p, inputs)) }
-            }
+    let aside = html! {
+        span.small.muted { (basis(p, inputs)) }
+        @if let Some((word, class)) = flag { " " span class={"vd " (class)} { (word) } }
+    };
+    crate::layout::panel(
+        &format!("{n} · {name}"),
+        aside,
+        html! {
+            h2.q { (question) }
             p.answer { (answer) }
-            p {
+            (PreEscaped(chart))
+            (working)
+            p.small {
                 @if confidence.level != "none" {
                     span class={ "pill " (match confidence.level { "good" => "pass", "fair" => "warn", _ => "fail" }) } { "Confidence: " (confidence.level) }
                     " "
                 }
                 (confidence.reason)
             }
-            p { b { "Next: " } (next) }
-            p.small {
+            p.small { b.acc2 { "Next" } " · " (next) }
+            p.small.muted {
                 "Your data: "
                 @for (i, t) in inputs.iter().enumerate() {
                     @if i > 0 { " · " }
                     a href={ "/data?tab=import&name=" (t) } { "load " (t) }
                 }
             }
-            (working)
-        }
-    }
+        },
+    )
 }
 
-/// F3 metal month by month with its 90% range, against 1.
-fn f3_chart(ops: &Operations, s: &Settings) -> String {
-    let points: Vec<(&str, f64, f64, f64)> = ops
+/// Each month: the surveyed tonnes with ±2σ against the tonnes reported.
+fn tonnes_chart(ops: &Operations) -> String {
+    let rows: Vec<(&str, f64, f64, Option<f64>, bool)> = ops
         .months
         .iter()
         .filter_map(|m| {
-            let p = m.period?;
-            let b = reconcile::bands(&[p], s.errors, SEED);
+            let v = m.surveyed?;
             Some((
                 m.label.as_str(),
-                b.lo.f3?.metal,
-                reconcile::factors(&p).f3?.metal,
-                b.hi.f3?.metal,
+                v.value,
+                2.0 * v.sigma,
+                m.reported,
+                m.flagged(),
             ))
         })
         .collect();
-    if points.is_empty() {
+    if rows.is_empty() {
         return String::new();
     }
-    let y0 = points.iter().map(|p| p.1).fold(0.9, f64::min) - 0.05;
-    let y1 = points.iter().map(|p| p.3).fold(1.1, f64::max) + 0.05;
-    let f = Frame {
-        x0: 0.0,
-        x1: points.len() as f64,
-        y0,
-        y1,
-        w: 640.0,
-        h: 220.0,
-        pad: 36.0,
-    };
-    let mut o = f.open("f3");
-    for v in [y0 + 0.05, 1.0, y1 - 0.05] {
+    let lo = rows
+        .iter()
+        .map(|r| (r.1 - r.2).min(r.3.unwrap_or(f64::MAX)))
+        .fold(f64::MAX, f64::min)
+        * 0.9;
+    let hi = rows
+        .iter()
+        .map(|r| (r.1 + r.2).max(r.3.unwrap_or(0.0)))
+        .fold(0.0, f64::max)
+        * 1.05;
+    let (w, lw) = (420.0, 70.0);
+    let x = |t: f64| lw + (t - lo) / (hi - lo) * (w - lw - 10.0);
+    let h = rows.len() as f64 * 34.0 + 36.0;
+    let mut o = format!(
+        r#"<svg viewBox="0 0 {w} {h:.0}" role="img" aria-label="Tonnes reported against the surveys, by month">"#
+    );
+    for (i, (label, v, e, rep, flag)) in rows.iter().enumerate() {
+        let y = 16.0 + i as f64 * 34.0;
+        let label = maud::html! { (label) }.into_string();
+        let (a, z, mid, t, u) = (x(v - e), x(v + e), x(*v), y - 6.0, y + 6.0);
         o += &format!(
-            "<text x=\"{:.0}\" y=\"{:.0}\" text-anchor=end>{v:.2}</text>",
-            f.pad - 4.0,
-            f.py(v) + 4.0
+            r#"<text x="0" y="{:.0}" style="fill:#e8eef4;font:12px var(--mono)">{label}</text><line x1="{a:.1}" x2="{z:.1}" y1="{y}" y2="{y}" style="stroke:#4f5b69;stroke-width:9"/><line x1="{mid:.1}" x2="{mid:.1}" y1="{t:.0}" y2="{u:.0}" style="stroke:#e8eef4;stroke-width:2"/>"#,
+            y + 4.0
+        );
+        if let Some(r) = rep {
+            let c = if *flag { "#ff6b57" } else { "#4fa59f" };
+            o += &format!(
+                r#"<rect x="{:.1}" y="{:.1}" width="9" height="9" transform="rotate(45 {:.1} {y})" style="fill:{c}"/>"#,
+                x(*r) - 4.5,
+                y - 4.5,
+                x(*r)
+            );
+        }
+    }
+    for t in [lo / 0.9, (lo / 0.9 + hi / 1.05) / 2.0, hi / 1.05] {
+        o += &format!(
+            r#"<text x="{:.1}" y="{:.0}" text-anchor="middle" style="fill:#66737f;font-size:11px">{}</text>"#,
+            x(t),
+            h - 18.0,
+            kt(t)
         );
     }
     o += &format!(
-        "<line class=zero x1=\"{:.0}\" y1=\"{y:.1}\" x2=\"{:.0}\" y2=\"{y:.1}\" />",
-        f.pad,
-        f.w - f.pad,
-        y = f.py(1.0)
+        r#"<text x="{lw}" y="{:.0}" style="fill:#97a4b2;font-size:11px">◆ the return   ▬ the surveys ± 2σ</text>"#,
+        h - 2.0
     );
-    for (i, (label, lo, v, hi)) in points.iter().enumerate() {
-        let x = f.px(i as f64 + 0.5);
-        let label = maud::html! { (label) }.into_string();
+    o + "</svg>"
+}
+
+/// F1, F2 and F3 metal over the months with their 90% range, against 1.
+fn factors_chart(ops: &Operations, s: &Settings) -> String {
+    let periods = ops.periods();
+    if periods.is_empty() {
+        return String::new();
+    }
+    let f = reconcile::factors(&reconcile::total(&periods));
+    let b = reconcile::bands(&periods, s.errors, SEED);
+    let rows: Vec<(&str, f64, f64, f64)> = [
+        ("F1 grade control / model", f.f1, b.lo.f1, b.hi.f1),
+        ("F2 mill / delivered", f.f2, b.lo.f2, b.hi.f2),
+        ("F3 = F1 × F2", f.f3, b.lo.f3, b.hi.f3),
+    ]
+    .into_iter()
+    .filter_map(|(n, v, l, h)| Some((n, v?.metal, l?.metal, h?.metal)))
+    .collect();
+    let lo = rows.iter().map(|r| r.2).fold(0.85, f64::min) - 0.03;
+    let hi = rows.iter().map(|r| r.3).fold(1.15, f64::max) + 0.03;
+    let (w, lw) = (420.0, 160.0);
+    let x = |v: f64| lw + (v - lo) / (hi - lo) * (w - lw - 44.0);
+    let h = rows.len() as f64 * 34.0 + 22.0;
+    let mut o = format!(
+        r#"<svg viewBox="0 0 {w} {h:.0}" role="img" aria-label="Metal factors with their 90% range, against 1"><line x1="{0:.1}" x2="{0:.1}" y1="0" y2="{1:.0}" style="stroke:#e8eef4"/><text x="{0:.1}" y="{2:.0}" text-anchor="middle" style="fill:#97a4b2;font-size:11px">1.00 = as the model said</text>"#,
+        x(1.0),
+        h - 18.0,
+        h - 4.0
+    );
+    for (i, (name, v, l, hh)) in rows.iter().enumerate() {
+        let y = 14.0 + i as f64 * 34.0;
+        let c = if *hh < 1.0 || *l > 1.0 {
+            "#ff6b57"
+        } else {
+            "#4fa59f"
+        };
         o += &format!(
-            "<line x1=\"{x:.1}\" y1=\"{:.1}\" x2=\"{x:.1}\" y2=\"{:.1}\" stroke=\"#e2b44a\" stroke-width=\"2\" /><circle cx=\"{x:.1}\" cy=\"{:.1}\" r=\"4\" fill=\"#e2b44a\"><title>{label}: {v:.2} ({lo:.2} to {hi:.2})</title></circle><text x=\"{x:.1}\" y=\"{:.0}\" text-anchor=middle>{label}</text>",
-            f.py(*lo),
-            f.py(*hi),
-            f.py(*v),
-            f.h - 10.0
+            r#"<text x="0" y="{:.0}" style="fill:#e8eef4;font-size:12px">{name}</text><line x1="{:.1}" x2="{:.1}" y1="{y}" y2="{y}" style="stroke:{c};stroke-width:9;opacity:.4"/><circle cx="{:.1}" cy="{y}" r="6" style="fill:{c}"/><text x="{:.1}" y="{:.0}" style="fill:#e8eef4;font:12px var(--mono)">{v:.2}</text>"#,
+            y + 4.0,
+            x(*l),
+            x(*hh),
+            x(*v),
+            x(*hh) + 8.0,
+            y + 4.0
         );
     }
     o + "</svg>"
+}
+
+/// What closing costs, by item, against the money held.
+fn closure_chart(tenements: &[Tenement]) -> String {
+    if tenements.is_empty() {
+        return String::new();
+    }
+    let sum = |f: fn(&Tenement) -> f64| tenements.iter().map(f).sum::<f64>();
+    let (d, m, i, total) = (
+        sum(|t| t.liability.direct),
+        sum(|t| t.liability.monitoring),
+        sum(|t| t.liability.indirect),
+        sum(|t| t.liability.total),
+    );
+    let held = sum(|t| t.held.unwrap_or(0.0));
+    let gap: f64 = tenements
+        .iter()
+        .map(|t| (t.liability.total - t.held.unwrap_or(0.0)).max(0.0))
+        .sum();
+    let top = total.max(held).max(1.0);
+    let w = 420.0;
+    let x = |v: f64| v / top * (w - 50.0);
+    let mut o = format!(
+        r#"<svg viewBox="0 0 {w} 76" role="img" aria-label="Closure cost by item against the money held">"#
+    );
+    let mut at = 0.0;
+    for (name, v, c) in [
+        ("Earthworks", d, "#d9a13b"),
+        ("Monitoring", m, "#b98a32"),
+        ("Indirect", i, "#8a6a2c"),
+    ] {
+        o += &format!(
+            r#"<rect x="{:.1}" y="4" width="{:.1}" height="24" style="fill:{c}"/><text x="{:.1}" y="20" style="fill:#0a0e14;font-size:11px">{name} {:.1}</text>"#,
+            x(at),
+            (x(v) - 1.0).max(0.0),
+            x(at) + 4.0,
+            v / 1e6
+        );
+        at += v;
+    }
+    o += &format!(
+        r#"<text x="{:.1}" y="20" style="fill:#e8eef4;font:12px var(--mono)">{:.1}</text>"#,
+        x(total) + 6.0,
+        total / 1e6
+    );
+    o += &format!(
+        r#"<rect x="0" y="40" width="{:.1}" height="24" style="fill:#4fa59f"/><text x="4" y="56" style="fill:#0a0e14;font-size:11px">Held {:.1}</text>"#,
+        x(held),
+        held / 1e6
+    );
+    if gap > 0.0 {
+        o += &format!(
+            r#"<rect x="{:.1}" y="40" width="{:.1}" height="24" style="fill:none;stroke:#ff6b57;stroke-dasharray:4 3"/><text x="{:.1}" y="56" text-anchor="middle" style="fill:#ff6b57;font-size:11px">not covered {:.1}</text>"#,
+            x(held),
+            x(gap),
+            x(held + gap / 2.0),
+            gap / 1e6
+        );
+    }
+    o + "</svg><p class=\"small muted\">US$ millions, not discounted.</p>"
+}
+
+/// The page's answer in one line, from the three questions.
+fn verdict(ops: &Operations, s: &Settings, tenements: &[Tenement]) -> Option<String> {
+    let mut faults = Vec::new();
+    let short = ops.months.iter().filter(|m| m.flagged()).count();
+    if short > 0 {
+        faults.push(format!(
+            "{short} month{} short",
+            if short == 1 { "" } else { "s" }
+        ));
+    }
+    let periods = ops.periods();
+    if !periods.is_empty() {
+        let f = reconcile::factors(&reconcile::total(&periods)).f3;
+        let hi = reconcile::bands(&periods, s.errors, SEED).hi.f3;
+        if let (Some(f), Some(hi)) = (f, hi) {
+            if hi.metal < 1.0 {
+                faults.push(format!("{:.0}% of the metal lost", (1.0 - f.metal) * 100.0));
+            }
+        }
+    }
+    if tenements
+        .iter()
+        .any(|t| t.liability.total > t.held.unwrap_or(0.0))
+    {
+        faults.push("closure underfunded".into());
+    }
+    let checked = ops.months.iter().any(|m| m.sigmas().is_some())
+        || !periods.is_empty()
+        || !tenements.is_empty();
+    if !checked {
+        return None;
+    }
+    Some(if faults.is_empty() {
+        "Yes, on all three checks.".into()
+    } else {
+        format!("Not quite: {}.", faults.join(", "))
+    })
 }
 
 fn tonnes_working(ops: &Operations) -> Markup {
@@ -692,17 +857,16 @@ fn tonnes_working(ops: &Operations) -> Markup {
     }
 }
 
-fn delivering_working(ops: &Operations, s: &Settings) -> Markup {
+fn delivering_working(ops: &Operations) -> Markup {
     let periods = ops.periods();
     if periods.is_empty() {
         return html! {};
     }
     let f = reconcile::factors(&reconcile::total(&periods));
-    let b = reconcile::bands(&periods, s.errors, SEED);
     let rows = [
-        ("F1 grade control ÷ model", f.f1, b.lo.f1, b.hi.f1),
-        ("F2 mill ÷ delivered to mill", f.f2, b.lo.f2, b.hi.f2),
-        ("F3 = F1 × F2", f.f3, b.lo.f3, b.hi.f3),
+        ("F1 grade control ÷ model", f.f1),
+        ("F2 mill ÷ delivered to mill", f.f2),
+        ("F3 = F1 × F2", f.f3),
     ];
     let model = if ops.months.iter().any(|m| m.from_block_model) {
         "The model is the deck's own kriged block model, cut by the pit surveys, unless the return gives model_t and model_g."
@@ -712,26 +876,23 @@ fn delivering_working(ops: &Operations, s: &Settings) -> Markup {
     html! {
         div style="overflow-x:auto" {
             table.t {
-                thead { tr { th { "Factor" } th.n { "Tonnes" } th.n { "Grade" } th.n { "Metal" } th.n { "Metal, 90% range" } } }
+                thead { tr { th { "Factor" } th.n { "Tonnes" } th.n { "Grade" } th.n { "Metal" } } }
                 tbody {
-                    @for (name, v, lo, hi) in rows {
+                    @for (name, v) in rows {
                         tr {
                             td { (name) }
-                            @if let (Some(v), Some(lo), Some(hi)) = (v, lo, hi) {
+                            @if let Some(v) = v {
                                 td.n { (format!("{:.2}", v.tonnes)) }
                                 td.n { (format!("{:.2}", v.grade)) }
                                 td.n { b { (format!("{:.2}", v.metal)) } }
-                                td.n { (format!("{:.2} to {:.2}", lo.metal, hi.metal)) }
                             } @else {
-                                td.muted colspan="4" { "needs grade control in every month" }
+                                td.muted colspan="3" { "needs grade control in every month" }
                             }
                         }
                     }
                 }
             }
         }
-        h3 { "F3 metal by month" }
-        (PreEscaped(f3_chart(ops, s)))
         p.small.muted { "Source: " (reconcile::ENGINE) ", Parker's definitions. " (model) }
     }
 }
@@ -741,15 +902,12 @@ fn closure_working(tenements: &[Tenement]) -> Markup {
         @if !tenements.is_empty() {
             div style="overflow-x:auto" {
                 table.t {
-                    thead { tr { th { "Tenement" } th.n { "Disturbed ha" } th.n { "Earthworks" } th.n { "Monitoring" } th.n { "Indirect" } th.n { "Liability" } th.n { "Held" } } }
+                    thead { tr { th { "Tenement" } th.n { "Disturbed ha" } th.n { "Liability" } th.n { "Held" } } }
                     tbody {
                         @for t in tenements {
                             tr {
                                 td { (t.name) }
                                 td.n { (short(t.hectares)) }
-                                td.n { (money(t.liability.direct)) }
-                                td.n { (money(t.liability.monitoring)) }
-                                td.n { (money(t.liability.indirect)) }
                                 td.n { b { (money(t.liability.total)) } }
                                 td.n { (t.held.map_or("not given".into(), money)) }
                             }
@@ -769,9 +927,37 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let (tenements, mut issues) = closure(p);
     let complete = issues.is_empty();
     issues.splice(0..0, ops.issues.iter().cloned());
+    let periods = ops.periods();
+    let metal = (!periods.is_empty())
+        .then(|| reconcile::bands(&periods, s.errors, SEED).hi.f3)
+        .flatten();
+    let tonnes_flag = ops.months.iter().any(|m| m.sigmas().is_some()).then(|| {
+        if ops.months.iter().any(|m| m.flagged()) {
+            ("query", "bad")
+        } else {
+            ("agrees", "ok")
+        }
+    });
+    let metal_flag = metal.map(|hi| {
+        if hi.metal < 1.0 {
+            ("query", "bad")
+        } else {
+            ("balances", "ok")
+        }
+    });
+    let closure_flag = (!tenements.is_empty()).then(|| {
+        if tenements
+            .iter()
+            .any(|t| t.liability.total > t.held.unwrap_or(0.0))
+        {
+            ("short", "warn")
+        } else {
+            ("covered", "ok")
+        }
+    });
     html! {
-        h1 { "Is the mine delivering?" }
-        p.lede { "The operator's monthly return, checked against what the deck can see for itself: the pit surveys, the block model and the disturbed ground." }
+        div.crumb { "Operations · the monthly return, checked against what the deck can see for itself" }
+        h1.big { "Is the mine delivering?" @if let Some(v) = verdict(&ops, &s, &tenements) { " " (v) } }
         @if p.demo && !p.is_yours("monthly_returns") {
             p.note { b { "Demo, invented. " } "The pit sits on the sample district's drilled ground, but the operator's returns are invented." }
         }
@@ -789,19 +975,21 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                 }
             }
         }
-        div.journey.out #ops {
+        div.out #ops {
             @if !issues.is_empty() {
                 div.flash.err { "Some of your data could not be used:" ul { @for i in &issues { li { (i) } } } }
             }
-            (step(p, 1, "Did the tonnes reported really leave the pit?", &[RETURNS, SURVEY], tonnes_said(&ops), tonnes_working(&ops)))
-            (step(p, 2, "Did the ground give what the model promised?", &[RETURNS, SURVEY], delivering_said(&ops, &s), delivering_working(&ops, &s)))
-            (step(p, 3, "Is the closure money enough?", &[GROUND, PLAN], closure_said(&tenements, complete), closure_working(&tenements)))
+            div.ops3 {
+                (column(p, 1, "Tonnes", "Did the tonnes reported really leave the pit?", &[RETURNS, SURVEY], tonnes_said(&ops), tonnes_flag, tonnes_chart(&ops), tonnes_working(&ops)))
+                (column(p, 2, "Metal", "Did the ground give what the model promised?", &[RETURNS, SURVEY], delivering_said(&ops, &s), metal_flag, factors_chart(&ops, &s), delivering_working(&ops)))
+                (column(p, 3, "Closure money", "Is the closure money enough?", &[GROUND, PLAN], closure_said(&tenements, complete), closure_flag, closure_chart(&tenements), closure_working(&tenements)))
+            }
         }
-        p { "Also: "
-            a href="/operations/royalty" { "Is the royalty right?" } " · "
-            a href="/operations/lots" { "Where did this lot come from?" } " · "
-            a href="/operations/closure" { "Is the land coming back?" } " · "
-            a href="/operations/watch" { "Is anyone mining illegally?" }
+        div.links4 {
+            a href="/operations/royalty" { b { "Is the royalty right? →" } span { "Royalty assessment against the returns" } }
+            a href="/operations/lots" { b { "Where did this lot come from? →" } span { "Custody from pit to buyer" } }
+            a href="/operations/closure" { b { "Is the land coming back? →" } span { "Green cover on the mined ground" } }
+            a href="/operations/watch" { b { "Is anyone mining illegally? →" } span { "Cleared ground near the licences" } }
         }
     }
 }
