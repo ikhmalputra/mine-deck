@@ -543,17 +543,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
     let model = p.model();
     // shortcut: the ounce range is rebuilt on each page (pages take 60–150 ms on the
     // 23-hole sample, 13 Dec 2026); cache it beside the model when client projects slow pages.
-    let reals = exploration::realisations(&model, 0.5, 2.6, 0.08, 0.15);
-    let mut oz: Vec<f64> = reals.iter().map(|r| r.metal / GRAMS_PER_TROY_OZ).collect();
-    oz.sort_by(f64::total_cmp);
-    let pc = |q: f64| {
-        if oz.is_empty() {
-            0.0
-        } else {
-            percentile(&oz, q)
-        }
-    };
-    let (low, mid, high) = (pc(0.1), pc(0.5), pc(0.9));
+    let (low, mid, high, runs) = ounces(p);
     let spread = high / low.max(1.0);
     let disc = discovery::run(p, &discovery::Settings::from(&empty));
     let collars = discovery::collars(p);
@@ -594,7 +584,7 @@ pub fn steps(p: &Project) -> Vec<Step> {
                 first
             }
         },
-        source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", reals.len()),
+        source: format!("E9 volumetric Monte Carlo over {} realisations of the block model at a 0.5 g/t cut-off", runs),
         working: "/exploration",
         inputs: &["collars", "surveys", "assays"],
     };
@@ -942,6 +932,22 @@ pub struct Drilling {
 /// Value the programme in `s` against the two actions "build" (NPV of run r)
 /// and "walk away" (0). The new holes tell us run r's mean grade, with noise.
 /// "1 drill hole", "2 drill holes".
+/// Step 3's gold range: P90, P50 and P10 ounces (low, middle, high), and
+/// how many realisations they come from.
+pub fn ounces(p: &Project) -> (f64, f64, f64, usize) {
+    let reals = exploration::realisations(&p.model(), 0.5, 2.6, 0.08, 0.15);
+    let mut oz: Vec<f64> = reals.iter().map(|r| r.metal / GRAMS_PER_TROY_OZ).collect();
+    oz.sort_by(f64::total_cmp);
+    let pc = |q: f64| {
+        if oz.is_empty() {
+            0.0
+        } else {
+            percentile(&oz, q)
+        }
+    };
+    (pc(0.1), pc(0.5), pc(0.9), oz.len())
+}
+
 fn plural(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
@@ -1208,6 +1214,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let steps = if ree { ree_steps(p) } else { steps(p) };
     html! {
         style { (PreEscaped(space::CSS)) (PreEscaped(place::CSS)) }
+        (crate::overview::hero(p, ree, &steps))
         @if p.demo {
             h1 { "The sample district" }
             p.lede { "Step 1 is a real spot. Steps 2 to 5 run on a simulated district that is not at that spot or anywhere else. Its gold and rare-earth clay are scored; its mine returns are invented." }

@@ -1207,6 +1207,39 @@ fn quality(p: &Project, qs: &HashMap<String, String>) -> Markup {
     }
 }
 
+/// Every standard, in batch order, as standard deviations from its
+/// certified grade, against the warning and failure lines.
+pub fn z_chart(qc: &Qc, lim: &Limits) -> Markup {
+    let dot = |v: Verdict| match v {
+        Verdict::Fail => "var(--bad)",
+        Verdict::Warn => "var(--warn)",
+        _ => "var(--ok)",
+    };
+    let z = {
+        let mut z: Vec<&(String, String, f64, f64, f64, f64, Verdict)> =
+            qc.crm.values().flatten().collect();
+        z.sort_by(|a, b| a.1.cmp(&b.1));
+        z
+    };
+    let top = lim.crm_fail_sd + 1.0;
+    let zy = |v: f64| 50.0 - v.clamp(-top, top) / top * 44.0;
+    let zx = |i: usize| 22.0 + 334.0 * i as f64 / z.len().max(2).saturating_sub(1) as f64;
+    html! {
+        svg viewBox="0 0 360 100" style="width:100%;display:block" role="img" aria-label="Standards against their certified grade" {
+            @for (s, col, dash) in [(lim.crm_fail_sd, "var(--bad)", ""), (lim.crm_warn_sd, "var(--muted)", "3 3")] {
+                @for y in [zy(s), zy(-s)] {
+                    line x1="22" x2="356" y1=(format!("{y:.1}")) y2=(format!("{y:.1}")) style={"stroke:" (col) ";stroke-dasharray:" (dash)} {}
+                }
+                text x="0" y=(format!("{:.1}", zy(s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "+" (s) }
+                text x="0" y=(format!("{:.1}", zy(-s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "−" (s) }
+            }
+            @for (i, r) in z.iter().enumerate() {
+                circle cx=(format!("{:.1}", zx(i))) cy=(format!("{:.1}", zy(r.5))) r="1.8" style={"fill:" (dot(r.6))} { title { (r.0) ", batch " (r.1) ": z = " (format!("{:.1}", r.5)) } }
+            }
+        }
+    }
+}
+
 /// The 3-D view's right panel: the standards and blanks behind each batch's
 /// verdict, and whether the change log still verifies.
 fn scene_side(p: &Project, qs: &HashMap<String, String>) -> Markup {
@@ -1223,29 +1256,11 @@ fn scene_side(p: &Project, qs: &HashMap<String, String>) -> Markup {
         @match run_qc(p, &lim) {
             None => p.small.muted { "No qaqc table yet: load one to see the standards and blanks behind each batch." },
             Some(qc) => {
-                @let z = {
-                    let mut z: Vec<&(String, String, f64, f64, f64, f64, Verdict)> = qc.crm.values().flatten().collect();
-                    z.sort_by(|a, b| a.1.cmp(&b.1));
-                    z
-                };
-                @let top = lim.crm_fail_sd + 1.0;
-                @let zy = |v: f64| 50.0 - v.clamp(-top, top) / top * 44.0;
-                @let zx = |i: usize| 22.0 + 334.0 * i as f64 / z.len().max(2).saturating_sub(1) as f64;
+                span.eb { "Standards · SD from the certified grade" }
+                (z_chart(&qc, &lim))
+                @let z: Vec<_> = qc.crm.values().flatten().collect();
                 @let warn = z.iter().filter(|r| r.6 == Verdict::Warn).count();
                 @let fail = z.iter().filter(|r| r.6 == Verdict::Fail).count();
-                span.eb { "Standards · SD from the certified grade" }
-                svg viewBox="0 0 360 100" style="width:100%;display:block" role="img" aria-label="Standards against their certified grade" {
-                    @for (s, col, dash) in [(lim.crm_fail_sd, "var(--bad)", ""), (lim.crm_warn_sd, "var(--muted)", "3 3")] {
-                        @for y in [zy(s), zy(-s)] {
-                            line x1="22" x2="356" y1=(format!("{y:.1}")) y2=(format!("{y:.1}")) style={"stroke:" (col) ";stroke-dasharray:" (dash)} {}
-                        }
-                        text x="0" y=(format!("{:.1}", zy(s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "+" (s) }
-                        text x="0" y=(format!("{:.1}", zy(-s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "−" (s) }
-                    }
-                    @for (i, r) in z.iter().enumerate() {
-                        circle cx=(format!("{:.1}", zx(i))) cy=(format!("{:.1}", zy(r.5))) r="1.8" style={"fill:" (dot(r.6))} { title { (r.0) ", batch " (r.1) ": z = " (format!("{:.1}", r.5)) } }
-                    }
-                }
                 p.small style="margin:0" { (z.len()) " standards. " (warn) " beyond the warning line; " (fail) " beyond the failure line." }
                 @let b = &qc.blanks;
                 @let ratio = |x: &(String, String, f64, f64, Verdict)| x.2 / x.3.max(1e-9);

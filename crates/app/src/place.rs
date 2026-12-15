@@ -15,7 +15,7 @@ const W: f64 = 560.0;
 const H: f64 = 400.0;
 
 /// The map's rank colours (`space.js` RANK), best first.
-fn rank_colour(r: f64) -> &'static str {
+pub(crate) fn rank_colour(r: f64) -> &'static str {
     [
         (0.012, "#ffe58a"),
         (0.035, "#f2b54a"),
