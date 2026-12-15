@@ -89,6 +89,9 @@ ADD += [dict(name=n, lon=x, lat=y, status=s,
         for n, x, y, s, f in [("Jugan (Bau)", 110.2035, 1.4495, "Exploration", "24-2"),
                               ("Tai Parit (Bau)", 110.1509, 1.413, "Closed (1997)", "7-2"),
                               ("Pejiru (Bau)", 110.0931, 1.366, "Exploration", "7-10")]]
+# Mantri, Sabah: gold in veins in young volcanic rock. The hill's position, not an outcrop's.
+ADD += [dict(name="Bukit Mantri", lon=118.084, lat=4.506, status="Mining lease (2013)",
+             source="JICA report 10986800 part 2 (1991 survey): 1.16 to 3.42 g/t gold in 6 of 19 vein samples. The hill, read from Figure II-2-8, within about 3 km")]
 MERGE_KM = 6  # one label per centre; crates/app/src/peninsula.rs MERGE_KM matches
 # EMAG2v3 is tiled, so a window read fetches about 1 MB instead of the 240 MB file.
 EMAG2 = "/vsicurl/https://www.ngdc.noaa.gov/geomag/data/EMAG2/EMAG2_V3_20170530/EMAG2_V3_20170530_Sealevel.tif"

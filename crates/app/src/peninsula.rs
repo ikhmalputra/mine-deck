@@ -679,8 +679,8 @@ pub fn section() -> Markup {
                         }
                     }
                     p.small.muted {
-                        "The model learned the peninsula's gold, mostly quartz veins along the Central Belt. Borneo's known gold is of other kinds: Bau's gold in shale and limestone (Sarawak) and Mamut's copper-gold porphyry (Sabah). So its ranks there are a test of how far the model carries, not targets. Grey ground is unlike any ground it learned from (area of applicability, Meyer and Pebesma 2021), and nothing there should be read from the colour. "
-                        "Bau's three sites are one district, so they count about once. With Mamut that is too few to pass or fail the model. "
+                        "The model learned the peninsula's gold, mostly quartz veins along the Central Belt. Borneo's known gold is of other kinds: Bau's gold in shale and limestone (Sarawak), and in Sabah Mamut's copper-gold porphyry and Mantri's veins in young volcanic rock. So its ranks there are a test of how far the model carries, not targets. Grey ground is unlike any ground it learned from (area of applicability, Meyer and Pebesma 2021), and nothing there should be read from the colour. "
+                        "Bau's three sites are one district, so they count about once. With Mamut and Mantri that is three districts, too few to pass or fail the model. "
                         "The free rock map calls Bau's ground granite, where the company's 2013 study maps limestone and shale, so read those ranks with care."
                     }
                 }
@@ -940,7 +940,10 @@ mod tests {
         for bau in ["Jugan (Bau)", "Tai Parit (Bau)", "Pejiru (Bau)"] {
             assert!(m.east_sites.iter().any(|s| s.name == bau), "{bau} missing");
         }
-        assert_eq!(m.east_sites.len(), 4);
+        // Mantri, Sabah: the model calls its ground familiar, so it has a rank.
+        let mantri = m.east_sites.iter().find(|s| s.name == "Bukit Mantri");
+        assert!(m.inside[mantri.expect("Bukit Mantri missing").cell]);
+        assert_eq!(m.east_sites.len(), 5);
         // The screen says how little they prove.
         let shown = section().into_string();
         assert!(shown.contains("one district, so they count about once"));

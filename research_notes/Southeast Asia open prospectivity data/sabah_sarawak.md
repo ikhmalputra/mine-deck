@@ -205,3 +205,48 @@ The columns are the group link and the buffer. Result: do not pool.
 - Trained on Sabah and Sarawak alone, hidden Bau ranks in the worst 2%.
 - The count for today's model moves from 2 to 8 with the settings alone, so 20
   sites cannot prove a small gain.
+
+## JICA reports on Segama and Semporna, Sabah (read 16 December 2026)
+
+Sources: [10986792_07](https://openjicareport.jica.go.jp/pdf/10986792_07.pdf) (Segama appendices, 57
+pages) and [10986800_02](https://openjicareport.jica.go.jp/pdf/10986800_02.pdf) (Semporna, 110 pages).
+Both are scans with no text layer. The tables below were read by eye from the page images.
+
+### Semporna: gold in rock
+
+- The report calls gold in the Semporna region the first chance for a future deposit (page 173).
+- **Mantri:** 6 of 19 localities gave 1.16 to 3.42 g/t gold in quartz veins (Table II-2-11). They are
+  M-4, M-19, M-20, M-22, M-23 and M-24.
+- **Nagos:** 1 of 10 ore samples gave 1.18 g/t gold (N-12).
+- **Wullersdorf and Pock:** no ore sample reached 0.01 g/t gold.
+- The outcrop maps (Figures II-2-1 to II-2-4) are not in this file. The next part is
+  `10986800_03.pdf`. It has not been read.
+- **Position of Mantri:** the hill reads 4.506°N 118.084°E on Figure II-2-8, within about 3 km. Figure
+  II-2-7 puts the next hill, Wullersdorf, about 2 km from its place on Figure II-2-8.
+- Nagos is on neither map, so it has no position.
+
+### Segama: traces of gold in streams
+
+175 pan concentrates were examined for minerals (Appendix 7). Five held a trace of native gold. The
+quantity is not given. A pan shows that gold is upstream. It does not show a deposit at the sample.
+
+| Sample | Stream | Report N, E (km) | Latitude | Longitude | Model rank of the cell |
+| --- | --- | --- | --- | --- | --- |
+| Y059 | S. Malog | 1454.20, 4719.85 | 5.022 | 117.383 | 51% |
+| Y028 | S. Segama | 1457.40, 4765.15 | 5.051 | 117.792 | 91% |
+| N082 | S. Danum | 1445.90, 4742.90 | 4.947 | 117.591 | 93% |
+| J006 | not named | 1445.50, 4808.25 | 4.943 | 118.181 | 65% |
+| C003 | not named | 1449.25, 4810.60 | 4.977 | 118.202 | 90% |
+
+The report does not name its grid. The degrees come from the map sheet named for each sample. The
+sheets are taken as 15 minutes square. Sheet edges then fix 5°00'N at 1451.4 to 1452.2 km, and
+117°45'E at 4759.9 to 4761.2 km. So each position is within about 1 km. As a check, sample P029 on
+the Segama falls at 4.974°N 117.802°E, where that river passes the Danum Valley.
+
+### What this says about the model
+
+- Bukit Mantri ranks 34% down the ranks of Sabah and Sarawak. The cells around it run from 6% to 43%.
+- The five gold-bearing streams average 78%. All ground in the survey box averages 71%. So the model
+  does not see the Segama gold. Five samples are too few to prove it.
+- Bukit Mantri is now a test site. The streams are not, because a trace in a pan is not a deposit.
+- Segama holds protected forest, such as the Danum Valley. Check the status before any field plan.

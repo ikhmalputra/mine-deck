@@ -580,6 +580,16 @@ pub fn region(t: &Target) -> &'static str {
     }
 }
 
+/// Ranks of the known gold in Sabah and Sarawak, where a rank means something:
+/// ground unlike the training ground has none (area of applicability).
+fn borneo_ranks(m: &peninsula::Model) -> Vec<f64> {
+    let sites = m.east_sites.iter().zip(&m.east_rank);
+    sites
+        .filter(|(s, _)| m.inside[s.cell])
+        .map(|(_, &r)| r)
+        .collect()
+}
+
 /// The areas to test and the cell to start in. Steady is not the same as
 /// right, so the text never says that gold is likely.
 pub fn gold_answer(leads: &[Area], t: &Target) -> String {
@@ -592,11 +602,14 @@ pub fn gold_answer(leads: &[Area], t: &Target) -> String {
         peninsula::SUTURE_ERROR_KM
     );
     let m = peninsula::model();
+    let r = borneo_ranks(m);
     let borneo = format!(
-        "Sabah and Sarawak have no area here: their gold is of other kinds, and the model puts the {} known sites there {:.0}% to {:.0}% of the way down its ranks, no better than guessing.",
+        "Sabah and Sarawak have no area here: their gold is of other kinds, and the model ranks it no better than guessing. It puts {} of the {} known sites there {:.0}% to {:.0}% of the way down its ranks. The other {} sit on ground unlike any it learned from.",
+        r.len(),
         m.east_rank.len(),
-        m.east_rank.iter().copied().fold(1.0, f64::min) * 100.0,
-        m.east_rank.iter().copied().fold(0.0, f64::max) * 100.0
+        r.iter().copied().fold(1.0, f64::min) * 100.0,
+        r.iter().copied().fold(0.0, f64::max) * 100.0,
+        m.east_rank.len() - r.len()
     );
     match leads {
         [] => format!("Test the ground at {spot} No ground holds up under every check, so this is only the best single cell."),
@@ -1589,7 +1602,12 @@ mod tests {
         // Malaysia is more than the peninsula: say why Borneo has no area here.
         assert!(say.contains("no better than guessing"), "{say}");
         // The claim itself: known gold there sits about halfway down the ranks.
-        let r = &peninsula::model().east_rank;
+        let r = borneo_ranks(peninsula::model());
+        assert_eq!(r.len(), 3, "Tai Parit, Pejiru and Bukit Mantri");
+        assert!(
+            say.contains("The other 2 sit on ground unlike any it learned from"),
+            "{say}"
+        );
         let mean = r.iter().sum::<f64>() / r.len() as f64;
         assert!(
             mean > 0.4,
