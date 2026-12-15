@@ -591,11 +591,12 @@ pub fn gold_answer(leads: &[Area], t: &Target) -> String {
         "The model keeps choosing this ground when the known sites are redrawn and when the suture line moves {:.0} km. That does not show that gold is there",
         peninsula::SUTURE_ERROR_KM
     );
+    let borneo = "Sabah and Sarawak are scored on the map but have no area here: their gold is of other kinds, and too few sites are listed there to run these checks.";
     match leads {
         [] => format!("Test the ground at {spot} No ground holds up under every check, so this is only the best single cell."),
-        [a] => format!("Test one area first: {}. {steady}. Start at {spot}", a.name()),
+        [a] => format!("Test one area first: {}. {steady}. Start at {spot} {borneo}", a.name()),
         [a, b, ..] => format!(
-            "Test one of two areas first: {}, or {}. {steady}, and the model cannot say which area is better: let access and open ground decide. Start in the first, at {spot}",
+            "Test one of two areas first: {}, or {}. {steady}, and the model cannot say which area is better: let access and open ground decide. Start in the first, at {spot} {borneo}",
             a.name(), b.name()
         ),
     }
@@ -1579,6 +1580,11 @@ mod tests {
         }
         assert!(say.contains("does not show that gold is there"), "{say}");
         assert!(say.contains("cannot say which area is better"), "{say}");
+        // Malaysia is more than the peninsula: say why Borneo has no area here.
+        assert!(
+            say.contains("Sabah and Sarawak are scored on the map"),
+            "{say}"
+        );
         assert!(!say.to_lowercase().contains("gold is likely"), "{say}");
         // The start cell is the lead area's best, so the field plan samples it.
         let c = &peninsula::model().cells[lead[0].start()];

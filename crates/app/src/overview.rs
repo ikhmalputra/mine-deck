@@ -372,7 +372,7 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                 p.small.muted style="margin:0" { (format!("{lat:.3}°N {lon:.3}°E")) " · " (line) }
                 @if !ree {
                     @if let [a, b] = journey::leads() {
-                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better." }
+                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better. Sabah and Sarawak have too few known gold sites for this check." }
                     }
                     @if let Some(c) = crate::open_ground::coverage(state) {
                         p.small style="margin:0" { "The open map shows " (format!("{:.0}%", (100.0 * c.mapped_km2 / c.gazetted_km2).min(100.0))) " of " (state) "'s forest reserves. Check the start cell with the state first." }
