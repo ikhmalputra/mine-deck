@@ -526,7 +526,7 @@ pub fn page() -> Markup {
                     }
                 }
             }))
-            (tool(4, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#74bdff")], |_| None)))
+            (tool(4, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#74bdff")], |_| None, &[])))
             p.small.muted { "Satellite picture of 7 April 2026 (Sentinel-2, 10 m). Contains modified Copernicus Sentinel data 2026." }
             p.small.muted { "The shape of the ground was measured from space in 2011 to 2015 (Copernicus DEM, 90 m). Pits dug since then show in the picture but not in the shape, so some holes start below the surface drawn." }
             p.small.muted {

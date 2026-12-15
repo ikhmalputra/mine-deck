@@ -84,10 +84,15 @@ pub fn coverage(state: &str) -> Option<Coverage> {
     })
 }
 
+/// The area of a model cell at this latitude, km².
+pub fn cell_km2(lat: f64) -> f64 {
+    let cell = crate::peninsula::CELL;
+    cell * 110.57 * cell * 111.32 * lat.to_radians().cos()
+}
+
 /// What step 1 says about the ground at cell (i, j) in `state`.
 pub fn sentence(i: usize, j: usize, lat: f64, state: Option<&str>) -> String {
-    let cell = crate::peninsula::CELL;
-    let km2 = cell * 110.57 * cell * 111.32 * lat.to_radians().cos();
+    let km2 = cell_km2(lat);
     let open = km2 * (1.0 - at(i, j).map_or(0.0, |m| m.share));
     let rest = at(i, j)
         .filter(|m| !m.name.is_empty())

@@ -379,15 +379,25 @@ pub fn held_out(pb: &Problem, link: f64, buffer: f64) -> Option<HeldOut> {
     Some(HeldOut { group, rank })
 }
 
+/// How each cell's rank (0 = best ground) moves over the refits.
+pub struct Spread {
+    /// Each cell's mean rank.
+    pub mean: Vec<f64>,
+    /// The standard deviation of its rank.
+    pub sd: Vec<f64>,
+    /// For each top share asked for, the share of refits that put the cell in it.
+    pub often: Vec<Vec<f64>>,
+}
+
 /// The map with its spread: refit on `n` resamples of the deposit groups
-/// (drawn with replacement) and return each cell's mean rank and the
-/// standard deviation of its rank (0 = best ground).
-pub fn bootstrap(pb: &Problem, link: f64, n: u32, seed: u64) -> Option<(Vec<f64>, Vec<f64>)> {
+/// (drawn with replacement).
+pub fn bootstrap(pb: &Problem, link: f64, n: u32, seed: u64, tops: &[f64]) -> Option<Spread> {
     let pts: Vec<(f64, f64)> = pb.sites.iter().map(|&s| pb.xy[s]).collect();
     let group = groups(&pts, link);
     let ng = group.iter().max().map_or(0, |g| g + 1);
     let cells = pb.x.len();
     let (mut sum, mut sq) = (vec![0.0; cells], vec![0.0; cells]);
+    let mut often = vec![vec![0.0; cells]; tops.len()];
     let mut done = 0u32;
     for index in 0..n {
         let mut rng = Realisation { index, seed }.stream(ENGINE);
@@ -424,6 +434,11 @@ pub fn bootstrap(pb: &Problem, link: f64, n: u32, seed: u64) -> Option<(Vec<f64>
             sum[k] += r[k];
             sq[k] += r[k] * r[k];
         }
+        for (count, &top) in often.iter_mut().zip(tops) {
+            for (c, &v) in count.iter_mut().zip(&r) {
+                *c += f64::from(u8::from(v < top));
+            }
+        }
         done += 1;
     }
     if done == 0 {
@@ -436,7 +451,10 @@ pub fn bootstrap(pb: &Problem, link: f64, n: u32, seed: u64) -> Option<(Vec<f64>
         .zip(&mean)
         .map(|(q, m)| (q / d - m * m).max(0.0).sqrt())
         .collect();
-    Some((mean, sd))
+    for c in often.iter_mut().flatten() {
+        *c /= d;
+    }
+    Some(Spread { mean, sd, often })
 }
 
 /// Where a model may be applied (Meyer & Pebesma 2021, "Predicting into
@@ -677,8 +695,25 @@ mod tests {
         };
         let h2 = held_out(&pb2, 9.0, 9.0).unwrap();
         assert!(h2.median() > 0.3, "noise median {}", h2.median());
-        let (mean, sd) = bootstrap(&pb, 9.0, 8, 3).unwrap();
-        assert_eq!(mean.len(), pb.x.len());
-        assert!(sd.iter().all(|s| s.is_finite()));
+        let b = bootstrap(&pb, 9.0, 8, 3, &[0.1, 0.5, 1.0]).unwrap();
+        assert_eq!(b.mean.len(), pb.x.len());
+        assert!(b.sd.iter().all(|s| s.is_finite()));
+        // How often a cell makes the top share: always for all ground, never
+        // more for a smaller share, and the planted ground far above the rest.
+        assert!(b.often[2].iter().all(|&v| v == 1.0));
+        assert!(b.often[0].iter().zip(&b.often[1]).all(|(a, b)| a <= b));
+        let of = |on: bool| {
+            let v: Vec<f64> = (0..pb.x.len())
+                .filter(|k| host.contains(k) == on)
+                .map(|k| b.often[1][k])
+                .collect();
+            v.iter().sum::<f64>() / v.len() as f64
+        };
+        assert!(
+            of(true) > 0.9 && of(false) < 0.5,
+            "{} {}",
+            of(true),
+            of(false)
+        );
     }
 }

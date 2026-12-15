@@ -1,7 +1,8 @@
 //! The front page: one area, five steps from "where to test" to "is it worth
 //! it". Each step gives an answer, how far to trust it, and what to do next.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
+use std::sync::OnceLock;
 
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::{
@@ -79,17 +80,159 @@ pub(crate) fn bearing(from: (f64, f64), to: (f64, f64)) -> &'static str {
     dirs[((a + 22.5) / 45.0) as usize % 8]
 }
 
+/// Where step 1 starts: the best cell of the lead area, or the best cell in
+/// Malaysia when no area holds up.
 pub fn target() -> Target {
-    target_beyond(NEW_KM)
+    match areas().first() {
+        Some(a) => target_among(0.0, |k| a.cells.contains(&k)),
+        None => target_beyond(NEW_KM),
+    }
+}
+
+/// Ground the model keeps choosing when its weak points are moved.
+pub struct Area {
+    pub cells: Vec<usize>,
+    pub km2: f64,
+    /// The states it lies in, the largest part first.
+    pub states: Vec<&'static str>,
+}
+
+impl Area {
+    /// Its best-ranked cell.
+    pub fn start(&self) -> usize {
+        let rank = &peninsula::model().rank;
+        *self
+            .cells
+            .iter()
+            .min_by(|&&a, &&b| rank[a].total_cmp(&rank[b]))
+            .expect("an area has cells")
+    }
+
+    pub fn name(&self) -> String {
+        format!(
+            "about {:.0} km² in {}",
+            (self.km2 / 10.0).round() * 10.0,
+            self.states.join(" and ")
+        )
+    }
+}
+
+/// An area's cells are in the best share in at least this share of the refits.
+const STEADY: f64 = 0.5;
+/// How many areas step 1 names: the ones that lead at other cut-offs too.
+const LEADS: usize = 2;
+
+/// The areas that hold up, largest first (peninsula only: no refits cover Borneo).
+pub fn areas() -> &'static [Area] {
+    static A: OnceLock<Vec<Area>> = OnceLock::new();
+    A.get_or_init(|| {
+        let m = peninsula::model();
+        steady(
+            &m.cells,
+            &new_ground(m),
+            &m.worst[0],
+            &m.often[0],
+            peninsula::TOPS[0],
+            STEADY,
+        )
+        .into_iter()
+        .map(|cells| {
+            let mut states: Vec<(&str, usize)> = Vec::new();
+            let mut km2 = 0.0;
+            for c in cells.iter().map(|&k| &m.cells[k]) {
+                km2 += open_ground::cell_km2(c.lat);
+                if let Some(s) = crate::states::at(c.lon, c.lat) {
+                    match states.iter_mut().find(|x| x.0 == s) {
+                        Some(x) => x.1 += 1,
+                        None => states.push((s, 1)),
+                    }
+                }
+            }
+            states.sort_by_key(|s| std::cmp::Reverse(s.1));
+            Area {
+                cells,
+                km2,
+                states: states.into_iter().map(|s| s.0).collect(),
+            }
+        })
+        .collect()
+    })
+}
+
+/// The areas step 1 names.
+pub fn leads() -> &'static [Area] {
+    &areas()[..areas().len().min(LEADS)]
+}
+
+/// Open cells at least [`NEW_KM`] from every listed site.
+fn new_ground(m: &peninsula::Model) -> Vec<bool> {
+    let sites: Vec<_> = m
+        .sites
+        .iter()
+        .chain(&m.east_sites)
+        .map(|s| peninsula::km(s.lon, s.lat))
+        .collect();
+    open_cells(m)
+        .into_iter()
+        .zip(&m.cells)
+        .map(|(open, c)| {
+            let p = peninsula::km(c.lon, c.lat);
+            open && sites.iter().all(|q| (q.0 - p.0).hypot(q.1 - p.1) >= NEW_KM)
+        })
+        .collect()
+}
+
+/// The cells of `ground` that rank in the best `top` at their worst and in at
+/// least `share` of the refits, joined where they touch, largest area first.
+fn steady(
+    cells: &[peninsula::Cell],
+    ground: &[bool],
+    worst: &[f64],
+    often: &[f64],
+    top: f64,
+    share: f64,
+) -> Vec<Vec<usize>> {
+    let mut left: BTreeMap<(usize, usize), usize> = (0..cells.len())
+        .filter(|&k| ground[k] && worst[k] < top && often[k] >= share)
+        .map(|k| ((cells[k].i, cells[k].j), k))
+        .collect();
+    let mut out = Vec::new();
+    while let Some((at, k)) = left.pop_first() {
+        let (mut area, mut edge) = (vec![k], vec![at]);
+        while let Some((i, j)) = edge.pop() {
+            for n in [
+                (i + 1, j),
+                (i.wrapping_sub(1), j),
+                (i, j + 1),
+                (i, j.wrapping_sub(1)),
+            ] {
+                if let Some(k) = left.remove(&n) {
+                    area.push(k);
+                    edge.push(n);
+                }
+            }
+        }
+        out.push(area);
+    }
+    out.sort_by_key(|a| std::cmp::Reverse(a.len()));
+    out
 }
 
 /// The best-ranked cell in Malaysia at least `min_km` from every listed
 /// site, among cells where the model applies. Ranks are within each region.
 fn target_beyond(min_km: f64) -> Target {
+    target_among(min_km, |_| true)
+}
+
+fn target_among(min_km: f64, keep: impl Fn(usize) -> bool) -> Target {
     let m = peninsula::model();
     let sites: Vec<_> = m.sites.iter().chain(&m.east_sites).collect();
     let site_km: Vec<_> = sites.iter().map(|s| peninsula::km(s.lon, s.lat)).collect();
-    let (k, s, d) = pick(&m.cells, &m.rank, &open_cells(m), &site_km, min_km)
+    let mut ground = open_cells(m);
+    for (k, g) in ground.iter_mut().enumerate() {
+        *g &= keep(k);
+    }
+    let (k, s, d) = pick(&m.cells, &m.rank, &ground, &site_km, min_km)
         .expect("Malaysia has modelled land away from known sites");
     let c = &m.cells[k];
     Target {
@@ -437,6 +580,27 @@ pub fn region(t: &Target) -> &'static str {
     }
 }
 
+/// The areas to test and the cell to start in. Steady is not the same as
+/// right, so the text never says that gold is likely.
+pub fn gold_answer(leads: &[Area], t: &Target) -> String {
+    let spot = format!(
+        "{:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer.",
+        t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0), region(t)
+    );
+    let steady = format!(
+        "The model keeps choosing this ground when the known sites are redrawn and when the suture line moves {:.0} km. That does not show that gold is there",
+        peninsula::SUTURE_ERROR_KM
+    );
+    match leads {
+        [] => format!("Test the ground at {spot} No ground holds up under every check, so this is only the best single cell."),
+        [a] => format!("Test one area first: {}. {steady}. Start at {spot}", a.name()),
+        [a, b, ..] => format!(
+            "Test one of two areas first: {}, or {}. {steady}, and the model cannot say which area is better: let access and open ground decide. Start in the first, at {spot}",
+            a.name(), b.name()
+        ),
+    }
+}
+
 pub fn where_to_test() -> Step {
     let m = peninsula::model();
     let t = target();
@@ -447,8 +611,8 @@ pub fn where_to_test() -> Step {
     Step {
         title: "Where to test",
         answer: format!(
-            "Test the ground at {:.3}°N {:.3}°E{}, {:.0} km {} of {}. The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer. {}",
-            t.lat, t.lon, crate::states::at(t.lon, t.lat).map(|s| format!(" in {s}")).unwrap_or_default(), t.near_km, t.bearing, t.near, (t.rank * 100.0).max(1.0), region(&t),
+            "{} {}",
+            gold_answer(leads(), &t),
             open_ground::sentence(t.i, t.j, t.lat, crate::states::at(t.lon, t.lat))
         ),
         confidence: if t.peninsula {
@@ -467,7 +631,7 @@ pub fn where_to_test() -> Step {
                 reason: "The model learned on the peninsula and was tested there. No hidden-site test covers Sabah and Sarawak, so the map is a lead, not a find.".into(),
             }
         },
-        next: "Walk the 2.8 km cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in the Data centre.".into(),
+        next: "Check access and forest reserves first. Then walk the 2.8 km start cell. Take soil samples on a grid across it and stream sediments from the creeks that drain it. Assay them for gold and arsenic, then load the results in the Data centre.".into(),
         source: format!(
             "E5 prospectivity model learned from {} public gold sites (USGS) with Copernicus terrain, distance to granite and to the Bentong–Raub suture, and world geology",
             m.sites.len()
@@ -1381,10 +1545,105 @@ mod tests {
         );
     }
 
+    /// The cut-offs were chosen after a first look, so the two lead areas must
+    /// not hang on them: 12 settings, with the suture moved 10 km and 15 km.
     #[test]
-    fn the_target_is_the_best_new_ground_in_all_of_malaysia() {
+    fn the_two_lead_areas_survive_other_cut_offs() {
         let m = peninsula::model();
-        let t = target();
+        let lead = areas();
+        for (worst, km) in m.worst.iter().zip(peninsula::SUTURE_TRIES_KM) {
+            let mut same = 0;
+            for (often, top) in m.often.iter().zip(peninsula::TOPS) {
+                for share in [0.4, 0.5, 0.6, 0.8] {
+                    let got = steady(&m.cells, &new_ground(m), worst, often, top, share);
+                    let meets = |a: &Area| {
+                        got.iter()
+                            .take(2)
+                            .any(|g| g.iter().any(|k| a.cells.contains(k)))
+                    };
+                    same += usize::from(meets(&lead[0]) && meets(&lead[1]));
+                }
+            }
+            assert!(same >= 11, "{same} of 12 with the suture moved {km} km");
+        }
+    }
+
+    #[test]
+    fn step_one_names_both_areas_and_claims_no_gold() {
+        let (lead, t, say) = (areas(), target(), where_to_test().answer);
+        // Ikhmal's choice, 16 Dec 2026: the Pahang ground north-west of Kuala Lipis leads.
+        assert_eq!(lead[0].states, ["Pahang", "Kelantan"]);
+        assert_eq!(lead[1].states, ["Negeri Sembilan", "Melaka"]);
+        for a in &lead[..2] {
+            assert!(say.contains(&a.name()), "{} not in {say}", a.name());
+        }
+        assert!(say.contains("does not show that gold is there"), "{say}");
+        assert!(say.contains("cannot say which area is better"), "{say}");
+        assert!(!say.to_lowercase().contains("gold is likely"), "{say}");
+        // The start cell is the lead area's best, so the field plan samples it.
+        let c = &peninsula::model().cells[lead[0].start()];
+        assert_eq!((c.i, c.j), (t.i, t.j));
+        assert!(t.near_km >= NEW_KM && !open_ground::no_go(t.i, t.j));
+    }
+
+    /// Ground beside a known site is not new: no site's own cell counts.
+    #[test]
+    fn new_ground_keeps_away_from_every_listed_site() {
+        let m = peninsula::model();
+        let new = new_ground(m);
+        assert!(new.iter().any(|&n| n));
+        for s in m.sites.iter().chain(&m.east_sites) {
+            let q = peninsula::km(s.lon, s.lat);
+            for (c, _) in m.cells.iter().zip(&new).filter(|(_, &n)| n) {
+                let p = peninsula::km(c.lon, c.lat);
+                assert!((q.0 - p.0).hypot(q.1 - p.1) >= NEW_KM, "beside {}", s.name);
+            }
+        }
+    }
+
+    #[test]
+    fn with_no_area_step_one_falls_back_to_the_best_cell_and_says_so() {
+        let say = gold_answer(&[], &target_beyond(NEW_KM));
+        assert!(
+            say.contains("No ground holds up under every check"),
+            "{say}"
+        );
+        assert!(say.contains("2.487°N 102.312°E"), "{say}");
+    }
+
+    /// A row of cells with one rule broken at a time: each break splits it.
+    #[test]
+    fn an_area_is_touching_ground_that_passes_every_check() {
+        let cells: Vec<_> = (0..9)
+            .map(|i| peninsula::Cell {
+                i: 10 + i,
+                j: 5,
+                lon: 102.0,
+                lat: 4.0,
+                x: vec![],
+                mag_missing: false,
+                train: true,
+            })
+            .collect();
+        let (open, worst, often) = (vec![true; 9], vec![0.01; 9], vec![0.9; 9]);
+        let sizes = |open: &[bool], worst: &[f64], often: &[f64]| {
+            let a = steady(&cells, open, worst, often, 0.05, 0.5);
+            a.iter().map(Vec::len).collect::<Vec<_>>()
+        };
+        assert_eq!(sizes(&open, &worst, &often), [9]);
+        let (mut o, mut w, mut f) = (open.clone(), worst.clone(), often.clone());
+        (o[3], w[3], f[3]) = (false, 0.06, 0.4);
+        assert_eq!(sizes(&o, &worst, &often), [5, 3], "closed ground");
+        assert_eq!(sizes(&open, &w, &often), [5, 3], "the suture check");
+        assert_eq!(sizes(&open, &worst, &f), [5, 3], "the share of refits");
+        // Borneo has no refits: it never passes.
+        assert!(sizes(&open, &[f64::NAN; 9], &[f64::NAN; 9]).is_empty());
+    }
+
+    #[test]
+    fn the_fall_back_is_the_best_new_ground_in_all_of_malaysia() {
+        let m = peninsula::model();
+        let t = target_beyond(NEW_KM);
         assert!(t.near_km >= NEW_KM, "{} km from {}", t.near_km, t.near);
         // Every modelled cell counts, Sabah and Sarawak too, but only where the model applies.
         let all_km: Vec<_> = m

@@ -34,8 +34,13 @@ pub const BUFFER_KM: f64 = 25.0;
 pub const L2: f64 = 10.0;
 /// Bootstrap refits for the spread.
 pub const BOOT: u32 = 40;
+/// Top shares of the ground the areas are tried at; the first is the rule.
+pub const TOPS: [f64; 3] = [0.05, 0.03, 0.07];
 /// How far (km) the traced suture may be wrong.
 pub const SUTURE_ERROR_KM: f64 = 10.0;
+/// How far (km) the areas are tried with the suture moved. The first is the
+/// rule; `SOURCES.md` gives the trace as good to 10 to 15 km.
+pub const SUTURE_TRIES_KM: [f64; 2] = [SUTURE_ERROR_KM, 15.0];
 /// The hold-out with the site groups moved to random ground: `counts[k]`
 /// runs caught k hidden sites in the best 20%. Written by
 /// `the_saved_moved_site_runs_are_what_the_run_gives`.
@@ -150,6 +155,11 @@ pub struct Model {
     pub east_rank: Vec<f64>,
     /// Hidden sites in the best 20% with the suture moved by its error: fewest, most.
     pub moved: (usize, usize),
+    /// For each distance in [`SUTURE_TRIES_KM`], each cell's worst rank with the
+    /// suture as traced and moved both ways (NaN in Sabah and Sarawak).
+    pub worst: Vec<Vec<f64>>,
+    /// For each share in [`TOPS`], how often the refits put the cell in it.
+    pub often: Vec<Vec<f64>>,
 }
 
 pub(crate) fn km(lon: f64, lat: f64) -> (f64, f64) {
@@ -270,11 +280,17 @@ fn load() -> Model {
     };
     let fit = pb.fit_all().expect("fit");
     let held = learn::held_out(&pb, LINK_KM, BUFFER_KM).expect("held out");
-    let (_, sd) = learn::bootstrap(&pb, LINK_KM, BOOT, 20_261_206).expect("bootstrap");
-    let mut boot_sd = vec![f64::NAN; cells.len()];
-    for (&k, v) in tr.iter().zip(sd) {
-        boot_sd[k] = v;
-    }
+    let spread = learn::bootstrap(&pb, LINK_KM, BOOT, 20_261_206, &TOPS).expect("bootstrap");
+    // A peninsula value for every cell of the map; Borneo has none.
+    let on_map = |v: &[f64]| {
+        let mut all = vec![f64::NAN; cells.len()];
+        for (&k, &v) in tr.iter().zip(v) {
+            all[k] = v;
+        }
+        all
+    };
+    let boot_sd = on_map(&spread.sd);
+    let often = spread.often.iter().map(|v| on_map(v)).collect();
     // Rank each region's cells among themselves.
     let mut rank = vec![0.0; cells.len()];
     for region in [true, false] {
@@ -294,12 +310,30 @@ fn load() -> Model {
     // The same test with the suture moved west, then east, by how far it may be wrong.
     let best = |h: &HeldOut| (h.captured(0.20) * sites.len() as f64).round() as usize;
     let mut moved = (best(&held), best(&held));
-    for east_km in [-SUTURE_ERROR_KM, SUTURE_ERROR_KM] {
+    let shifted = |east_km: f64| {
         let d = east_km / (111.32 * 4.0f64.to_radians().cos());
         let mut other = pb.clone();
         for (row, &k) in other.x.iter_mut().zip(&tr) {
             row[7] = suture_km(cells[k].lon - d, cells[k].lat).ln_1p();
         }
+        other
+    };
+    // Each cell's worst rank with the suture as traced and moved by `km`.
+    let worst_at = |km: f64| {
+        let mut worst: Vec<f64> = tr.iter().map(|&k| rank[k]).collect();
+        for east_km in [-km, km] {
+            let other = shifted(east_km);
+            let f = other.fit_all().expect("fit");
+            let r = learn::ranks(&other.x.iter().map(|x| f.score(x)).collect::<Vec<_>>());
+            for (w, v) in worst.iter_mut().zip(r) {
+                *w = w.max(v);
+            }
+        }
+        on_map(&worst)
+    };
+    let worst = SUTURE_TRIES_KM.iter().map(|&km| worst_at(km)).collect();
+    for east_km in [-SUTURE_ERROR_KM, SUTURE_ERROR_KM] {
+        let other = shifted(east_km);
         let n = best(&learn::held_out(&other, LINK_KM, BUFFER_KM).expect("held out"));
         moved = (moved.0.min(n), moved.1.max(n));
     }
@@ -363,6 +397,8 @@ fn load() -> Model {
         east_sites,
         east_rank,
         moved,
+        worst,
+        often,
     }
 }
 
@@ -421,6 +457,11 @@ pub fn json() -> Value {
         "east_sites": east,
         "leads": leads,
         "target": { "lon": t.lon, "lat": t.lat },
+        // Where the second area starts, when there is one.
+        "or_here": crate::journey::leads().get(1).map(|a| {
+            let c = &m.cells[a.start()];
+            serde_json::json!({ "lon": c.lon, "lat": c.lat })
+        }),
         "borders": crate::states::json(),
     })
 }
@@ -873,7 +914,7 @@ mod tests {
         assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
         // A person places the spot by its state, not by its coordinates.
         let say = crate::journey::where_to_test().answer;
-        assert!(say.contains("102.312°E in Negeri Sembilan,"), "{say}");
+        assert!(say.contains("101.737°E in Pahang,"), "{say}");
         assert!(section().into_string().contains("<th>State</th>"));
     }
 

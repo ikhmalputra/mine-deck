@@ -184,7 +184,7 @@ fn map(ree: bool, at: (f64, f64)) -> Markup {
         html! {
             @if g.holds(at.0) {
                 circle cx=(format!("{:.1}", g.x(at.0))) cy=(format!("{:.1}", g.y(at.1))) r=(3.5 * k) style={ "fill:none;stroke:var(--acc2);stroke-width:" (0.8 * k) } {}
-                text x=(format!("{:.1}", g.x(at.0) + 5.0 * k)) y=(format!("{:.1}", g.y(at.1) + 1.6 * k)) style={ (LABEL) ";font-size:" (4.4 * k) "px;stroke-width:" (1.2 * k) "px" } { "Test here" }
+                text text-anchor="end" x=(format!("{:.1}", g.x(at.0) - 5.0 * k)) y=(format!("{:.1}", g.y(at.1) + 1.6 * k)) style={ (LABEL) ";font-size:" (4.4 * k) "px;stroke-width:" (1.2 * k) "px" } { "Test here" }
             }
         }
     };
@@ -195,6 +195,14 @@ fn map(ree: bool, at: (f64, f64)) -> Markup {
                 @if let Some(w) = &watch {
                     rect x=(format!("{:.1}", f.x(w.lon) - 2.5)) y=(format!("{:.1}", f.y(w.lat) - 2.5)) width="5" height="5" style="fill:none;stroke:var(--bad);stroke-width:.8" {}
                     text x=(format!("{:.1}", f.x(w.lon) + 4.5)) y=(format!("{:.1}", f.y(w.lat) + 1.6)) style=(LABEL) { "Watch: Lipis" }
+                }
+                @if !ree {
+                    @for a in journey::leads() {
+                        @let d = place::outline(&a.cells, |l| f.x(l), |l| f.y(l));
+                        // A dark edge under the blue, or it is lost on the bright ground.
+                        path d=(d) style="fill:none;stroke:#05080c;stroke-width:2.2;stroke-linecap:square" {}
+                        path d=(d) style="fill:none;stroke:var(--acc2);stroke-width:1;stroke-linecap:square" {}
+                    }
                 }
                 (spot(f, 1.0))
             }))
@@ -363,6 +371,12 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                 h1.big style="margin:0" { "Test the ground in " (state) " first." }
                 p.small.muted style="margin:0" { (format!("{lat:.3}°N {lon:.3}°E")) " · " (line) }
                 @if !ree {
+                    @if let [a, b] = journey::leads() {
+                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better." }
+                    }
+                    @if let Some(c) = crate::open_ground::coverage(state) {
+                        p.small style="margin:0" { "The open map shows " (format!("{:.0}%", (100.0 * c.mapped_km2 / c.gazetted_km2).min(100.0))) " of " (state) "'s forest reserves. Check the start cell with the state first." }
+                    }
                     p.small style="margin:0" { "Hide the known sites and refit: " (caught) " of " (n) " land in the best 20%." }
                     svg viewBox=(format!("0 0 {} 12", n * 12)) style="width:100%;display:block" role="img" aria-label="Hidden sites found in the best 20%" {
                         @for i in 0..n {

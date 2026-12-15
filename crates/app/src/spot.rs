@@ -322,7 +322,7 @@ mod tests {
         }
         assert!(h.contains("Worth a visit"), "{h}");
         assert!(h.contains(&format!("of {}", t.near)), "{h}");
-        assert!(h.contains("· Negeri Sembilan ·"), "{h}");
+        assert!(h.contains("· Pahang ·"), "{h}");
     }
 
     #[test]

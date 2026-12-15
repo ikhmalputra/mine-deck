@@ -28,12 +28,40 @@ pub(crate) fn rank_colour(r: f64) -> &'static str {
     .map_or("#2a3340", |(_, c)| c)
 }
 
+/// The edge of a set of cells as an SVG path; `x` and `y` place a longitude
+/// and a latitude.
+pub fn outline(cells: &[usize], x: impl Fn(f64) -> f64, y: impl Fn(f64) -> f64) -> String {
+    let m = peninsula::model();
+    let inside: std::collections::HashSet<_> = cells
+        .iter()
+        .map(|&k| (m.cells[k].i, m.cells[k].j))
+        .collect();
+    let h = peninsula::CELL / 2.0;
+    let mut d = String::new();
+    for c in cells.iter().map(|&k| &m.cells[k]) {
+        let (w, e, n, s) = (x(c.lon - h), x(c.lon + h), y(c.lat + h), y(c.lat - h));
+        // Rows run south, so j + 1 is the cell below.
+        for (next, a, b) in [
+            ((c.i, c.j - 1), (w, n), (e, n)),
+            ((c.i, c.j + 1), (w, s), (e, s)),
+            ((c.i - 1, c.j), (w, n), (w, s)),
+            ((c.i + 1, c.j), (e, n), (e, s)),
+        ] {
+            if !inside.contains(&next) {
+                d.push_str(&format!("M{:.1} {:.1}L{:.1} {:.1}", a.0, a.1, b.0, b.1));
+            }
+        }
+    }
+    d
+}
+
 /// A close-up around a place, with a peninsula inset that says where it is.
 /// `fill` colours each cell of the model, or leaves it bare. Pins are (lon, lat,
 /// name, colour); the first one is the centre.
 pub fn locator(
     pins: &[(f64, f64, &str, &str)],
     fill: impl Fn(usize) -> Option<&'static str>,
+    areas: &[journey::Area],
 ) -> Markup {
     let (lon, lat) = (pins[0].0, pins[0].1);
     let km_per_lon = 111.32 * lat.to_radians().cos();
@@ -91,6 +119,7 @@ pub fn locator(
                     }
                 }
             }
+            @for a in areas { path d=(outline(&a.cells, x, y)) fill="none" stroke="#74bdff" stroke-width="3" stroke-linecap="square" {} }
             @for s in &borders { path d=(path(&s["rings"], &x, &y)) fill="none" stroke="#4f5b69" stroke-width="1.5" {} }
             @for (a, b, name) in &names { text.halo.state x=(a) y=(b) text-anchor="middle" { (name.to_uppercase()) } }
             line x1="16" y1=(H - 18.0) x2=(format!("{:.1}", 16.0 + bar)) y2=(H - 18.0) stroke="#e8eef4" stroke-width="3" {}
@@ -161,12 +190,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
         }
     } else {
         let t = journey::target();
-        let why = format!(
-            "The model puts it in the best {:.0}% of {} for gold, and no listed site is nearer than {}.",
-            (t.rank * 100.0).max(1.0),
-            journey::region(&t),
-            t.near
-        );
+        let why = journey::gold_answer(journey::leads(), &t);
         (Some((t.lon, t.lat)), why)
     };
     let near = spot.and_then(|(lon, lat)| from_site(lon, lat));
@@ -212,11 +236,11 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                     @let pins: Vec<_> = std::iter::once((lon, lat, "Test here", "#74bdff")).chain(mine).collect();
                     @if ree {
                         @let rule = |k: usize| (crate::ree_score::scores()[k] >= crate::ree_score::HIGH).then_some("#8fd39a");
-                        (locator(&pins, rule))
+                        (locator(&pins, rule, &[]))
                         p.small { "Green: ground scoring 0.5 or more for rare-earth clay (gentle granite). The test spot is the best-scoring ground with the gentlest relief in Malaysia." }
                     } @else {
-                        (locator(&pins, gold))
-                        p.small { "Colour: how likely gold is, from bright gold (most) to dark grey (least)." }
+                        (locator(&pins, gold, journey::leads()))
+                        p.small { "Colour: how likely gold is, from bright gold (most) to dark grey (least). Blue line: the lead area." }
                     }
                 }
                 h2 { "See what comes after sampling" }
@@ -401,16 +425,17 @@ mod tests {
         let h = crate::journey::page(&Project::company(), &q(&[])).into_string();
         for want in [
             "Test this spot first",
-            "2.487°N 102.312°E, Negeri Sembilan",
+            "101.737°E, Pahang",
+            "Test one of two areas first",
             "no samples and no drill holes",
             "Trust: low",
             "/field-plan.csv?c=gold",
             "action=\"/sample\"",
             "<svg",
-            "92 km west of Rompin gold mine",
-            ">Rompin gold mine<",
+            &format!("of {}", crate::journey::target().near),
+            "8% of Pahang",
             ">Test here<",
-            ">NEGERI SEMBILAN<",
+            ">PAHANG<",
         ] {
             assert!(h.contains(want), "no {want}");
         }

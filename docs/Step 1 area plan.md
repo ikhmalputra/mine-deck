@@ -1,6 +1,23 @@
 # Step 1: name the ground that holds up, not one cell (plan)
 
-Status: proposed on 8 December 2026. It needs Ikhmal's OK before any code.
+Status: built on 16 December 2026. Ikhmal chose the Pahang area (north-west of Kuala Lipis) as the lead.
+
+## What the build found
+
+- **The areas hold with the suture moved 15 km.** The same two areas lead in at least 11 of the 12
+  settings at 10 km and at 15 km. The Pahang area keeps 60 of 63 cells. The Negeri Sembilan area
+  keeps 20 of 44.
+- **The sizes are about 480 km² and 330 km².** The Pahang area runs into Kelantan. The Negeri
+  Sembilan area runs into Melaka.
+- **The Pahang area is about 55 km from Kuala Lipis town.** Four listed gold sites are 14 to 34 km
+  from the area. Its road access is not checked.
+- **The reserve check is open for Pahang.** No mapped reserve touches the area, but OpenStreetMap
+  maps only 8% of Pahang's forest reserves. Confirm with the state Forestry Department.
+- **The largest area leads.** That rule gives Ikhmal's choice. A test fails if new data changes it.
+- **Not built:** the area outlines on the 3-D deck (`deck.rs`) and in Discovery. Discovery has a
+  second pin, "Or here".
+
+The plan below is as approved.
 
 ## Why
 

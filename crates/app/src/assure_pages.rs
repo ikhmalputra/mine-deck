@@ -581,7 +581,7 @@ fn watching(q: &HashMap<String, String>) -> Markup {
                     "since 2018 · muddy water: " (format!("{muddy:.1}")) " ha · cloud hid "
                     (pct(Some(hidden as f64 / here.len().max(1) as f64))) " in 2026"
                 }
-                @if let Some(w) = now { (crate::place::locator(&[(w.lon, w.lat, "Watch", "#ff6b57")], crate::place::gold)) }
+                @if let Some(w) = now { (crate::place::locator(&[(w.lon, w.lat, "Watch", "#ff6b57")], crate::place::gold, &[])) }
                 (foot(&format!("{} · Copernicus Sentinel-2 L2A", watch::ENGINE)))
             }
             div.col {

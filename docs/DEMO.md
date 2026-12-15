@@ -26,7 +26,7 @@ and demo rows. When you close a gap, change its row. The test then checks the ne
 | Step | Beat | URL | Must show | Data |
 | --- | --- | --- | --- | --- |
 | J0.1 | The gold model over all of Malaysia | `/discovery` | `All Malaysia` | real |
-| J0.2 | The one spot to test first for gold | `/` | `Test this spot first` | real |
+| J0.2 | The two areas to test first for gold, and the cell to start in | `/` | `Test one of two areas first` | real |
 | J0.3 | The one spot to test first for rare earths | `/?c=ree` | `for rare-earth clay` | real |
 | J0.4 | Step 1 picks open ground, outside every mapped forest reserve | `/?c=gold` | `outside every mapped forest reserve` | real |
 | J0.5 | A rare-earth score over all of Malaysia | `/engines/ree-score` | `The score over all of Malaysia` | real |
