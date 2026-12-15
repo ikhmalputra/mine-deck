@@ -891,17 +891,6 @@ pub fn result_ree() -> Value {
     serde_json::from_str(RESULT_REE).expect("the pinned clay result parses")
 }
 
-fn share(v: &Value) -> String {
-    format!(
-        "{:.0}% ({} of {}; 95% {:.0}–{:.0}%)",
-        v["k"].as_f64().unwrap_or(0.0) / v["n"].as_f64().unwrap_or(1.0).max(1.0) * 100.0,
-        v["k"],
-        v["n"],
-        v["lo"].as_f64().unwrap_or(0.0) * 100.0,
-        v["hi"].as_f64().unwrap_or(0.0) * 100.0
-    )
-}
-
 /// How we know (H8): the sample district's score over 200 districts.
 pub fn page() -> Markup {
     let (r, c) = (result(), result_ree());
@@ -918,47 +907,98 @@ pub fn page() -> Markup {
             .unwrap_or_default()
     };
     let (shared, shared_ree) = (shared_of(PREREGISTRATION), shared_of(PREREGISTRATION_REE));
-    html! {
-        h1 { "The sample district scores the deck " (badge("synthetic")) }
-        p.lede { "Two hundred simulated licences, each with a hidden answer. About half hold gold, and, apart from that, about half hold rare-earth clay on their granite. The deck ran its own steps on each one, and the answer was opened only after. The rules were frozen first (gold: hash " code { (FROZEN_HASH) } "; clay: hash " code { (FROZEN_HASH_REE) } ")." }
-        div {
-            div.card {
-                h2 { "Step 4: does the first target sit on gold?" }
-                table.t { tbody {
-                    tr { td { "Gold districts where the first target is within 200 m of a shoot" } td.n { b { (share(&r["hit_rate"])) } } }
-                    tr { td { "The same, for a target picked at random" } td.n { (format!("{:.0}%", r["chance_rate"].as_f64().unwrap_or(0.0) * 100.0)) } }
-                    tr { td { "Barren districts where the page still names a first target" } td.n { (share(&r["barren_t1"])) } }
-                } }
-                p.small.muted { "Run history: the first run named a first target in 108 of 108 barren districts, because the map ranks each clue within the licence and always finds a best spot. The page now names a target only when E38 finds a gold signal in the soil (" a href="/engines/soil-signal" { "H10" } "): 5 of 108 barren districts still get one, and no gold district's result changed. This page shows the run after the fix." }
+    use crate::layout::{foot, panel, rates, split, Want};
+    let pre: Value = serde_json::from_str(PREREGISTRATION).expect("parses");
+    let pct = |v: &Value| {
+        v["k"].as_f64().unwrap_or(0.0) / v["n"].as_f64().unwrap_or(1.0).max(1.0) * 100.0
+    };
+    let chance = r["chance_rate"].as_f64().unwrap_or(0.0) * 100.0;
+    let groups = [
+        (
+            "Step 4 · the first target",
+            vec![
+                ("On gold, gold districts", &r["hit_rate"], Want::High),
+                ("On gold, by chance", &r["chance_rate"], Want::Plain),
+                ("Named in a barren district", &r["barren_t1"], Want::Low),
+            ],
+        ),
+        (
+            "Step 6 · the gold range holds the truth",
+            vec![
+                ("First target on gold", &r["range_coverage_hit"], Want::Fair),
+                (
+                    "First target off gold",
+                    &r["range_coverage_other"],
+                    Want::Fair,
+                ),
+            ],
+        ),
+        (
+            "Rare earths · step 6",
+            vec![
+                ("Clay found where it is", &c["found"], Want::High),
+                (
+                    "Oxide range holds the truth",
+                    &c["range_coverage"],
+                    Want::Fair,
+                ),
+                ("Clay reported where none is", &c["false_alarm"], Want::Low),
+            ],
+        ),
+    ];
+    let history = [
+        (
+            "Run 1",
+            html! { "The first run named a first target in 108 of 108 barren districts: the map ranks each clue within the licence, so it always finds a best spot." },
+            html! { "Name one only when E38 finds a gold signal in the soil (" a href="/engines/soil-signal" { "H10" } ")." },
+            format!("{} of {}", r["barren_t1"]["k"], r["barren_t1"]["n"]),
+        ),
+        (
+            "Run 1, rare earths",
+            html! { "Any one metre above the 500 ppm cut-off counted as clay. On barren granite the background with lab noise crosses it: false clay in 72 of 105." },
+            html! { "Count only runs at least 3 m thick." },
+            format!("{} of {}", c["false_alarm"]["k"], c["false_alarm"]["n"]),
+        ),
+        (
+            "Kriging",
+            html! { "E10 fitted the vein plane through the background: 77° dip against a true 63°." },
+            html! { "Fit the plane to the vein (commit 4ffbdfc)." },
+            format!(
+                "range {} of {}",
+                r["range_coverage_hit"]["k"], r["range_coverage_hit"]["n"]
+            ),
+        ),
+    ];
+    let headline = html! {
+        "The first target sits on gold in " span.ok { (format!("{:.0}%", pct(&r["hit_rate"]))) } " of gold districts. By chance: " (format!("{chance:.0}%")) ". " (badge("synthetic"))
+    };
+    let main = panel(
+        "Each rate, with its 95% interval",
+        html! { span.small.muted { "green should be high · red should be low · blue should sit near 80%" } },
+        html! {
+            (maud::PreEscaped(rates(&groups, Some(80.0))))
+            p.small.muted { "Median P50 against the true gold: " (r["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) "; rare-earth oxide " (c["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) ". The sample button opens district " (SEED) ": the lowest seed whose gold first target is a hit and where the deck finds clay that the truth holds. The scores cover all " (r["districts"]) "." }
+            (foot("H8 · E45 sample district · Wilson 95% intervals · replay tests the_saved_district_result_is_what_the_run_gives, the_saved_clay_result_is_what_the_run_gives"))
+        },
+    );
+    let side = html! {
+        (panel("Pass mark", html! { span.hash { "hashes " (FROZEN_HASH) " · " (FROZEN_HASH_REE) } }, html! { p { (pre["pass_mark"].as_str().unwrap_or("")) } }))
+        (panel("Run history · what the test caught", html! { span.small.muted { (history.len()) " faults fixed" } }, html! {
+            @for (when, what, fix, now) in &history {
+                div.kv.long { span { (when) } span { (what.clone()) br; span.muted { "Fix: " (fix.clone()) } " " b.ok style="font-family:var(--mono)" { "→ " (now) } } }
             }
-            div.card style="margin-top:14px" {
-                h2 { "Step 6: does the range hold the true gold?" }
-                table.t { tbody {
-                    tr { td { "P10–P90 holds the truth, first target on gold" } td.n { b { (share(&r["range_coverage_hit"])) } } }
-                    tr { td { "P10–P90 holds the truth, first target off gold" } td.n { (share(&r["range_coverage_other"])) } }
-                    tr { td { "Median P50 ÷ true gold, first target on gold" } td.n { (r["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) } }
-                } }
-                p.small.muted { "A fair 80% range holds the truth 80% of the time. The range comes from the Exploration page's realisations of density, volume and mean grade." }
-            }
-            div.card style="margin-top:14px" {
-                h2 { "Rare earths, step 6: does the auger find the clay, and does the range hold it?" }
-                table.t { tbody {
-                    tr { td { "Districts with clay above cut-off where the deck reports it" } td.n { b { (share(&c["found"])) } } }
-                    tr { td { "P10–P90 of contained rare-earth oxide holds the truth" } td.n { b { (share(&c["range_coverage"])) } } }
-                    tr { td { "Median P50 ÷ true oxide" } td.n { (c["bias_median"].as_f64().map_or("—".into(), |v| format!("{v:.2}"))) } }
-                    tr { td { "Districts with no clay above cut-off where the deck still reports some" } td.n { b { (share(&c["false_alarm"])) } } }
-                } }
-                p.small.muted { "The auger goes on a 100 m grid over the mapped granite, to fresh rock. The range comes from the REE page's resampling of the holes." }
-                p.small.muted { "Run history: the first run counted any one metre above the 500 ppm cut-off as clay. On barren granite the background with lab noise crosses it, so the deck reported clay that was not there in 72 of 105 districts, and the range held the truth in 80 of 95. The page now counts only runs above cut-off at least 3 m thick: false alarms fell to 2 of 105, and the range holds the truth in 91 of 95. This page shows the run after the fix." }
-            }
-        }
-        div.card style="margin-top:14px" {
-            h2 { "What the district shares with the deck" }
-            ul { @for s in shared.iter().chain(&shared_ree) { li { (s) } } }
-            p.small.muted { "The sample button opens district " (SEED) ": the lowest seed whose gold first target is a hit and where the deck finds clay that the truth holds, so the later steps have something to show. The scores above cover all 200." }
-            p.small.muted { "Run history: the first run found that E10 fitted the vein plane through background (77° dip against a true 63°). After that fix (commit 4ffbdfc) the range held the truth in 77 of 87 hits, against 82 before; the first-target results do not use kriging and did not change. The second run found that E10 looked for pairs across the vein only within 22.5° of its normal. The holes cross the vein further off the normal than that, so no short pairs were found, the range across the vein took the full range, and on the sample kriging lost to inverse distance (correlation 0.54 against 0.61). It now looks within 45°: the range holds the truth in 82 of 87 hits, and on the sample kriging beats inverse distance (0.84 against 0.61). The third run departs from the frozen model: the rolling surface (two sine terms) became hills cut by branching stream valleys, for E39 (" a href="/engines/stream-catchments" { "H11" } "), which moved the collar heights: no first target or hit changed, the range holds the truth in 84 of 87 hits, and the median P50 ÷ true gold went from 1.11 to 1.12. The fourth run changes the deck's estimator: after " a href="/engines/vein" { "H14" } ", the vein domain (E42) replaced plain kriging as the default. The range still holds the truth in 84 of 87 hits, and the median P50 ÷ true gold went from 1.12 to 1.04. This page shows the fourth run." }
-        }
-    }
+        }))
+        (panel("What the district shares with the deck", html! {}, html! {
+            @for s in shared.iter().chain(&shared_ree) { div.kv { span { (s) } span {} } }
+            p.small.muted { "Each is a way the test is easier than real ground." }
+        }))
+    };
+    split(
+        "Engines / H8 · Two hundred simulated licences, each with a hidden answer · pre-registered",
+        headline,
+        main,
+        side,
+    )
 }
 
 #[cfg(test)]

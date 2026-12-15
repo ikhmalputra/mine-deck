@@ -368,7 +368,19 @@ async fn sx_js() -> Response {
         .into_response()
 }
 
-const FONTS: [(&str, &[u8]); 8] = [
+const FONTS: [(&str, &[u8]); 11] = [
+    (
+        "InterVariable.woff2",
+        include_bytes!("../fonts/InterVariable.woff2"),
+    ),
+    (
+        "JetBrainsMono-Regular.woff2",
+        include_bytes!("../fonts/JetBrainsMono-Regular.woff2"),
+    ),
+    (
+        "JetBrainsMono-SemiBold.woff2",
+        include_bytes!("../fonts/JetBrainsMono-SemiBold.woff2"),
+    ),
     (
         "barlow-semi-condensed-400-latin.woff2",
         include_bytes!("../fonts/barlow-semi-condensed-400-latin.woff2"),
@@ -941,13 +953,17 @@ mod tests {
 
     #[tokio::test]
     async fn every_font_the_deck_asks_for_is_served() {
-        let css = include_str!("deck.css");
+        let css = [include_str!("deck.css"), layout::CSS].concat();
         let urls: Vec<&str> = css
             .split("url(\"/assets/fonts/")
             .skip(1)
             .map(|r| &r[..r.find('"').expect("closing quote")])
             .collect();
-        assert_eq!(urls.len(), FONTS.len(), "deck.css names every font once");
+        assert_eq!(
+            urls.len(),
+            FONTS.len(),
+            "the stylesheets name every font once"
+        );
         for name in urls {
             let r = font(Path(name.to_string())).await;
             assert_eq!(r.status(), StatusCode::OK, "{name}");

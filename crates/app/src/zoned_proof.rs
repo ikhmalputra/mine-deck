@@ -22,53 +22,176 @@ pub fn result() -> Value {
     serde_json::from_str(RESULT).expect("the pinned H19 result parses")
 }
 
+const VEIN: &str = "#74bdff";
+const ZONED: &str = "#f2b54a";
+
+/// Model gold as a multiple of the true gold, by zone, on a log scale from
+/// a quarter to four times; the true gold is the line at 1×.
+fn zone_chart(r: &Value) -> String {
+    let (w, lw, row) = (820.0, 130.0, 64.0);
+    let x = |v: f64| lw + (v.clamp(0.25, 4.0).log2() + 2.0) / 4.0 * (w - lw - 60.0);
+    let h = row * 3.0 + 40.0;
+    let mut o = format!(
+        r#"<svg viewBox="0 0 {w} {h}" role="img" aria-label="Model gold as a multiple of the true gold in each weathering zone, vein domain against by zone">"#
+    );
+    for v in [0.25, 0.5, 1.0, 2.0, 4.0] {
+        let (style, label) = if v == 1.0 {
+            (
+                "stroke:#e8eef4;stroke-width:1.5",
+                "1× = the true gold".to_string(),
+            )
+        } else {
+            ("stroke:#1f2833", format!("{v}×"))
+        };
+        o += &format!(
+            r#"<line x1="{0:.1}" x2="{0:.1}" y1="4" y2="{1}" style="{style}"/><text x="{0:.1}" y="{2}" text-anchor="middle" style="fill:#66737f;font-size:11px">{label}</text>"#,
+            x(v),
+            h - 24.0,
+            h - 8.0
+        );
+    }
+    for (i, (k, name)) in ZONES.iter().enumerate() {
+        let y = 24.0 + i as f64 * row;
+        let (a, b) = (
+            r[format!("ratio_vein_{k}")].as_f64().unwrap_or(1.0),
+            r[format!("ratio_zoned_{k}")].as_f64().unwrap_or(1.0),
+        );
+        o += &format!(
+            r#"<text x="0" y="{:.1}" style="fill:#e8eef4;font-size:13px">{name}</text><line x1="{:.1}" x2="{:.1}" y1="{y:.1}" y2="{y:.1}" style="stroke:#3a4655;stroke-width:2"/>"#,
+            y + 4.0,
+            x(a),
+            x(b)
+        );
+        // Two dots too close to label side by side: the second label goes below.
+        let close = (x(a) - x(b)).abs() < 56.0;
+        for (v, c, below) in [(a, VEIN, false), (b, ZONED, close)] {
+            o += &format!(
+                r#"<circle cx="{:.1}" cy="{y:.1}" r="7" style="fill:{c}"/><text x="{:.1}" y="{:.1}" text-anchor="middle" style="fill:{c};font:12px var(--mono)">{v:.2}×</text>"#,
+                x(v),
+                x(v),
+                if below { y + 24.0 } else { y - 13.0 }
+            );
+        }
+    }
+    o + "</svg>"
+}
+
+/// One horizontal bar per arm: a value from 0 to `top`, with an optional range.
+fn bars(
+    rows: &[(&str, &str, f64, Option<(f64, f64)>, String)],
+    top: f64,
+    mark: Option<(f64, &str)>,
+) -> String {
+    let (w, lw) = (388.0, 96.0);
+    let x = |v: f64| lw + v / top * (w - lw - 70.0);
+    let h = rows.len() as f64 * 30.0 + if mark.is_some() { 22.0 } else { 4.0 };
+    let mut o = format!(r#"<svg viewBox="0 0 {w} {h}" role="img">"#);
+    for (i, (name, c, v, range, label)) in rows.iter().enumerate() {
+        let y = 14.0 + i as f64 * 30.0;
+        o += &format!(
+            r#"<text x="0" y="{:.1}" style="fill:#e8eef4;font-size:12px">{name}</text><line x1="{lw}" x2="{:.1}" y1="{y}" y2="{y}" style="stroke:#1f2833;stroke-width:8"/>"#,
+            y + 4.0,
+            x(top)
+        );
+        if let Some((lo, hi)) = range {
+            o += &format!(
+                r#"<line x1="{:.1}" x2="{:.1}" y1="{y}" y2="{y}" style="stroke:{c};stroke-width:8;opacity:.35"/>"#,
+                x(*lo),
+                x(*hi)
+            );
+            o += &format!(
+                r#"<circle cx="{:.1}" cy="{y}" r="6" style="fill:{c}"/>"#,
+                x(*v)
+            );
+        } else {
+            o += &format!(
+                r#"<line x1="{lw}" x2="{:.1}" y1="{y}" y2="{y}" style="stroke:{c};stroke-width:8"/>"#,
+                x(*v)
+            );
+        }
+        o += &format!(
+            r#"<text x="{:.1}" y="{:.1}" style="fill:#e8eef4;font:12px var(--mono)">{label}</text>"#,
+            x(top) + 8.0,
+            y + 4.0
+        );
+    }
+    if let Some((m, words)) = mark {
+        o += &format!(
+            r#"<line x1="{0:.1}" x2="{0:.1}" y1="2" y2="{1:.1}" style="stroke:#f2b54a;stroke-dasharray:3 4"/><text x="{0:.1}" y="{2:.1}" text-anchor="middle" style="fill:#f2b54a;font-size:11px">{words}</text>"#,
+            x(m),
+            h - 16.0,
+            h - 3.0
+        );
+    }
+    o + "</svg>"
+}
+
 pub fn page() -> Markup {
     let r = result();
     let pre: Value = serde_json::from_str(PREREGISTRATION).expect("parses");
     let text = |v: &Value| v.as_str().unwrap_or("").to_string();
-    let x = |v: &Value| format!("{:.2}×", v.as_f64().unwrap_or(0.0));
-    let pc = |v: &Value| format!("{:+.1}%", v.as_f64().unwrap_or(0.0) * 100.0);
-    let abs = |v: &Value| format!("{:.1}%", v.as_f64().unwrap_or(0.0) * 100.0);
-    let band = |v: &Value| {
-        let p = |k: &str| v[k].as_f64().unwrap_or(0.0) * 100.0;
-        format!("{} ({:.0}–{:.0}%)", of(v), p("lo"), p("hi"))
+    let f = |k: &str| r[k].as_f64().unwrap_or(0.0);
+    let cover = |k: &str| {
+        let v = &r[k];
+        let p = |q: &str| v[q].as_f64().unwrap_or(0.0) * 100.0;
+        let (n, total) = (
+            v["k"].as_f64().unwrap_or(0.0),
+            v["n"].as_f64().unwrap_or(1.0),
+        );
+        (
+            n / total * 100.0,
+            (p("lo"), p("hi")),
+            format!("{} ({:.0}–{:.0}%)", of(v), p("lo"), p("hi")),
+        )
     };
-    html! {
-        h1 { "The vein domain by weathering zone: does the oxide gold come right " (badge("synthetic")) }
-        p.lede { "H18 found the vein domain gives more than twice the true gold in oxide rock, mostly above the top of each ore shoot. H19 estimates each weathering zone from its own samples, and compares the model's gold with the true gold in each zone. The rules were frozen first (hash " code { (FROZEN_HASH) } ")." }
-        div.card {
-            h2 { "On " (r["used"]) " districts with gold" }
-            table.t {
-                thead { tr { th { "The model's gold ÷ the true gold" } th.n { "Vein domain" } th.n { "By zone" } } }
-                tbody {
-                    @for (k, name) in ZONES {
-                        tr { td { (name) } td.n { (x(&r[format!("ratio_vein_{k}")])) } td.n { b { (x(&r[format!("ratio_zoned_{k}")])) } } }
-                    }
-                }
+    let (cv, cz) = (cover("covered_vein"), cover("covered_zoned"));
+    let worse = f("error_zoned") > f("error_vein") && cz.0 <= cv.0;
+    let legend = html! {
+        span.small { span style={"color:" (VEIN)} { "● vein domain" } "  " span style={"color:" (ZONED)} { "● by zone" } }
+    };
+    let headline = html! {
+        "Grade by weathering zone: "
+        @if worse { span.bad { "worse." } " Keep the vein domain." } @else { span.ok { "better." } " Use it." }
+        " " (badge("synthetic"))
+    };
+    let main = html! {
+        (crate::layout::panel(&format!("Model gold as a multiple of the true gold · {} districts", r["used"]), legend, html! {
+            (maud::PreEscaped(zone_chart(&r)))
+            p style="max-width:780px" { (text(&r["meaning"])) }
+            (crate::layout::foot("H19 · fixtures/zoned/result.json · replay test the_saved_zoned · log scale"))
+        }))
+        (crate::layout::panel("The rules, frozen before the run", html! { span.hash { "hash " (FROZEN_HASH) } }, html! {
+            @for k in ["used", "blocks", "truth", "zone_of_a_block", "pass_mark", "seen_before_freeze"] {
+                div.kv.long { span { (k) } span { (text(&pre[k])) } }
             }
-            table.t style="margin-top:10px" { tbody {
-                tr { td { "Districts where the P10 to P90 range holds the true gold" } td.n { (band(&r["covered_vein"])) } td.n { b { (band(&r["covered_zoned"])) } } }
-                tr { td { "Median miss of the P50" } td.n { (abs(&r["error_vein"])) } td.n { b { (abs(&r["error_zoned"])) } } }
-                tr { td { "Median lean of the P50 (+ is too high)" } td.n { (pc(&r["bias_vein"])) } td.n { (pc(&r["bias_zoned"])) } }
-            } }
-            p { b { "What it means: " } (text(&r["meaning"])) }
-        }
-        div.card style="margin-top:14px" {
-            h2 { "The rules" }
-            table.t { tbody {
-                @for k in ["used", "blocks", "truth", "zone_of_a_block", "pass_mark", "seen_before_freeze"] {
-                    tr { td { (k) } td style="white-space:normal" { (text(&pre[k])) } }
-                }
-                @for k in ["vein", "zoned"] {
-                    tr { td { (k) } td style="white-space:normal" { (text(&pre["arms"][k])) } }
-                }
-            } }
-        }
-        div.card style="margin-top:14px" {
-            h2 { "What the districts share with the deck" }
-            ul { @for s in pre["shared_with_the_deck"].as_array().into_iter().flatten() { li { (text(s)) } } }
-        }
-    }
+            @for k in ["vein", "zoned"] {
+                div.kv.long { span { "arm: " (k) } span { (text(&pre["arms"][k])) } }
+            }
+        }))
+    };
+    let side = html! {
+        (crate::layout::panel("Range holds the truth (P10 to P90)", html! {}, html! {
+            (maud::PreEscaped(bars(&[("Vein domain", VEIN, cv.0, Some(cv.1), cv.2.clone()), ("By zone", ZONED, cz.0, Some(cz.1), cz.2.clone())], 100.0, Some((80.0, "a fair range holds 80%")))))
+            p.small.muted { "Bands: 95% Wilson interval on the count." }
+        }))
+        (crate::layout::panel("Median miss of the P50", html! {}, html! {
+            (maud::PreEscaped(bars(&[("Vein domain", VEIN, f("error_vein") * 100.0, None, format!("{:.1}%", f("error_vein") * 100.0)), ("By zone", ZONED, f("error_zoned") * 100.0, None, format!("{:.1}%", f("error_zoned") * 100.0))], 15.0, None)))
+            p.small.muted { "Lean (+ is too high): " (format!("{:+.1}%", f("bias_vein") * 100.0)) " vein, " (format!("{:+.1}%", f("bias_zoned") * 100.0)) " by zone." }
+        }))
+        (crate::layout::panel("What the districts share with the deck", html! {}, html! {
+            @for s in pre["shared_with_the_deck"].as_array().into_iter().flatten() { div.kv { span { (text(s)) } span {} } }
+            p.small.muted { "Each is a way the test is easier than real ground." }
+        }))
+    };
+    crate::layout::split(
+        &format!(
+            "Engines / H19 · The vein domain by weathering zone: does the oxide gold come right? · pre-registered · {} simulated districts",
+            r["districts"]
+        ),
+        headline,
+        main,
+        side,
+    )
 }
 
 /// H19 (`fixtures/zoned/preregistration.json`). It runs only from the slow
