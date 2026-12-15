@@ -36,6 +36,7 @@ const ENGINES_AT_FREEZE: &[&str] = &[
     "gold_plant",
     "hvsr",
     "imagery",
+    "intake",
     "kriging",
     "learn",
     "ledger",

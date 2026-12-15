@@ -54,6 +54,8 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
 - `crates/engines` holds E28 royalty audit, E29 lot genealogy, E30 closure monitoring from
   public Sentinel-2 imagery and E31 watch, each with its limits in
   [`docs/CENTRES.md`](docs/CENTRES.md).
+- `crates/engines` holds E46 intake check: before an import changes a table, it refuses a file the
+  deck cannot use and names each row fault ([`docs/E46 intake check plan.md`](docs/E46%20intake%20check%20plan.md)).
 - `cargo run -p mine-deck-cli -- check` runs the reference checks.
 - `crates/cli`: the `mine-deck` command.
 - `crates/app`: the four centres, served in the browser by one Rust program. It also holds the

@@ -514,6 +514,24 @@ pub fn import_file(
     if mode == "fill" {
         return fill(p, &name, &header, &rows, file);
     }
+    let ids: Option<std::collections::HashSet<String>> = p
+        .table("collars")
+        .filter(|_| name != "collars")
+        .and_then(|t| Some((t, t.col("hole_id")?)))
+        .map(|(t, k)| t.rows.iter().map(|r| r[k].trim().to_string()).collect());
+    let found = mine_deck_engines::intake::check(&name, &header, &rows, ids.as_ref());
+    let say = |refuse: bool| {
+        found
+            .iter()
+            .filter(|f| f.refuse == refuse)
+            .map(|f| f.text.as_str())
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    if found.iter().any(|f| f.refuse) {
+        return Err(format!("Not imported; nothing changed. {}", say(true)));
+    }
+    let warned = found.len();
     let n = rows.len();
     match (p.table_mut(&name), mode) {
         (Some(t), "append") => {
@@ -550,10 +568,19 @@ pub fn import_file(
         "import"
     };
     let sha = p.table(&name).map(Table::sha256);
-    p.log
-        .record(&name, action, String::new(), n, sha, Some(file));
+    let checked = match warned {
+        0 => "intake check: no finding".to_string(),
+        w => format!("intake check: {w} warning{}", if w == 1 { "" } else { "s" }),
+    };
+    p.log.record(&name, action, checked, n, sha, Some(file));
     p.touch();
-    Ok(format!("Imported {n} rows into {name}."))
+    match warned {
+        0 => Ok(format!("Imported {n} rows into {name}.")),
+        _ => Ok(format!(
+            "Imported {n} rows into {name}. Check: {}",
+            say(false)
+        )),
+    }
 }
 
 pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
@@ -1278,6 +1305,7 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
                     textarea name="text" rows="8" placeholder="hole_id,x,y,z,azimuth,dip,depth\nMDD100,2100,1500,160,319,-55,180" {}
                     p { button { "Import" } }
                 }
+                p.small.muted { "Before any table changes, the intake check (E46) reads the file. It refuses a file the deck cannot use, such as one without a column the table needs, and changes nothing. It imports the rest, and lists each row fault it found: unreadable numbers, values out of range, overlapping intervals, holes not in the collars, gold in ppb under a ppm header, or coordinates in degrees." }
                 p.small.muted { "Commas, semicolons or tabs. The first row names the columns. Values like “<0.005” are kept as text; the Data centre can turn them into numbers." }
                 p.small.muted { "Lab results: import the field plan as the table first, then load each lab batch with “fill in lab results by sample ID”. The file's first column must be the sample ID; its other columns fill the matching stations." }
             }
@@ -1311,6 +1339,44 @@ fn import_page(p: &Project, qs: &HashMap<String, String>) -> Markup {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_intake_check_refuses_an_unusable_file_and_names_row_faults() {
+        let mut p = Project::from_parts("t".into(), false, Vec::new(), Default::default());
+        import(
+            &mut p,
+            "collars",
+            "replace",
+            "hole_id,x,y,z,azimuth,dip,depth\nDH1,500,800,120,90,-60,80",
+        )
+        .unwrap();
+        let before = p.log.entries().len();
+        let e = import(
+            &mut p,
+            "assays",
+            "replace",
+            "hole_id,from,au_ppm\nDH1,0,0.4",
+        )
+        .unwrap_err();
+        assert!(e.contains("Not imported") && e.contains("to"), "{e}");
+        assert!(p.table("assays").is_none() && p.log.entries().len() == before);
+        let m = import(
+            &mut p,
+            "assays",
+            "replace",
+            "hole_id,from,to,au_ppm\nDH1,0,2,0.4\nDH9,1,3,1.2",
+        )
+        .unwrap();
+        assert!(m.contains("Imported 2 rows") && m.contains("DH9"), "{m}");
+        assert!(p
+            .log
+            .entries()
+            .last()
+            .unwrap()
+            .event
+            .detail
+            .contains("1 warning"));
+    }
     use crate::store::sha256_hex;
 
     fn stations() -> Project {
@@ -1417,8 +1483,8 @@ mod tests {
     fn sort_puts_numbers_before_text_and_never_panics() {
         let mut p = stations();
         let vals = ["9", "10", "5x", "<0.005", "", "2"];
-        let csv: String = std::iter::once("sample_id,au_ppb".to_string())
-            .chain((0..60).map(|i| format!("S{i},{}", vals[i % vals.len()])))
+        let csv: String = std::iter::once("sample_id,x,y,au_ppb".to_string())
+            .chain((0..60).map(|i| format!("S{i},{i},{i},{}", vals[i % vals.len()])))
             .collect::<Vec<_>>()
             .join("\n");
         import(&mut p, "soil", "replace", &csv).unwrap();

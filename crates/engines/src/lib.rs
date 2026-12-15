@@ -28,6 +28,7 @@ pub mod fleet;
 pub mod gold_plant;
 pub mod hvsr;
 pub mod imagery;
+pub mod intake;
 pub mod kriging;
 pub mod learn;
 pub mod ledger;
