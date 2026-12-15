@@ -91,7 +91,7 @@ fn route_name(key: route::RouteKey) -> &'static str {
 
 /// The real light look, with the place's two columns.
 fn look() -> Markup {
-    html! { style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) } }
+    html! { style { (PreEscaped(space::CSS)) (PreEscaped(place::CSS)) } }
 }
 
 /// Processing: the route Selinsing's ore calls for, how the plant did, and

@@ -464,12 +464,12 @@ pub fn screen(places: Markup) -> Markup {
         },
         key: html! {
             div #key-rank {
-                (key("How likely is gold?", &[("#8e0063", "Best 2%"), ("#e8283f", "Next best"), ("#ff8a00", "Good"), ("#ffd21f", "Fair"), ("#8fd39a", "Weak"), ("#e9e4d6", "Unlikely")]))
+                (key("How likely is gold?", &[("#ffe58a", "Best 2%"), ("#f2b54a", "Next best"), ("#e2702e", "Good"), ("#b23a48", "Fair"), ("#5c2a52", "Weak"), ("#2a3340", "Unlikely")]))
             }
             div #key-sd hidden {
                 (key("How much the rank moves", &[("#2436a8", "Steady"), ("#2fb6c9", "Some"), ("#ffd21f", "A lot"), ("#e8283f", "Most")]))
             }
-            div.muted style="margin-top:6px" { (key("Pins", &[("#10203a", "Known gold"), ("#1757ff", "Lead"), ("#ffffff", "Test site, never trained on"), ("#9aa4b8", "Grey ground: not learned")])) }
+            div.muted style="margin-top:6px" { (key("Pins", &[("#e8eef4", "Known gold"), ("#2f7fd0", "Lead"), ("#05080c", "Test site, never trained on"), ("#161c24", "Grey ground: not learned")])) }
             div.muted { "Borders: Natural Earth, for orientation" }
         },
         chart: html! {
@@ -520,7 +520,7 @@ fn capture_svg(h: &HeldOut) -> String {
     }
     d += &format!(" L{:.1} {:.1}", px(1.0), py(1.0));
     let mut s = format!(
-        r##"<svg viewBox="0 0 {w} {ht}" class="cap"><path d="M{:.1} {:.1}L{:.1} {:.1}" stroke="#8b97a8" stroke-dasharray="3 3" fill="none"/><path d="{d}" stroke="#1757ff" stroke-width="2.5" fill="none"/>"##,
+        r##"<svg viewBox="0 0 {w} {ht}" class="cap"><path d="M{:.1} {:.1}L{:.1} {:.1}" stroke="#8b97a8" stroke-dasharray="3 3" fill="none"/><path d="{d}" stroke="#74bdff" stroke-width="2.5" fill="none"/>"##,
         px(0.0),
         py(0.0),
         px(1.0),

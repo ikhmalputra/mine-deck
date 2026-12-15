@@ -17,15 +17,15 @@ const H: f64 = 400.0;
 /// The map's rank colours (`space.js` RANK), best first.
 fn rank_colour(r: f64) -> &'static str {
     [
-        (0.012, "#8e0063"),
-        (0.035, "#e8283f"),
-        (0.075, "#ff8a00"),
-        (0.15, "#ffd21f"),
-        (0.3, "#8fd39a"),
+        (0.012, "#ffe58a"),
+        (0.035, "#f2b54a"),
+        (0.075, "#e2702e"),
+        (0.15, "#b23a48"),
+        (0.3, "#5c2a52"),
     ]
     .iter()
     .find(|(to, _)| r <= *to)
-    .map_or("#e9e4d6", |(_, c)| c)
+    .map_or("#2a3340", |(_, c)| c)
 }
 
 /// A close-up around a place, with a peninsula inset that says where it is.
@@ -81,7 +81,7 @@ pub fn locator(
     html! {
         svg.locator viewBox=(format!("0 0 {W} {H}")) role="img"
             aria-label=(format!("Map of {} and the ground around it", pins[0].2)) {
-            rect width=(W) height=(H) fill="#eef1f6" {}
+            rect width=(W) height=(H) fill="#0d1218" {}
             @for (k, c) in m.cells.iter().enumerate() {
                 @if (c.lon - lon).abs() * per_lon < W / 2.0 + 8.0 && (c.lat - lat).abs() < HALF + size {
                     @if let Some(colour) = fill(k) {
@@ -91,25 +91,25 @@ pub fn locator(
                     }
                 }
             }
-            @for s in &borders { path d=(path(&s["rings"], &x, &y)) fill="none" stroke="#566583" stroke-width="1.5" {} }
+            @for s in &borders { path d=(path(&s["rings"], &x, &y)) fill="none" stroke="#4f5b69" stroke-width="1.5" {} }
             @for (a, b, name) in &names { text.halo.state x=(a) y=(b) text-anchor="middle" { (name.to_uppercase()) } }
-            line x1="16" y1=(H - 18.0) x2=(format!("{:.1}", 16.0 + bar)) y2=(H - 18.0) stroke="#10203a" stroke-width="3" {}
+            line x1="16" y1=(H - 18.0) x2=(format!("{:.1}", 16.0 + bar)) y2=(H - 18.0) stroke="#e8eef4" stroke-width="3" {}
             text.halo x="16" y=(H - 26.0) { "10 km" }
             @for (i, (a, b, name, colour)) in pins.iter().enumerate() {
-                circle cx=(format!("{:.1}", x(*a))) cy=(format!("{:.1}", y(*b))) r=(if i == 0 { 9 } else { 6 }) fill=(colour) stroke="#fff" stroke-width="2" {}
+                circle cx=(format!("{:.1}", x(*a))) cy=(format!("{:.1}", y(*b))) r=(if i == 0 { 9 } else { 6 }) fill=(colour) stroke="#05080c" stroke-width="2" {}
                 text.halo.pin x=(format!("{:.1}", x(*a))) y=(format!("{:.1}", y(*b) - 14.0)) text-anchor="middle" { (name) }
             }
-            rect x=(W - 120.0) y="2" width="118" height="130" rx="6" fill="#fff" stroke="#dde4f0" {}
+            rect x=(W - 120.0) y="2" width="118" height="130" rx="6" fill="#11161d" stroke="#1f2833" {}
             @for s in &borders {
-                @if s["lon"].as_f64().is_some_and(|l| l < 105.0) { path d=(path(&s["rings"], &ix, &iy)) fill="#e9eef7" stroke="#8a97b1" stroke-width="0.7" {} }
+                @if s["lon"].as_f64().is_some_and(|l| l < 105.0) { path d=(path(&s["rings"], &ix, &iy)) fill="#1c232d" stroke="#4f5b69" stroke-width="0.7" {} }
             }
-            circle cx=(format!("{:.1}", ix(lon))) cy=(format!("{:.1}", iy(lat))) r="4" fill="#e8283f" {}
+            circle cx=(format!("{:.1}", ix(lon))) cy=(format!("{:.1}", iy(lat))) r="4" fill="#ff6b57" {}
         }
     }
 }
 
 /// The likely-gold colour of each cell.
-fn gold(k: usize) -> Option<&'static str> {
+pub fn gold(k: usize) -> Option<&'static str> {
     Some(rank_colour(peninsula::model().rank[k]))
 }
 
@@ -173,7 +173,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
     let c = if ree { "ree" } else { "gold" };
     let table = if ree { "ree_auger" } else { "soil" };
     html! {
-        style { (PreEscaped(space::LIGHT)) (PreEscaped(CSS)) }
+        style { (PreEscaped(space::CSS)) (PreEscaped(CSS)) }
         div.place {
             div {
                 nav.tabs {
@@ -208,15 +208,15 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
             }
             div {
                 @if let Some((lon, lat)) = spot {
-                    @let mine = near.as_ref().map(|n| (n.0, n.1, n.3.as_str(), "#10203a"));
-                    @let pins: Vec<_> = std::iter::once((lon, lat, "Test here", "#1757ff")).chain(mine).collect();
+                    @let mine = near.as_ref().map(|n| (n.0, n.1, n.3.as_str(), "#97a4b2"));
+                    @let pins: Vec<_> = std::iter::once((lon, lat, "Test here", "#74bdff")).chain(mine).collect();
                     @if ree {
                         @let rule = |k: usize| (crate::ree_score::scores()[k] >= crate::ree_score::HIGH).then_some("#8fd39a");
                         (locator(&pins, rule))
                         p.small { "Green: ground scoring 0.5 or more for rare-earth clay (gentle granite). The test spot is the best-scoring ground with the gentlest relief in Malaysia." }
                     } @else {
                         (locator(&pins, gold))
-                        p.small { "Colour: how likely gold is, from plum and red (most) to grey (least)." }
+                        p.small { "Colour: how likely gold is, from bright gold (most) to dark grey (least)." }
                     }
                 }
                 h2 { "See what comes after sampling" }
@@ -264,7 +264,7 @@ struct Waiting<'a> {
 
 fn waiting(w: &Waiting) -> Markup {
     html! {
-        style { (PreEscaped(space::LIGHT)) (PreEscaped(CSS)) }
+        style { (PreEscaped(space::CSS)) (PreEscaped(CSS)) }
         div.place {
             div {
                 p.where { "Not yet" }
@@ -357,19 +357,19 @@ pub const CSS: &str = r#"
 .place a{color:var(--acc)}
 .place .where{margin:0;font-size:13px;color:var(--muted)}
 .place svg{width:100%;display:block}
-.place svg text{font-size:12px;fill:#10203a}
-.place svg .halo{paint-order:stroke;stroke:#fff;stroke-width:4px;stroke-linejoin:round}
+.place svg text{font-size:12px;fill:#e8eef4}
+.place svg .halo{paint-order:stroke;stroke:#05080c;stroke-width:4px;stroke-linejoin:round}
 .place svg .pin{font-weight:700;font-size:13px}
-.place svg .state{fill:#566583;letter-spacing:.12em;font-weight:600}
+.place svg .state{fill:#97a4b2;letter-spacing:.12em;font-weight:600}
 .place .locator{border:1px solid var(--line);border-radius:12px;overflow:hidden}
 .place .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .place .actions a{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font-weight:600;font-size:13px;text-decoration:none}
-.place .actions a.main{background:var(--acc);border-color:var(--acc);color:#fff}
+.place .actions a.main{background:var(--acc);border-color:var(--acc);color:#0a0e14}
 form.inline{display:inline;margin:0}
 form.inline button{border:1px solid var(--line);border-radius:99px;padding:7px 14px;font:inherit;font-weight:600;font-size:13px;background:none;color:var(--acc);cursor:pointer}
 @media (max-width:900px){.place{grid-template-columns:minmax(0,1fr)}}
-.demo{background:#fff3d1;color:#6b4a00;border-color:#f0dca0}
-.pass{background:#d9f7e8;color:#066a41}.warn{background:#fff3d1;color:#6b4a00}.fail{background:#ffeae6;color:#8f1d0b}
+.demo{background:#3b2f14;color:#f0cf7d;border-color:#5a4720}
+.pass{background:#173a28;color:#8fe0ab}.warn{background:#3b2f14;color:#f0cf7d}.fail{background:#3d1f1c;color:#ffb3a8}
 table.t td{border-color:var(--line)}table.t tr:hover td{background:var(--panel2)}
 "#;
 

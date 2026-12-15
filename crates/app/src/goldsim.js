@@ -366,7 +366,8 @@
     var cv = this.root.querySelector('canvas.trend'), g = cv.getContext('2d'), dpr = window.devicePixelRatio || 1, W = cv.clientWidth, H = cv.clientHeight;
     if (cv.width !== W * dpr || cv.height !== H * dpr) { cv.width = W * dpr; cv.height = H * dpr; }
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    var d = this.d, L = 40, R = 8, T = 10, B = 22, hs = this.hist;
+    // A narrow chart (the plant's side panel) keeps its legend in a row below.
+    var narrow = W < 600, d = this.d, L = 40, R = 8, T = 10, B = narrow ? 38 : 22, hs = this.hist;
     if (!hs.length) return;
     var t0 = this.upset ? Math.max(0, this.upsetAt - 48) : 0;
     hs = hs.filter(function (h) { return h[0] >= t0; });
@@ -375,7 +376,7 @@
     var X = function (t) { return L + (W - L - R) * (t - t0) / (t1 - t0); }, Y = function (v) { return T + (H - T - B) * (1 - Math.max(0, Math.min(1, v))); };
     g.font = '11px system-ui'; g.fillStyle = '#8d959e'; g.strokeStyle = 'rgba(255,255,255,.07)'; g.lineWidth = 1;
     [0, 0.25, 0.5, 0.75, 1].forEach(function (v) { g.beginPath(); g.moveTo(L, Y(v)); g.lineTo(W - R, Y(v)); g.stroke(); g.fillText(Math.round(v * 100) + '%', 4, Y(v) + 4); });
-    g.fillText(t0 > 0 ? 'hours ' + Math.round(t0) + ' to ' + Math.round(t1) + ', from two days before the upset' : 'hours since start-up (' + (t1 / 24).toFixed(1) + ' days)', L, H - 5);
+    g.fillText(t0 > 0 ? 'hours ' + Math.round(t0) + ' to ' + Math.round(t1) + ', from two days before the upset' : 'hours since start-up (' + (t1 / 24).toFixed(1) + ' days)', L, H - (narrow ? 20 : 5));
     var leachSteady = d.steady.recovery, plantSteady = d.gravity + (1 - d.gravity) * leachSteady;
     [[leachSteady, '#5ad1e6', [6, 4]], [plantSteady, '#e8b84a', [6, 4]], [d.recovery_assumed, '#c8ced5', [2, 4]]].forEach(function (s) {
       g.setLineDash(s[2]); g.strokeStyle = s[1]; g.globalAlpha = 0.55; g.beginPath(); g.moveTo(L, Y(s[0])); g.lineTo(W - R, Y(s[0])); g.stroke();
@@ -387,7 +388,12 @@
     });
     g.lineWidth = 1;
     var lg = [['#e8b84a', 'plant recovery (gravity + leach)'], ['#5ad1e6', 'tanks: share of the leach feed’s gold reaching the gold room'], ['#c8ced5', 'recovery the balance below assumes (dotted)']], ly = Y(0.42);
-    lg.forEach(function (l, i) { g.fillStyle = l[0]; g.fillRect(W - 330, ly + i * 15, 10, 3); g.fillStyle = '#8d959e'; g.fillText(l[1], W - 315, ly + 5 + i * 15); });
+    if (narrow) {
+      var x = L;
+      [['#e8b84a', 'plant'], ['#5ad1e6', 'tanks'], ['#c8ced5', 'assumed ' + Math.round(d.recovery_assumed * 100) + '%']].forEach(function (l) {
+        g.fillStyle = l[0]; g.fillRect(x, H - 7, 10, 3); g.fillStyle = '#8d959e'; g.fillText(l[1], x + 14, H - 3); x += 24 + g.measureText(l[1]).width;
+      });
+    } else lg.forEach(function (l, i) { g.fillStyle = l[0]; g.fillRect(W - 330, ly + i * 15, 10, 3); g.fillStyle = '#8d959e'; g.fillText(l[1], W - 315, ly + 5 + i * 15); });
   };
 
   Gold.prototype.tell = function (m, o) {

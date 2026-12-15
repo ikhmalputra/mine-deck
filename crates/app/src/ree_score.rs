@@ -231,7 +231,7 @@ fn map(r: &Value) -> String {
         r#"<svg viewBox="0 0 {NX} {NY}" width="100%" role="img" aria-label="Rare-earth score map of Malaysia">"#
     );
     // All land grey, then the high cells green on top; rows overlap so no seams show.
-    for (least, fill) in [(1, "#e3e6ea"), (2, "#8fd39a")] {
+    for (least, fill) in [(1, "#3a4655"), (2, "#8fd39a")] {
         for (j, row) in class.chunks(NX).enumerate() {
             let mut i = 0;
             while i < NX {

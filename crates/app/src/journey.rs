@@ -1207,7 +1207,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     }
     let steps = if ree { ree_steps(p) } else { steps(p) };
     html! {
-        style { (PreEscaped(space::LIGHT)) (PreEscaped(place::CSS)) }
+        style { (PreEscaped(space::CSS)) (PreEscaped(place::CSS)) }
         @if p.demo {
             h1 { "The sample district" }
             p.lede { "Step 1 is a real spot. Steps 2 to 5 run on a simulated district that is not at that spot or anywhere else. Its gold and rare-earth clay are scored; its mine returns are invented." }

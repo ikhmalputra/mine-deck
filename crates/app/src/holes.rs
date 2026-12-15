@@ -341,7 +341,7 @@ pub fn side(c: &Slice) -> Markup {
                     path class="hit" d=(line(at(h, x.from), at(h, x.to))) stroke=(colour(x.au)) stroke-width="8" stroke-linecap="round" fill="none" {}
                 }
             }
-            path d=(format!("M{:.1} {1:.1}h{2:.1}", W - 100.0 * k - 8.0, H - 8.0, 100.0 * k)) stroke="#10203a" stroke-width="3" {}
+            path d=(format!("M{:.1} {1:.1}h{2:.1}", W - 100.0 * k - 8.0, H - 8.0, 100.0 * k)) stroke="#e8eef4" stroke-width="3" {}
             text x=(format!("{:.1}", W - 100.0 * k - 8.0)) y=(format!("{:.1}", H - 14.0)) { "100 m" }
             text x="4" y="16" { "West" }
             text x=(format!("{:.0}", W - 34.0)) y="16" { "East" }
@@ -526,7 +526,7 @@ pub fn page() -> Markup {
                     }
                 }
             }))
-            (tool(4, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#1757ff")], |_| None)))
+            (tool(4, "Where is this?", "The blue dot is these holes. The small map shows the peninsula.", place::locator(&[(lon, lat, "These holes", "#74bdff")], |_| None)))
             p.small.muted { "Satellite picture of 7 April 2026 (Sentinel-2, 10 m). Contains modified Copernicus Sentinel data 2026." }
             p.small.muted { "The shape of the ground was measured from space in 2011 to 2015 (Copernicus DEM, 90 m). Pits dug since then show in the picture but not in the shape, so some holes start below the surface drawn." }
             p.small.muted {

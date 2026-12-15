@@ -164,7 +164,7 @@ o=vec4(min(c,1.)*al,al);}`));
   }
   // Marks the spot the card is about.
   const mark = (p) => {
-    here = p ? { at: p, text: 'Here', bg: '#10203a' } : null;
+    here = p ? { at: p, text: 'Here', bg: '#3a4655' } : null;
     pins(lastPins);
     // The card opens on the side away from the spot.
     const s = p && project(p);
@@ -290,9 +290,9 @@ o=vec4(min(c,1.)*al,al);}`));
   // ====================================================================
   // Malaysia: a flat map, north up, coloured by the model's rank.
   // ====================================================================
-  const RANK = [[0.012, '#8e0063'], [0.035, '#e8283f'], [0.075, '#ff8a00'], [0.15, '#ffd21f'], [0.3, '#8fd39a'], [0.6, '#e9e4d6']];
+  const RANK = [[0.012, '#ffe58a'], [0.035, '#f2b54a'], [0.075, '#e2702e'], [0.15, '#b23a48'], [0.3, '#5c2a52'], [0.6, '#2a3340']];
   const SPREAD = [[0, '#2436a8'], [0.35, '#2fb6c9'], [0.65, '#ffd21f'], [1, '#e8283f']];
-  const OUTSIDE = hex('#9aa4b8');
+  const OUTSIDE = hex('#161c24');
   const pct = (r) => (r < 0.01 ? 'top 1%' : 'top ' + Math.ceil(r * 100) + '%');
 
   function malaysia(D) {
@@ -411,8 +411,8 @@ o=vec4(min(c,1.)*al,al);}`));
     const visit = (p, spot) => { card.classList.remove('right'); goTo(p); mark(null); about(spot.lon, spot.lat); };
     const leads = D.leads.map((l, k) => ({ l, k, p: [...toKm(l.lon, l.lat), 0] }));
     const target = [...toKm(D.target.lon, D.target.lat), 0];
-    pins(leads.map((x) => ({ at: x.p, text: String(x.k + 1), bg: '#1757ff', go: () => visit(x.p, x.l), near: true, dot: true }))
-      .concat([{ at: target, text: 'Test here first', bg: '#e8283f', go: () => visit(target, D.target) }]));
+    pins(leads.map((x) => ({ at: x.p, text: String(x.k + 1), bg: '#2f7fd0', go: () => visit(x.p, x.l), near: true, dot: true }))
+      .concat([{ at: target, text: 'Test here first', bg: '#e5484d', go: () => visit(target, D.target) }]));
 
     const me = {
       best: 1,
@@ -466,7 +466,7 @@ o=vec4(min(c,1.)*al,al);}`));
   // ====================================================================
   // The tenement: six clues combined (E5), and the draws behind them.
   // ====================================================================
-  const WARM = [[0, '#c4ecdf'], [0.15, '#55c795'], [0.35, '#ffd21f'], [0.6, '#ff8a00'], [0.82, '#e8283f'], [1, '#8e0063']];
+  const WARM = [[0, '#1d3b38'], [0.15, '#2f8f7a'], [0.35, '#ffd21f'], [0.6, '#ff8a00'], [0.82, '#e8283f'], [1, '#ff5fa2']];
 
   // Which cells each draw of the weights puts in the top share; ties on the
   // line share the last places, as the engine does (a Rust test checks that
@@ -555,7 +555,7 @@ o=vec4(min(c,1.)*al,al);}`));
       };
       const tgt = T(), nxt = T();
       for (const t of D.targets) {
-        const col = hex(t.tested ? '#10203a' : '#e8283f');
+        const col = hex(t.tested ? '#4f5b69' : '#e8283f');
         tube(tgt, local(t.x, t.y), local(t.x, t.y, 330), 8, col, 12);
         tube(tgt, local(t.x, t.y, 330), local(t.x, t.y, 390), 28, col, 24);
       }
@@ -565,9 +565,9 @@ o=vec4(min(c,1.)*al,al);}`));
       }
       marks = {
         targets: mesh(tgt, {}), next: mesh(nxt, {}),
-        collars: posts(D.collars, 12, 70, hex('#10203a')),
-        soil: posts(D.soil, 7, 12, hex('#566583')),
-        shears: lines(D.shears.map((s) => [s.a, s.b]), hex('#10203a')),
+        collars: posts(D.collars, 12, 70, hex('#e8eef4')),
+        soil: posts(D.soil, 7, 12, hex('#97a4b2')),
+        shears: lines(D.shears.map((s) => [s.a, s.b]), hex('#e8eef4')),
         nogo: lines(D.nogo.map((p, i) => [p, D.nogo[(i + 1) % D.nogo.length]]), hex('#0b7a4b')),
       };
       show();
@@ -575,8 +575,8 @@ o=vec4(min(c,1.)*al,al);}`));
     function show() {
       for (const k of ['targets', 'next', 'collars', 'soil', 'shears']) if (marks[k]) marks[k].on = wanted(k);
       // Targets go last so their labels sit on top: the headline names one.
-      pins((wanted('next') ? D.next.map((p) => ({ at: local(p.x, p.y, 245), text: 'S' + p.rank, bg: '#1757ff' })) : [])
-        .concat(wanted('targets') ? D.targets.map((t, k) => ({ at: local(t.x, t.y, 420), text: 'T' + t.rank, bg: t.tested ? '#10203a' : '#e8283f', go: () => flyTo(k) })) : []));
+      pins((wanted('next') ? D.next.map((p) => ({ at: local(p.x, p.y, 245), text: 'S' + p.rank, bg: '#2f7fd0' })) : [])
+        .concat(wanted('targets') ? D.targets.map((t, k) => ({ at: local(t.x, t.y, 420), text: 'T' + t.rank, bg: t.tested ? '#4f5b69' : '#e8283f', go: () => flyTo(k) })) : []));
     }
     let spot = null;
     function askSpot() {

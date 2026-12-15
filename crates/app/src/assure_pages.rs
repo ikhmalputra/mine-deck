@@ -12,7 +12,7 @@ use axum::Router;
 use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::{closure, imagery, lots, royalty_audit, watch};
 
-use crate::layout::{self, badge, Nav};
+use crate::layout::{self, badge, foot, panel, Nav};
 use crate::project::Project;
 use crate::Shared;
 
@@ -441,7 +441,7 @@ fn view(site: &str, year: i32, alerts: &[watch::Alert]) -> Markup {
                     text x=(c0 * 12 + 1) y=((r0 * 12).max(9)) style="fill:#fff;font-weight:700;font-size:10px;paint-order:stroke;stroke:#000;stroke-width:2px" { (i + 1) }
                 }
             }
-            figcaption.small.muted { (year) ". Green is vegetation; pink and purple are bare ground; black is water or a gap left by cloud. 6 km across." }
+            figcaption.kv.mono style="border:0" { span { "Sentinel-2 · " (year) } span { "6 km across" } }
         }
     }
 }
@@ -532,9 +532,8 @@ fn land(p: &Project, q: &HashMap<String, String>) -> Markup {
 }
 
 fn watching(q: &HashMap<String, String>) -> Markup {
-    let (key, label) = site(q, &WATCH_SITES);
+    let (key, _) = site(q, &WATCH_SITES);
     let alerts = watch::alerts(&imagery::cells(), key);
-    let mine_like = alerts.iter().filter(|a| a.mine_like()).count();
     let windows: Vec<imagery::Window> = imagery::windows()
         .into_iter()
         .filter(|w| w.site == key)
@@ -546,55 +545,100 @@ fn watching(q: &HashMap<String, String>) -> Markup {
         .filter(|c| c.site == key && c.year == 2026)
         .collect();
     let hidden = here.iter().filter(|c| c.clear < imagery::MIN_CLEAR).count();
+    let cleared: f64 = alerts.iter().map(|a| a.open_ha).sum();
+    let muddy: f64 = alerts.iter().map(|a| a.turbid_ha).sum();
     // Only the first ten are drawn and listed.
     let top = &alerts[..alerts.len().min(10)];
+    let widest = top.iter().map(|a| a.open_ha).fold(0.1, f64::max);
+    let tiers = [
+        (
+            "Optical change",
+            "Sentinel-2: forest to open ground",
+            "this alert",
+            "ok",
+        ),
+        (
+            "Radar agrees",
+            "Sentinel-1: sees through cloud",
+            "not built",
+            "mute",
+        ),
+        (
+            "Checked on the ground",
+            "permit records, drone or ranger",
+            "not done",
+            "mute",
+        ),
+    ];
     html! {
-        h1 { "Is anyone mining illegally?" }
-        p.lede { "The images cannot say what is legal. They say where forest became open ground, and which of those places to visit first." }
-        (tabs("/operations/watch", key, &WATCH_SITES))
-        div.journey {
-            (step(
-                &format!("1. What changed: {label}"),
-                &if alerts.is_empty() {
-                    "No place turned from forest into open ground between 2018 and 2026.".to_string()
-                } else {
-                    format!(
-                        "Places where forest became open ground since 2018: {} (with new muddy water: {mine_like}). Visit number 1 first.",
-                        alerts.len()
-                    )
-                },
-                "low",
-                "A screening rule with no measured accuracy in Malaysia. Replanting, quarries, roads and licensed work look the same from above.",
-                "Check the first places against tenement and forest permit boundaries, then send a drone or a ranger.",
-                html! {
-                    div.grid.g2e { (view(key, 2018, &[])) (view(key, 2026, top)) }
-                    div style="overflow-x:auto" { table.t {
-                        thead { tr { th { "#" } th { "Where" } th.n { "Open now, ha" } th.n { "Muddy water, ha" } th { "Since" } th { "Looks like" } } }
-                        tbody { @for (i, a) in top.iter().enumerate() {
-                            @let at = now.map(|w| imagery::position(w, a.cells[0].0, a.cells[0].1));
-                            tr {
-                                td { (i + 1) }
-                                td { @if let Some((lat, lon)) = at { (format!("{lat:.4} N, {lon:.4} E")) } }
-                                td.n { (format!("{:.1}", a.open_ha)) }
-                                td.n { (format!("{:.1}", a.turbid_ha)) }
-                                td { "by " (a.since) }
-                                td { @if a.mine_like() { "clearing with a muddy pond" } @else { "clearing" } }
+        div.w3 {
+            section.pn {
+                (tabs("/operations/watch", key, &WATCH_SITES))
+                h1.big style="margin:0" { "Is anyone mining or logging illegally?" }
+                p.small.muted style="margin:0" { "The images cannot say what is legal. They say where forest became open ground, and which place to visit first." }
+                div.nums { b { (format!("{cleared:.1}")) } span { "ha cleared" } b { (alerts.len()) } span { "places" } }
+                p.small.muted style="margin:0" {
+                    "since 2018 · muddy water: " (format!("{muddy:.1}")) " ha · cloud hid "
+                    (pct(Some(hidden as f64 / here.len().max(1) as f64))) " in 2026"
+                }
+                @if let Some(w) = now { (crate::place::locator(&[(w.lon, w.lat, "Watch", "#ff6b57")], crate::place::gold)) }
+                (foot(&format!("{} · Copernicus Sentinel-2 L2A", watch::ENGINE)))
+            }
+            div.col {
+                div.two style="margin:0" { (view(key, 2018, &[])) (view(key, 2026, top)) }
+                (panel("Forest to open ground, 2018 to 2026", html! { span.small.muted { "hectares" } }, html! {
+                    @if top.is_empty() {
+                        p.small { "No place turned from forest into open ground between 2018 and 2026." }
+                    } @else {
+                        svg viewBox=(format!("0 0 600 {}", top.len() * 22)) role="img" aria-label="Hectares opened, by place" {
+                            @for (i, a) in top.iter().enumerate() {
+                                @let y = i * 22;
+                                @let w = 420.0 * a.open_ha / widest;
+                                text x="0" y=(y + 14) style="fill:var(--muted);font-size:12px" { "Place " (i + 1) }
+                                rect x="70" y=(y + 4) width=(format!("{w:.1}")) height="13" style="fill:var(--acc2)" {}
+                                text x=(format!("{:.1}", 76.0 + w)) y=(y + 15) style="fill:var(--ink);font:600 11px var(--mono)" { (format!("{:.1} ha", a.open_ha)) }
                             }
-                        } }
-                    } }
-                    p.small.muted { "Hidden by cloud in 2026, so not judged: " (pct(Some(hidden as f64 / here.len().max(1) as f64))) " of the window." }
-                    @if alerts.len() > top.len() { p.small.muted { (alerts.len() - top.len()) " smaller places are not listed." } }
-                    details {
-                        summary { "Evidence: the images behind this" }
-                        ul.small {
-                            @for w in [then, now].into_iter().flatten() { li { (w.year) ": " (w.scenes) } }
                         }
-                        p.small.muted { "Sentinel-2 L2A scene IDs, median of the clear pixels. Contains modified Copernicus Sentinel data." }
                     }
-                },
-            ))
+                    p.small.muted style="margin:0" { "In the pictures, green is vegetation; pink and purple are bare ground; black is water or a gap left by cloud." }
+                }))
+                section.pn.plan {
+                    div.ph { span.eb { "Sentinel-1 radar · planned" } span.vd.mute { "not built" } }
+                    p style="margin:0" { "Radar sees through cloud. Here it would show the same 6 km window each 12 days, and lift an alert to tier 2 when the radar change agrees with the optical one." }
+                    p.small.muted style="margin:0" { "Its accuracy would be measured first, on places where the answer is known, before any alert uses it." }
+                }
+            }
+            div.col {
+                section.pn {
+                    span.eb { "Places to visit, in order" }
+                    @if top.is_empty() { p.small { "None." } }
+                    @for (i, a) in top.iter().enumerate() {
+                        @let at = now.map(|w| imagery::position(w, a.cells[0].0, a.cells[0].1));
+                        div.kv.mono {
+                            span { span.acc { (i + 1) } "  " @if let Some((lat, lon)) = at { (format!("{lat:.4} N, {lon:.4} E")) } }
+                            span { (format!("{:.1} ha", a.open_ha)) " " span.mute { @if a.mine_like() { "muddy pond" } @else { "clearing" } } }
+                        }
+                    }
+                    @if alerts.len() > top.len() { p.small.muted { (alerts.len() - top.len()) " smaller places are not listed." } }
+                    span.eb style="margin-top:8px" { "How sure, by tier" }
+                    @for (n, (name, how, state, class)) in tiers.iter().enumerate() {
+                        div.kv style="align-items:center" {
+                            div { span.mute { (n + 1) "  " } b { (name) } div.small.muted { (how) } }
+                            span class={"vd " (class)} { (state) }
+                        }
+                    }
+                    p.small.muted style="margin:0" { "No measured accuracy in Malaysia yet. Replanting, quarries, roads and licensed work look the same from above." }
+                    span.eb style="margin-top:8px" { "Next" }
+                    p style="margin:0" { "Check place 1 against tenement and forest permit boundaries, then send a drone or a ranger." }
+                    details.small {
+                        summary { "Evidence: the images behind this" }
+                        ul { @for w in [then, now].into_iter().flatten() { li { (w.year) ": " (w.scenes) } } }
+                        p.muted { "Sentinel-2 L2A scene IDs, median of the clear pixels. Contains modified Copernicus Sentinel data." }
+                    }
+                    (foot("A list of places to check, not a finding against anyone"))
+                }
+            }
         }
-        p.small { (badge("screen")) " " (watch::ENGINE) ". This is a list of places to check, not a finding against anyone." }
     }
 }
 

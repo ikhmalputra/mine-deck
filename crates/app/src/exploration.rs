@@ -863,7 +863,7 @@ fn section_svg(
         let (uc, _) = sec.uv(h.collar.x, h.collar.y);
         let _ = write!(
             o,
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#10203a\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#e8eef4\">{}</text>",
             f.px(uc),
             f.py(h.collar.z) - 6.0,
             h.id
@@ -884,7 +884,7 @@ fn section_svg(
                 f.py(*z)
             );
         }
-        let _ = write!(o, "<path d=\"{dd}\" fill=none stroke=\"#10203a\" stroke-width=2 stroke-dasharray=\"6 4\" />");
+        let _ = write!(o, "<path d=\"{dd}\" fill=none stroke=\"#e8eef4\" stroke-width=2 stroke-dasharray=\"6 4\" />");
         for i in &pred.intercepts {
             let mid = (i.from + i.to) / 2.0;
             if let Some((_, x, y, z)) = path
@@ -892,13 +892,13 @@ fn section_svg(
                 .min_by(|a, b| (a.0 - mid).abs().total_cmp(&(b.0 - mid).abs()))
             {
                 let (u, _) = sec.uv(*x, *y);
-                let _ = write!(o, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=7 fill=none stroke=\"#10203a\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#10203a;font-weight:600\">{:.0} m @ {:.1}</text>", f.px(u), f.py(*z), f.px(u) + 10.0, f.py(*z) + 4.0, i.length(), i.grade);
+                let _ = write!(o, "<circle cx=\"{:.1}\" cy=\"{:.1}\" r=7 fill=none stroke=\"#e8eef4\" stroke-width=2 /><text x=\"{:.1}\" y=\"{:.1}\" style=\"fill:#e8eef4;font-weight:600\">{:.0} m @ {:.1}</text>", f.px(u), f.py(*z), f.px(u) + 10.0, f.py(*z) + 4.0, i.length(), i.grade);
             }
         }
         let (uc, _) = sec.uv(pl.x, pl.y);
         let _ = write!(
             o,
-            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#10203a\">{}</text>",
+            "<text x=\"{:.1}\" y=\"{:.1}\" text-anchor=middle style=\"fill:#e8eef4\">{}</text>",
             f.px(uc),
             f.py(pred.z0) - 6.0,
             pl.id

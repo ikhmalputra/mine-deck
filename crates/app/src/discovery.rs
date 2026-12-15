@@ -638,8 +638,8 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                     }))
                 },
                 key: html! {
-                    (key("Low to high", &[("#c4ecdf", "Low"), ("#55c795", ""), ("#ffd21f", "Middle"), ("#ff8a00", ""), ("#e8283f", ""), ("#8e0063", "High")]))
-                    div style="margin-top:6px" { (key("Pins", &[("#e8283f", "Target, not drilled"), ("#10203a", "Target, drilled"), ("#1757ff", "Sample here next")])) }
+                    (key("Low to high", &[("#1d3b38", "Low"), ("#2f8f7a", ""), ("#ffd21f", "Middle"), ("#ff8a00", ""), ("#e8283f", ""), ("#ff5fa2", "High")]))
+                    div style="margin-top:6px" { (key("Pins", &[("#e8283f", "Target, not drilled"), ("#4f5b69", "Target, drilled"), ("#2f7fd0", "Sample here next")])) }
                 },
                 chart: html! {
                     b { "Ranked targets" }

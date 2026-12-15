@@ -603,7 +603,7 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
             @for (k, label) in tabs { a href={"/data?tab=" (k)} class=@if k == tab { "on" } { (label) } }
         }
         @match tab {
-            "scene" => (crate::live::data_hero()),
+            "scene" => (crate::live::data_hero(scene_side(p, qs))),
             "quality" => (quality(p, qs)),
             "log" => (log(p)),
             "rules" => (crate::rules::page(p)),
@@ -1204,6 +1204,82 @@ fn quality(p: &Project, qs: &HashMap<String, String>) -> Markup {
                 (PreEscaped(blank_chart(&qc.blanks, &lim)))
             }
         }
+    }
+}
+
+/// The 3-D view's right panel: the standards and blanks behind each batch's
+/// verdict, and whether the change log still verifies.
+fn scene_side(p: &Project, qs: &HashMap<String, String>) -> Markup {
+    let lim = limits(qs);
+    let ok = p.log.verify().is_ok();
+    let entries = p.log.entries().len();
+    let off = p.unlogged();
+    let dot = |v: Verdict| match v {
+        Verdict::Fail => "var(--bad)",
+        Verdict::Warn => "var(--warn)",
+        _ => "var(--ok)",
+    };
+    html! {
+        @match run_qc(p, &lim) {
+            None => p.small.muted { "No qaqc table yet: load one to see the standards and blanks behind each batch." },
+            Some(qc) => {
+                @let z = {
+                    let mut z: Vec<&(String, String, f64, f64, f64, f64, Verdict)> = qc.crm.values().flatten().collect();
+                    z.sort_by(|a, b| a.1.cmp(&b.1));
+                    z
+                };
+                @let top = lim.crm_fail_sd + 1.0;
+                @let zy = |v: f64| 50.0 - v.clamp(-top, top) / top * 44.0;
+                @let zx = |i: usize| 22.0 + 334.0 * i as f64 / z.len().max(2).saturating_sub(1) as f64;
+                @let warn = z.iter().filter(|r| r.6 == Verdict::Warn).count();
+                @let fail = z.iter().filter(|r| r.6 == Verdict::Fail).count();
+                span.eb { "Standards · SD from the certified grade" }
+                svg viewBox="0 0 360 100" style="width:100%;display:block" role="img" aria-label="Standards against their certified grade" {
+                    @for (s, col, dash) in [(lim.crm_fail_sd, "var(--bad)", ""), (lim.crm_warn_sd, "var(--muted)", "3 3")] {
+                        @for y in [zy(s), zy(-s)] {
+                            line x1="22" x2="356" y1=(format!("{y:.1}")) y2=(format!("{y:.1}")) style={"stroke:" (col) ";stroke-dasharray:" (dash)} {}
+                        }
+                        text x="0" y=(format!("{:.1}", zy(s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "+" (s) }
+                        text x="0" y=(format!("{:.1}", zy(-s) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { "−" (s) }
+                    }
+                    @for (i, r) in z.iter().enumerate() {
+                        circle cx=(format!("{:.1}", zx(i))) cy=(format!("{:.1}", zy(r.5))) r="1.8" style={"fill:" (dot(r.6))} { title { (r.0) ", batch " (r.1) ": z = " (format!("{:.1}", r.5)) } }
+                    }
+                }
+                p.small style="margin:0" { (z.len()) " standards. " (warn) " beyond the warning line; " (fail) " beyond the failure line." }
+                @let b = &qc.blanks;
+                @let ratio = |x: &(String, String, f64, f64, Verdict)| x.2 / x.3.max(1e-9);
+                @let cap = b.iter().map(ratio).fold(lim.blank_multiple * 2.0, f64::max);
+                @let by = |v: f64| 70.0 - v.min(cap) / cap * 62.0;
+                @let over = b.iter().filter(|x| x.4 == Verdict::Fail).count();
+                span.eb style="margin-top:6px" { "Blanks · × the detection limit" }
+                svg viewBox="0 0 360 76" style="width:100%;display:block" role="img" aria-label="Blanks against the detection limit" {
+                    line x1="22" x2="356" y1=(format!("{:.1}", by(lim.blank_multiple))) y2=(format!("{:.1}", by(lim.blank_multiple))) style="stroke:var(--bad)" {}
+                    text x="0" y=(format!("{:.1}", by(lim.blank_multiple) + 3.0)) style="fill:var(--faint);font:9px var(--mono)" { (lim.blank_multiple) "×" }
+                    @for (i, x) in b.iter().enumerate() {
+                        circle cx=(format!("{:.1}", 22.0 + 334.0 * i as f64 / b.len().max(2).saturating_sub(1) as f64)) cy=(format!("{:.1}", by(ratio(x)))) r="1.8" style={"fill:" (dot(x.4))} { title { (x.0) ", batch " (x.1) ": " (format!("{:.3}", x.2)) " g/t" } }
+                    }
+                }
+                p.small style="margin:0" { (b.len()) " blanks. " (over) " above the " (lim.blank_multiple) "× line" @if over > 0 { ": contamination" } "." }
+            }
+        }
+        div.ph style="margin-top:6px" {
+            span.eb { "Change log · tamper-evident" }
+            span class={"vd " (if ok { "ok" } else { "bad" })} { (if ok { "verified" } else { "broken" }) }
+        }
+        @let n = entries.min(16);
+        svg viewBox="0 0 360 22" style="width:100%;display:block" role="img" aria-label="The change log as a chain" {
+            @for i in 0..n {
+                @let x = 2.0 + i as f64 * 344.0 / n.max(2).saturating_sub(1) as f64;
+                @if i > 0 { line x1=(format!("{:.1}", x - 344.0 / n.max(2).saturating_sub(1) as f64 + 12.0)) x2=(format!("{x:.1}")) y1="11" y2="11" style="stroke:var(--ok)" {} }
+                rect x=(format!("{x:.1}")) y="5" width="12" height="12" rx="2" style={"fill:none;stroke:" (if ok { "var(--ok)" } else { "var(--bad)" }) ";stroke-width:1.5"} {}
+            }
+        }
+        p.small style="margin:0" {
+            (entries) " entries" @if ok { ", none altered" } ". Each holds the SHA-256 of the one before. "
+            @if off.is_empty() { "All " (p.tables.len()) " tables match the log." } @else { "Changed outside the log: " (off.join(", ")) "." }
+        }
+        div.ft { "E3 QA/QC " (badge("rule")) " · E1 custody ledger · " a href="/data?tab=quality" { "Quality" } " · " a href="/data?tab=log" { "Change log" } }
     }
 }
 

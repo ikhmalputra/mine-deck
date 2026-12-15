@@ -55,16 +55,28 @@ pub struct Stage<'a> {
     /// The chart under the story (an SVG holder or a canvas).
     pub under: Markup,
     pub scripts: &'a [&'a str],
+    /// A right panel over the scene. With one, the caption, figures, story
+    /// and chart move into a left panel over the scene too.
+    pub side: Option<Markup>,
 }
 
 pub fn stage(s: Stage) -> Markup {
     html! {
-        section.stage data-view=(s.view) {
+        section.stage.ov[s.side.is_some()] data-view=(s.view) {
             div.view {
                 canvas.gl {}
                 div.hud {}
-                div.cap { div.kick { (s.kicker) } h2 { (s.title) } p.sub {} }
-                div.kpis {}
+                @if let Some(side) = &s.side {
+                    div.left {
+                        div.cap { div.kick { (s.kicker) } h2 { (s.title) } p.sub {} }
+                        div.kpis {}
+                        div.under { div.chart { (s.under) } p.story {} }
+                    }
+                    aside.right { (side) }
+                } @else {
+                    div.cap { div.kick { (s.kicker) } h2 { (s.title) } p.sub {} }
+                    div.kpis {}
+                }
                 div.key {}
                 div.tip {}
                 div.loading { span {} "Building the scene" }
@@ -85,7 +97,7 @@ pub fn stage(s: Stage) -> Markup {
                     p.keys { "Drag to turn · right-drag to move · wheel to zoom · double-click to reset · hover for detail" }
                 }
             }
-            div.under { p.story {} div.chart { (s.under) } }
+            @if s.side.is_none() { div.under { p.story {} div.chart { (s.under) } } }
         }
         script src="/assets/stage.js" defer {}
         @for js in s.scripts { script src=(js) defer {} }
@@ -351,7 +363,7 @@ pub fn data_json(p: &Project, q: &HashMap<String, String>) -> Value {
     })
 }
 
-pub fn data_hero() -> Markup {
+pub fn data_hero(side: Markup) -> Markup {
     stage(Stage {
         view: "data",
         kicker: html! { "E3 QA/QC · every assay, in lab order" },
@@ -369,6 +381,7 @@ pub fn data_hero() -> Markup {
         },
         under: html! { div.qchart {} },
         scripts: &["/assets/data3d.js"],
+        side: Some(side),
     })
 }
 
@@ -419,7 +432,7 @@ pub fn gold_json(p: &Project, q: &HashMap<String, String>) -> Value {
     })
 }
 
-pub fn gold_hero() -> Markup {
+pub fn gold_hero(side: Markup) -> Markup {
     stage(Stage {
         view: "gold",
         kicker: html! { "E17 balance and CIL kinetics" (crate::layout::badge("screen")) " · E16 grind" },
@@ -443,5 +456,6 @@ pub fn gold_hero() -> Markup {
         },
         under: html! { canvas.trend {} },
         scripts: &["/assets/goldsim.js"],
+        side: Some(side),
     })
 }

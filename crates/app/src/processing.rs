@@ -555,12 +555,19 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
     let pp = s.plant;
     let five = &crate::journey::steps(p)[4];
     html! {
-        div.card style="margin-bottom:14px" {
-            div.row style="justify-content:space-between" { h2 style="margin:0" { "Step 5's call" } a.small href="/" { "Back to the deck" } }
-            p.ans { (five.answer) }
-            p.small.muted { "The plant step 4 picks, its recovery on the ore still untested (E43), and your saved settings. The plant settings below are a what-if: they do not move this call until you save them." }
-        }
-        (crate::live::gold_hero())
+        (crate::live::gold_hero(html! {
+            div.out #goldside {
+                @match &r {
+                    Err(e) => p.small { (e) },
+                    Ok(o) => (side(o)),
+                }
+            }
+            details.small {
+                summary { "Step 5's call" }
+                p { (five.answer) }
+                p.muted { "The plant step 4 picks, its recovery on the ore still untested (E43), and your saved settings. " a href="/" { "Back to the deck" } }
+            }
+        }))
         details.deep {
         summary { "Behind the simulation: feed, plant and money settings, the balance to the gram, and NPV" }
         form.live action="/processing" {
@@ -627,6 +634,70 @@ fn gold(p: &Project, q: &HashMap<String, String>) -> Markup {
                 }
             }
         }
+        }
+    }
+}
+
+/// The plant's right panel: where the gold goes, what it uses, and the
+/// what-if these settings give.
+fn side(o: &Outcome) -> Markup {
+    let b = &o.balance;
+    let check = b.feed.gold_g - (b.gravity.gold_g + b.leach_gold.gold_g + b.tailings.gold_g);
+    let feed = b.feed.gold_g.max(1e-9);
+    let parts = [
+        ("Gravity", b.gravity, "var(--acc)"),
+        ("Leach (CIL)", b.leach_gold, "var(--acc)"),
+        ("Tailings", b.tailings, "var(--bad)"),
+    ];
+    // Feed on the left, three outlets in the middle, the gold room on the right.
+    let (h, gap) = (150.0, 8.0);
+    let mut y = 10.0;
+    let mut left = 10.0;
+    let mut flows = String::new();
+    let mut nodes = Vec::new();
+    for (name, st, col) in parts {
+        let t = h * st.gold_g / feed;
+        let _ = write!(flows, "<path d=\"M10 {left:.1}C70 {left:.1} 70 {y:.1} 130 {y:.1}V{:.1}C70 {:.1} 70 {:.1} 10 {:.1}Z\" style=\"fill:{col};opacity:.28\"/>", y + t, y + t, left + t, left + t);
+        nodes.push((name, st, col, y, t));
+        left += t;
+        y += t + gap;
+    }
+    let won = nodes[0].4 + nodes[1].4;
+    html! {
+        div.ph {
+            span.eb { "Where the gold goes, per year" }
+            span class={"vd " (if check.abs() < 1e-3 { "ok" } else { "bad" })} { (if check.abs() < 1e-3 { "balance closes" } else { "balance off" }) }
+        }
+        svg viewBox="0 0 360 180" style="width:100%;display:block" role="img" aria-label="Where the gold goes" {
+            (PreEscaped(flows))
+            rect x="2" y="10" width="8" height=(h) style="fill:var(--ink)" {}
+            text x="14" y="26" style="fill:var(--ink);font-size:11px;font-weight:600" { "Mill feed" }
+            text x="14" y="39" style="fill:var(--muted);font:10px var(--mono)" { (format!("{:.0} oz", b.feed.oz())) }
+            @for (name, st, col, y, t) in &nodes {
+                rect x="130" y=(format!("{y:.1}")) width="8" height=(format!("{:.1}", t.max(1.5))) style={"fill:" (col)} {}
+                text x="144" y=(format!("{:.1}", y + 12.0)) style="fill:var(--ink);font-size:11px;font-weight:600" { (name) }
+                text x="144" y=(format!("{:.1}", y + 24.0)) style="fill:var(--muted);font:10px var(--mono)" { (format!("{:.0} oz · {:.0}%", st.oz(), 100.0 * st.gold_g / feed)) }
+            }
+            path d=(format!("M138 {top:.1}C200 {top:.1} 220 10 268 10V{end:.1}C220 {end:.1} 200 {bot:.1} 138 {bot:.1}Z", top = nodes[0].3, end = 10.0 + won, bot = nodes[1].3 + nodes[1].4)) style="fill:var(--acc);opacity:.18" {}
+            rect x="268" y="10" width="8" height=(format!("{won:.1}")) style="fill:var(--acc)" {}
+            text x="282" y=(format!("{:.1}", 10.0 + won / 2.0 - 6.0)) style="fill:var(--ink);font-size:11px;font-weight:600" { "Gold room" }
+            text x="282" y=(format!("{:.1}", 10.0 + won / 2.0 + 7.0)) style="fill:var(--muted);font:10px var(--mono)" { (format!("{:.0} oz", (b.gravity.gold_g + b.leach_gold.gold_g) / GRAMS_PER_TROY_OZ)) }
+            text x="282" y=(format!("{:.1}", 10.0 + won / 2.0 + 19.0)) style="fill:var(--acc);font:600 10px var(--mono)" { (format!("{:.1}%", b.recovery * 100.0)) }
+        }
+        p.small.muted style="margin:0" { "Gold in − gold out = " (format!("{check:.1e}")) " g." }
+        span.eb style="margin-top:6px" { "Power, reagents and waste, per year" }
+        div {
+            div.kv { span { "Grinding energy (Bond)" } span { (format!("{:.0} MWh", b.grind_mwh_y)) } }
+            div.kv { span { "Sodium cyanide" } span { (format!("{:.0} t", b.nacn_t_y)) } }
+            div.kv { span { "Lime" } span { (format!("{:.0} t", b.lime_t_y)) } }
+            div.kv { span { "SO₂ to destroy cyanide" } span { (format!("{:.0} t", b.so2_t_y)) } }
+            div.kv { span { "Water with the tailings" } span { (svg::short(b.tail_water_m3_y)) " m³" } }
+        }
+        span.eb style="margin-top:6px" { "A what-if, not the call" }
+        p.small style="margin:0" {
+            "These settings: " (format!("{:.1}%", b.recovery * 100.0)) " recovery"
+            @if let Some(x) = o.summary { ", NPV P50 " b { (money(x.p50)) } }
+            ". Step 5 uses your saved settings: save these below to move the call."
         }
     }
 }

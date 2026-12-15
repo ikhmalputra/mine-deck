@@ -1059,6 +1059,7 @@ fn sx_hero() -> Markup {
         },
         under: html! { canvas.trend {} },
         scripts: &["/assets/sxsim.js"],
+        side: None,
     })
 }
 

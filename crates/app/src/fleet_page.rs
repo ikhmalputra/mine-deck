@@ -7,7 +7,7 @@ use maud::{html, Markup};
 use mine_deck_engines::fleet::{self, Job, Unit, Visit};
 use mine_deck_engines::rig;
 
-use crate::layout::badge;
+use crate::layout::{badge, foot, panel};
 use crate::project::Project;
 use crate::{data, discovery, field};
 
@@ -247,6 +247,104 @@ pub fn file(
     }
 }
 
+/// The plan on the tenement grid: drilled collars, each unit's route from
+/// the middle of the batch, and the holes numbered in the rig's order.
+fn route_map(b: &Batch, units: &[Unit], visits: &[Visit], drilled: &[(f64, f64)]) -> Markup {
+    const W: f64 = 620.0;
+    let pts: Vec<(f64, f64)> = b
+        .jobs
+        .iter()
+        .map(|j| (j.x, j.y))
+        .chain(drilled.iter().copied())
+        .chain(units.iter().map(|u| (u.x, u.y)))
+        .collect();
+    let lo = |f: fn(&(f64, f64)) -> f64| pts.iter().map(f).fold(f64::MAX, f64::min);
+    let hi = |f: fn(&(f64, f64)) -> f64| pts.iter().map(f).fold(f64::MIN, f64::max);
+    let (x0, x1, y0, y1) = (lo(|p| p.0), hi(|p| p.0), lo(|p| p.1), hi(|p| p.1));
+    let k = ((W - 80.0) / (x1 - x0).max(1.0)).min(380.0 / (y1 - y0).max(1.0));
+    // As tall as the plan needs: a sample line on flat ground is a strip.
+    let h = ((y1 - y0) * k + 70.0).max(150.0);
+    let sx = |x: f64| 40.0 + (x - x0) * k;
+    let sy = |y: f64| h / 2.0 + 6.0 - ((y - y0) - (y1 - y0) / 2.0) * k;
+    let step = if (x1 - x0).max(y1 - y0) < 4000.0 {
+        200.0
+    } else {
+        1000.0
+    };
+    let colour = |u: usize| {
+        if units[u].rig {
+            "var(--acc2)"
+        } else {
+            "var(--acc)"
+        }
+    };
+    html! {
+        svg viewBox=(format!("0 0 {W} {h:.0}")) role="img" aria-label="The plan on the tenement grid" style="width:100%;display:block" {
+            @for i in 0..=((x1 - x0) / step) as usize { line x1=(format!("{:.1}", sx(x0 + i as f64 * step))) x2=(format!("{:.1}", sx(x0 + i as f64 * step))) y1="0" y2=(format!("{h:.0}")) style="stroke:var(--line)" {} }
+            @for i in 0..=((y1 - y0) / step) as usize { line y1=(format!("{:.1}", sy(y0 + i as f64 * step))) y2=(format!("{:.1}", sy(y0 + i as f64 * step))) x1="0" x2=(W) style="stroke:var(--line)" {} }
+            text x="6" y="14" style="fill:var(--muted);font-size:11px" { "Tenement grid · " (step) " m squares" }
+            @for (x, y) in drilled { circle cx=(format!("{:.1}", sx(*x))) cy=(format!("{:.1}", sy(*y))) r="2" style="fill:var(--faint)" {} }
+            @for (u, unit) in units.iter().enumerate() {
+                @let mine: Vec<&Visit> = visits.iter().filter(|v| v.unit == u).collect();
+                @let mut path = format!("M{:.1} {:.1}", sx(unit.x), sy(unit.y));
+                @for v in &mine { @let _ = write!(path, "L{:.1} {:.1}", sx(b.jobs[v.job].x), sy(b.jobs[v.job].y)); }
+                path d=(path) fill="none" style={"stroke:" (colour(u)) ";stroke-width:1.5;opacity:.85"} {}
+                @if unit.rig {
+                    @for (k, v) in mine.iter().enumerate() {
+                        @let from = if k == 0 { (unit.x, unit.y) } else { (b.jobs[mine[k - 1].job].x, b.jobs[mine[k - 1].job].y) };
+                        @let j = &b.jobs[v.job];
+                        text x=(format!("{:.1}", (sx(from.0) + sx(j.x)) / 2.0 + 6.0)) y=(format!("{:.1}", (sy(from.1) + sy(j.y)) / 2.0 - 4.0)) style="fill:var(--muted);font:10px var(--mono)" { (format!("{:.0} m", v.travel_m)) }
+                    }
+                }
+            }
+            @let (mx, my) = (units.first().map_or(0.0, |u| u.x), units.first().map_or(0.0, |u| u.y));
+            rect x=(format!("{:.1}", sx(mx) - 5.0)) y=(format!("{:.1}", sy(my) - 5.0)) width="10" height="10" style="fill:var(--bg);stroke:var(--ink)" {}
+            text x=(format!("{:.1}", sx(mx) - 8.0)) y=(format!("{:.1}", sy(my) + 18.0)) style="fill:var(--muted);font-size:10px" { "start" }
+            @for v in visits {
+                @let j = &b.jobs[v.job];
+                @if j.rig {
+                    @let n = visits.iter().filter(|w| w.unit == v.unit && w.start_min <= v.start_min).count();
+                    circle cx=(format!("{:.1}", sx(j.x))) cy=(format!("{:.1}", sy(j.y))) r="9" style="fill:var(--acc2);stroke:var(--bg);stroke-width:2" {}
+                    text x=(format!("{:.1}", sx(j.x))) y=(format!("{:.1}", sy(j.y) + 4.0)) text-anchor="middle" style="fill:#0a0e14;font:700 10px var(--mono)" { (n) }
+                    text x=(format!("{:.1}", sx(j.x) + 13.0)) y=(format!("{:.1}", sy(j.y) + 4.0)) style="fill:var(--ink);font:600 10.5px var(--mono)" { (b.ids[v.job]) }
+                } @else {
+                    circle cx=(format!("{:.1}", sx(j.x))) cy=(format!("{:.1}", sy(j.y))) r="3.5" style={"fill:" (colour(v.unit))} {}
+                }
+            }
+        }
+        div.legend {
+            span { i style="background:var(--faint)" {} (drilled.len()) " holes drilled" }
+            span { i style="background:var(--acc)" {} "soil samples, crew routes" }
+            span { i style="background:var(--acc2)" {} "planned holes, in the rig's order" }
+        }
+    }
+}
+
+/// One unit's days from 08:00 to 16:00, each job a block numbered in order.
+fn timeline(mine: &[&Visit], jobs: &[Job]) -> Markup {
+    let days = mine.last().map_or(1, |v| day(v));
+    let x = |m: f64| 46.0 + m / SHIFT_MIN * 300.0;
+    html! {
+        svg viewBox=(format!("0 0 350 {}", 18 + days * 22)) style="width:100%;display:block" role="img" aria-label="Day plan" {
+            @for (m, t) in [(0.0, "08:00"), (240.0, "12:00"), (480.0, "16:00")] {
+                text x=(format!("{:.1}", x(m))) y="10" text-anchor=(if m > 400.0 { "end" } else if m < 1.0 { "start" } else { "middle" }) style="fill:var(--faint);font:10px var(--mono)" { (t) }
+            }
+            @for d in 1..=days {
+                @let y = 16 + (d - 1) * 22;
+                text x="0" y=(y + 13) style="fill:var(--muted);font-size:11px" { "Day " (d) }
+                rect x=(x(0.0)) y=(y) width="300" height="16" style="fill:var(--panel2)" {}
+            }
+            @for (i, v) in mine.iter().enumerate() {
+                @let y = 16 + (day(v) - 1) * 22;
+                @let s = v.start_min % SHIFT_MIN;
+                @let w = (x((s + jobs[v.job].minutes).min(SHIFT_MIN)) - x(s)).max(2.0);
+                rect x=(format!("{:.1}", x(s))) y=(y + 1) width=(format!("{:.1}", w - 1.0)) height="14" rx="2" style=(if jobs[v.job].rig { "fill:var(--acc2)" } else { "fill:var(--acc)" }) {}
+                @if w > 14.0 { text x=(format!("{:.1}", x(s) + w / 2.0)) y=(y + 12) text-anchor="middle" style="fill:#0a0e14;font:600 10px var(--mono)" { (i + 1) } }
+            }
+        }
+    }
+}
+
 pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let s = Settings::from(q);
     let Some(b) = batch(p) else {
@@ -255,80 +353,111 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let (names, units) = units(&s, &b.jobs);
     let visits = fleet::plan(&b.jobs, &units, SHIFT_MIN);
     let holes = b.jobs.iter().filter(|j| j.rig).count();
+    let drilled = discovery::collars(p);
     // Rig set-up: 10 m rig pull-back, safety factor 2, 73 mm shaft, 250 mm
     // helix, 100 kPa clay.
     let anchors = rig::anchoring(rig::RIG_10M.pull_kn, 2.0, 2, 73.0, 250.0, 100.0);
     html! {
-        h1 { "Field plan: crews and rigs" }
-        p.lede { "The next soil samples and drill holes, shared out so the most telling ground is answered first. " a href="/discovery" { "← Discovery" } }
-        form.card action="/discovery/fleet" {
-            div.row {
-                label { "Sampling crews " input type="number" name="crews" min="0" max="6" value=(s.crews) style="width:5em"; }
-                label { "Drill rigs " input type="number" name="rigs" min="0" max="6" value=(s.rigs) style="width:5em"; }
-                label { "Permit number " input type="text" name="permit" value=(s.permit); }
-                label { "Approving geologist " input type="text" name="by" value=(s.by); }
+        div.w3 style="grid-template-columns:320px minmax(0,1fr) 380px" {
+            form.pn action="/discovery/fleet" {
+                div.ph {
+                    span.eb { "Field plan" }
+                    @if s.released() { span.vd.ok { "Released" } } @else { span.vd.acc { "Draft, not released" } }
+                }
+                h1.big style="margin:0" { "Who goes where, and when" }
+                p.small.muted style="margin:0" { "The next soil samples and drill holes, shared out so the most telling ground is answered first. " a href="/discovery" { "← Discovery" } }
+                div.inputs2 {
+                    label { span.eb { "Sampling crews" } input type="number" name="crews" min="0" max="6" value=(s.crews); }
+                    label { span.eb { "Drill rigs" } input type="number" name="rigs" min="0" max="6" value=(s.rigs); }
+                }
+                span.eb style="margin-top:6px" { "To release the plan" }
+                label { span.small.muted { "Permit number" } input type="text" name="permit" value=(s.permit) placeholder="empty"; }
+                label { span.small.muted { "Approving geologist" } input type="text" name="by" value=(s.by) placeholder="empty"; }
                 button { "Make the plan" }
-            }
-            @if s.released() {
-                p { span.pill.pass { "Released" } " Permit " (s.permit) ", approved by " (s.by) ". "
-                    a href={ "/discovery/fleet.csv?" (s.query(None)) } { "All jobs as CSV" }
-                    @if b.geo.is_some() { " · " a href={ "/discovery/fleet.gpx?" (s.query(None)) } { "All as GPX for a handheld GPS" } }
-                }
-            } @else {
-                p { span.pill.warn { "Draft, not released" } " Give the permit number and the approving geologist to download the crew files." }
-            }
-            @if b.geo.is_none() { p.small.muted { "No GPS file: these samples have no latitude and longitude. East and north are metres in the tenement grid." } }
-        }
-        @if holes > 0 && s.rigs == 0 { p.flash.err { (holes) " holes are waiting and there is no rig to drill them." } }
-        @if s.crews == 0 { p.flash.err { "Soil samples are waiting and there is no crew to take them." } }
-        @for (u, (code, name)) in names.iter().enumerate() {
-            @let mine: Vec<&Visit> = visits.iter().filter(|v| v.unit == u).collect();
-            div.card style="margin-top:14px" {
-                div.row style="justify-content:space-between" {
-                    h2 style="margin:0" { (name) }
-                    span.small.muted { @match mine.last() { Some(v) => { (mine.len()) " jobs, last one on day " (day(v)) } None => { "nothing to do" } } }
-                }
-                @if units[u].rig {
-                    @if let Some(a) = anchors {
-                        p { b { "Before drilling: " } "set " (a.anchors) " anchors, and screw each one in until the torque reads at least " b { (format!("{:.1} kN·m", a.torque_knm)) } ". If one cannot reach it, do not pull on the rig: move or add an anchor." }
+                @if s.released() {
+                    p.small style="margin:0" { "Permit " (s.permit) ", approved by " (s.by) ". "
+                        a href={ "/discovery/fleet.csv?" (s.query(None)) } { "All jobs as CSV" }
+                        @if b.geo.is_some() { " · " a href={ "/discovery/fleet.gpx?" (s.query(None)) } { "All as GPX for a handheld GPS" } }
                     }
-                    p { b { "Do not expect " (HOLE_M) " m: " } "in simulated ground this rig stops short in " (format!("{:.0}%", b.hole.refusal * 100.0)) " of holes, half of them at " (format!("{:.1} m", b.hole.depth_m)) " or less. Drill one contractor hole to measure the ground before relying on this. " (badge("assume")) " " a href="/discovery/mwd" { "Watch the first hole stream →" } }
+                } @else {
+                    p.small.muted style="margin:0" { "Then the crew files download as CSV and GPX." }
                 }
-                @if !mine.is_empty() {
-                    div style="overflow-x:auto" {
-                        table.t {
-                            thead { tr { th { "#" } th { "Station" } th { "When" } th { "Start" } th.n { "East" } th.n { "North" } @if b.geo.is_some() { th.n { "Lat" } th.n { "Lon" } } th.n { "Walk m" } th.n { "Minutes" } } }
-                            tbody {
-                                @for (i, v) in mine.iter().enumerate() {
-                                    @let j = &b.jobs[v.job];
-                                    tr {
-                                        td { (i + 1) } td { b { (b.ids[v.job]) } } td { "Day " (day(v)) } td { (clock(v)) }
-                                        td.n { (format!("{:.0}", j.x)) } td.n { (format!("{:.0}", j.y)) }
-                                        @if let Some(g) = b.geo { @let (lat, lon) = lat_lon(g, j); td.n { (format!("{lat:.5}")) } td.n { (format!("{lon:.5}")) } }
-                                        td.n { (format!("{:.0}", v.travel_m)) } td.n { (format!("{:.0}", j.minutes)) }
+                @if b.geo.is_none() { p.small.muted style="margin:0" { "No GPS file: these samples have no latitude and longitude. East and north are metres in the tenement grid." } }
+                p.callout { "No layer here marks water catchments or Orang Asli land. Check both before you give a permit number." }
+                @if holes > 0 && s.rigs == 0 { p.flash.err { (holes) " holes are waiting and there is no rig to drill them." } }
+                @if s.crews == 0 { p.flash.err { "Soil samples are waiting and there is no crew to take them." } }
+                (foot("E8 fleet planner · rule check"))
+            }
+            div.col {
+                section.pn { (route_map(&b, &units, &visits, &drilled)) }
+                details.pn {
+                    summary { "Each crew's list: station, day, start time and position" }
+                    @for (u, (code, name)) in names.iter().enumerate() {
+                        @let mine: Vec<&Visit> = visits.iter().filter(|v| v.unit == u).collect();
+                        @if !mine.is_empty() {
+                            h2 style="margin:10px 0 0;font-size:14px" { (name) }
+                            div style="overflow-x:auto" {
+                                table.t {
+                                    thead { tr { th { "#" } th { "Station" } th { "When" } th { "Start" } th.n { "East" } th.n { "North" } @if b.geo.is_some() { th.n { "Lat" } th.n { "Lon" } } th.n { "Walk m" } th.n { "Minutes" } } }
+                                    tbody {
+                                        @for (i, v) in mine.iter().enumerate() {
+                                            @let j = &b.jobs[v.job];
+                                            tr {
+                                                td { (i + 1) } td { b { (b.ids[v.job]) } } td { "Day " (day(v)) } td { (clock(v)) }
+                                                td.n { (format!("{:.0}", j.x)) } td.n { (format!("{:.0}", j.y)) }
+                                                @if let Some(g) = b.geo { @let (lat, lon) = lat_lon(g, j); td.n { (format!("{lat:.5}")) } td.n { (format!("{lon:.5}")) } }
+                                                td.n { (format!("{:.0}", v.travel_m)) } td.n { (format!("{:.0}", j.minutes)) }
+                                            }
+                                        }
                                     }
+                                }
+                            }
+                            @if s.released() {
+                                p.small { a href={ "/discovery/fleet.csv?" (s.query(Some(code))) } { (name) " CSV" }
+                                    @if b.geo.is_some() { " · " a href={ "/discovery/fleet.gpx?" (s.query(Some(code))) } { (name) " GPX" } }
                                 }
                             }
                         }
                     }
-                    @if s.released() {
-                        p.small { a href={ "/discovery/fleet.csv?" (s.query(Some(code))) } { (name) " CSV" }
-                            @if b.geo.is_some() { " · " a href={ "/discovery/fleet.gpx?" (s.query(Some(code))) } { (name) " GPX" } }
-                        }
-                    }
                 }
             }
-        }
-        div.card style="margin-top:14px" {
-            h2 { "What this plan assumes" }
-            ul.small {
-                li { "Straight lines at " (format!("{:.1}", CREW_M_MIN * 0.06)) " km/h on foot and " (format!("{:.1}", RIG_M_MIN * 0.06)) " km/h for a rig, from the middle of the batch. No terrain yet." }
-                li { (SAMPLE_MIN) " minutes a soil sample; " (SETUP_MIN) " minutes to set up and anchor a hole, plus simulated drilling. Eight-hour days from 08:00." }
-                li { "No radio link is assumed: each crew carries its whole list." }
-                li { "No layer here marks water catchments or Orang Asli land. Check both before you give a permit number." }
+            div.col {
+                section.pn {
+                    @for (u, (_, name)) in names.iter().enumerate() {
+                        @let mine: Vec<&Visit> = visits.iter().filter(|v| v.unit == u).collect();
+                        div.ph {
+                            span.eb { (name) " · " @match mine.last() { Some(v) => { (mine.len()) " jobs, done on day " (day(v)) } None => { "nothing to do" } } }
+                        }
+                        @if !mine.is_empty() { (timeline(&mine, &b.jobs)) }
+                    }
+                }
+                @if s.rigs > 0 && holes > 0 {
+                    @if let Some(a) = anchors {
+                        (panel("Before drilling", html! { span.small.muted { "E33 reference-checked" } }, html! {
+                            p style="margin:0" { "Set " b { (a.anchors) " anchors" } ". Screw each one in until the torque reads at least " b.mono { (format!("{:.1} kN·m", a.torque_knm)) } ". If one cannot reach it, do not pull on the rig: move or add an anchor." }
+                        }))
+                    }
+                    (panel(&format!("Do not expect {HOLE_M} m"), badge("assume"), html! {
+                        svg viewBox="0 0 350 30" style="width:100%;display:block" role="img" aria-label="Median depth reached against the depth planned" {
+                            rect x="0" y="4" width="350" height="12" style="fill:var(--panel2)" {}
+                            rect x="0" y="4" width=(format!("{:.1}", 350.0 * (b.hole.depth_m / HOLE_M).min(1.0))) height="12" style="fill:var(--bad)" {}
+                            text x="346" y="28" text-anchor="end" style="fill:var(--faint);font:10px var(--mono)" { (HOLE_M) " m planned" }
+                            text x="0" y="28" style="fill:var(--ink);font:600 10px var(--mono)" { "half stop by " (format!("{:.1} m", b.hole.depth_m)) }
+                        }
+                        p.small style="margin:0" { "In simulated ground this rig stops short in " (format!("{:.0}%", b.hole.refusal * 100.0)) " of holes (E32). Drill one contractor hole to measure the ground before relying on this. " a href="/discovery/mwd" { "Watch the first hole stream →" } }
+                    }))
+                }
+                section.pn {
+                    span.eb { "What this plan assumes" }
+                    ul.small style="margin:0;padding-left:18px" {
+                        li { "Straight lines at " (format!("{:.1}", CREW_M_MIN * 0.06)) " km/h on foot and " (format!("{:.1}", RIG_M_MIN * 0.06)) " km/h for a rig, from the middle of the batch. No terrain yet." }
+                        li { (SAMPLE_MIN) " minutes a soil sample; " (SETUP_MIN) " minutes to set up and anchor a hole, plus simulated drilling. Eight-hour days from 08:00." }
+                        li { "No radio link is assumed: each crew carries its whole list." }
+                    }
+                    @if b.geo.is_some() { p.small style="margin:0" { "Record the lab results in the " a href="/field-plan.csv?c=next" { "sample CSV" } ", which loads back into the Data centre." } }
+                    p.small.muted style="margin:0" { "E8 fleet planner " (badge("rule")) " · E32 rig simulator " (badge("assume")) " · E33 anchor torque " (badge("ref")) }
+                }
             }
-            @if b.geo.is_some() { p.small { "Record the lab results in the " a href="/field-plan.csv?c=next" { "sample CSV" } ", which loads back into the Data centre." } }
-            p.small.muted { "E8 fleet planner " (badge("rule")) " · E32 rig simulator " (badge("assume")) " · E33 anchor torque " (badge("ref")) }
         }
     }
 }

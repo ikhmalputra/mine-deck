@@ -383,7 +383,7 @@ pub fn engines() -> Markup {
     };
     let main = html! {
         (panel("Pre-registered tests on 200 simulated districts", html! { span.small.muted { "rules frozen with a hash before each run" } }, html! {
-            div.chips {
+            div.vstrip {
                 @for (id, _, href, v, _) in &tests { a class={"chip " (look(*v).1)} href=(href) title=(look(*v).0) { (id) } }
             }
             table.t.tests {
