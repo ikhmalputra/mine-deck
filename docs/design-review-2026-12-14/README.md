@@ -1,6 +1,6 @@
 # Design research, 14 December 2026: where the deck stands, and the bar to reach
 
-Status: direction chosen (15 December 2026): C for map and 3-D pages, A for data pages. Mock-ups made; next: sign-off, then the build.
+Status: signed off (15 December 2026). C for map and 3-D pages, A for data pages; 15 mock-ups approved. Next: the build.
 
 ## The target
 
