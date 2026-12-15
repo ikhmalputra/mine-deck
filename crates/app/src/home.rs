@@ -137,9 +137,240 @@ pub const ENGINES: [(&str, &str, &str, &str); 38] = [
     ),
 ];
 
+/// What a pre-registered test found, in one word.
+#[derive(Clone, Copy, PartialEq)]
+enum Verdict {
+    Passes,
+    Fails,
+    Mixed,
+    NoGain,
+}
+
+/// The pre-registered tests: id, question, page, verdict, and the key number
+/// read from the test's saved result, so the line moves when a rerun does.
+// shortcut: the verdict word is set here from each result's own "meaning"; a
+// rerun that flips a result must change it here too.
+fn tests() -> Vec<(&'static str, &'static str, &'static str, Verdict, String)> {
+    use crate::{
+        angled, density_proof, desk_proof, infill, ree_score, sample, scout, soil_signal, streams,
+        testwork_proof, vein, zoned_proof,
+    };
+    use serde_json::Value;
+    let of = |v: &Value| format!("{} of {}", v["k"], v["n"]);
+    let pc = |v: &Value| format!("{:.0}%", v.as_f64().unwrap_or(0.0) * 100.0);
+    let pc1 = |v: &Value| format!("{:.1}%", v.as_f64().unwrap_or(0.0) * 100.0);
+    let (h8, h9, h10, h11) = (
+        sample::result(),
+        ree_score::result(),
+        soil_signal::result(),
+        streams::result(),
+    );
+    let (h12, h13, h14, h15) = (
+        scout::result(),
+        infill::result(),
+        vein::result(),
+        angled::result(),
+    );
+    let (h16, h17, h18, h19) = (
+        testwork_proof::result(),
+        desk_proof::result(),
+        density_proof::result(),
+        zoned_proof::result(),
+    );
+    let share =
+        h17["samples"].as_f64().unwrap_or(0.0) / h17["all"].as_f64().unwrap_or(1.0).max(1.0);
+    use Verdict::*;
+    vec![
+        (
+            "H8",
+            "Does the deck find gold it cannot see?",
+            "/engines/district",
+            Passes,
+            format!(
+                "First target on the gold in {}; by chance {}",
+                of(&h8["hit_rate"]),
+                pc(&h8["chance_rate"])
+            ),
+        ),
+        (
+            "H9",
+            "Does the clay score agree with JMG's areas?",
+            "/engines/ree-score",
+            Mixed,
+            format!(
+                "Rank agreement {:.2}, but {} of JMG's 6 sites sit in the best 20%",
+                h9["spearman"].as_f64().unwrap_or(0.0),
+                h9["in_top_20"]
+            ),
+        ),
+        (
+            "H10",
+            "Can it tell a gold signal in soil from noise?",
+            "/engines/soil-signal",
+            Passes,
+            format!(
+                "Shoot located in {}; false alarm in {}",
+                of(&h10["located"]),
+                of(&h10["false_alarm"])
+            ),
+        ),
+        (
+            "H11",
+            "Do stream samples lead to the gold?",
+            "/engines/stream-catchments",
+            Fails,
+            format!(
+                "Follow-up holds the shoot in {}; false alarm in {}",
+                of(&h11["located"]),
+                of(&h11["false_alarm"])
+            ),
+        ),
+        (
+            "H12",
+            "Do four holes on the first target find it?",
+            "/engines/scout",
+            Passes,
+            format!(
+                "{} where the first target is right",
+                of(&h12["discovery_hit"])
+            ),
+        ),
+        (
+            "H13",
+            "Do the next five holes teach the most?",
+            "/engines/infill",
+            Fails,
+            format!(
+                "Error rises from {} to {}; random holes leave {}",
+                pc(&h13["error_none"]),
+                pc(&h13["error_deck"]),
+                pc(&h13["error_random"])
+            ),
+        ),
+        (
+            "H14",
+            "Does a vein domain make the ounces more accurate?",
+            "/engines/vein",
+            if h14["passes"].as_bool() == Some(true) {
+                Passes
+            } else {
+                Fails
+            },
+            format!(
+                "Better than kriging, {} against {}, but misses the frozen mark",
+                pc(&h14["vein"]["error_none"]),
+                pc(&h14["kriging"]["error_none"])
+            ),
+        ),
+        (
+            "H15",
+            "Do angled infill holes stop the damage?",
+            "/engines/angled-holes",
+            Passes,
+            format!(
+                "Error {} after them; vertical holes give {}",
+                pc(&h15["error_deck"]),
+                pc(&h15["error_vertical"])
+            ),
+        ),
+        (
+            "H16",
+            "Does the test-work planner pick the right leaches?",
+            "/engines/test-work",
+            Passes,
+            format!(
+                "Right plant in {}, against {} untested",
+                of(&h16["right_deck"]),
+                h16["right_none"]["k"]
+            ),
+        ),
+        (
+            "H17",
+            "Does the desk study point the first soil at the gold?",
+            "/engines/desk-study",
+            Passes,
+            format!(
+                "{:.0}% of the soil samples cover {} of the gold ground",
+                share * 100.0,
+                pc(&h17["capture"]["mean"])
+            ),
+        ),
+        (
+            "H18",
+            "Does density by zone make the range hold?",
+            "/engines/density",
+            NoGain,
+            format!("Range holds in {} either way", of(&h18["covered_domain"])),
+        ),
+        (
+            "H19",
+            "Does each zone from its own samples fix oxide gold?",
+            "/engines/zoned",
+            Fails,
+            format!(
+                "Worse: the P50 misses by {} against {}",
+                pc1(&h19["error_zoned"]),
+                pc1(&h19["error_vein"])
+            ),
+        ),
+    ]
+}
+
+/// Checks of the deck on real mines and published figures.
+const REAL: [(&str, &str, &str); 7] = [
+    (
+        "H1",
+        "Selinsing replay, batch by batch",
+        "/exploration/replay",
+    ),
+    (
+        "H2",
+        "The real holes at Selinsing",
+        "/exploration?proof=selinsing",
+    ),
+    (
+        "H3",
+        "Route selector on four Pahang mines",
+        "/processing?tab=route",
+    ),
+    (
+        "H4",
+        "Selinsing's route and its 2019 study",
+        "/processing?proof=selinsing",
+    ),
+    (
+        "H5",
+        "The quarterly ounce check",
+        "/operations?proof=selinsing",
+    ),
+    (
+        "H6",
+        "SX designer against published batteries",
+        "/engines/sx",
+    ),
+    ("H7", "Claim checks on public figures", "/engines/claims"),
+];
+
 pub fn engines() -> Markup {
+    use crate::layout::{panel, split};
     let checks = reference::checks();
     let passing = checks.iter().filter(|c| c.passes()).count();
+    let tests = tests();
+    let count = |v: Verdict| tests.iter().filter(|t| t.3 == v).count();
+    let look = |v: Verdict| match v {
+        Verdict::Passes => ("passes", "ok"),
+        Verdict::Fails => ("fails", "bad"),
+        Verdict::Mixed => ("mixed", "warn"),
+        Verdict::NoGain => ("no gain", "mute"),
+    };
+    let live: Vec<_> = ENGINES.iter().filter(|e| e.3 != "planned").collect();
+    let kinds = [
+        ("ref", "reference-checked", "#4fa59f"),
+        ("rule", "rule check", "#74bdff"),
+        ("screen", "screening", "#d9a13b"),
+        ("assume", "assumption", "#ff6b57"),
+        ("synthetic", "synthetic", "#66737f"),
+    ];
     let centres = [
         "Discovery",
         "Data",
@@ -147,62 +378,54 @@ pub fn engines() -> Markup {
         "Processing",
         "Operations (later)",
     ];
-    html! {
-        h1 { "Engines" }
-        p.lede { "The " (ENGINES.len()) " engines in the plan, grouped by the centre that uses them. Badged engines are live in this build; the rest are planned." }
-        div.grid.g3 {
-            @for c in centres {
-                div.card {
-                    h2 { (c) }
-                    table.t { tbody {
-                        @for (id, name, _, st) in ENGINES.iter().filter(|e| e.2 == c) {
-                            tr { td { b { (id) } } td style="white-space:normal" { (name) } td { @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } } }
-                        }
-                    } }
-                    @if c == "Discovery" {
-                        p.small { a href="/discovery/fleet" { "Field plan for crews and rigs →" } }
-                        p.small { a href="/engines/district" { "Proof H8 · Sample district →" } " Does the deck find gold it cannot see, and does its range hold it?" }
-                        p.small { a href="/engines/ree-score" { "Proof H9 · Rare-earth score →" } " Does the clay score agree with JMG's own areas?" }
-                        p.small { a href="/engines/soil-signal" { "Proof H10 · Soil anomalies →" } " Can the deck tell a gold signal in soil from noise?" }
-                        p.small { a href="/engines/stream-catchments" { "Proof H11 · Stream catchments →" } " Do stream samples lead to the gold?" }
-                        p.small { a href="/engines/desk-study" { "Proof H17 · The desk study →" } " Does the map point the first soil at the gold?" }
-                        p.small { a href="/engines/scout" { "Proof H12 · Scout drilling →" } " Do four holes on the first target find the gold?" }
-                        p.small { a href="/engines/infill" { "Proof H13 · The next five holes →" } " Do the deck's infill holes teach the most?" }
-                        p.small { a href="/engines/vein" { "Proof H14 · The vein domain →" } " Does estimating the vein apart make the ounces more accurate?" }
-                        p.small { a href="/engines/angled-holes" { "Proof H15 · Infill holes across the vein →" } " Do angled infill holes stop making the ounces worse?" }
-                        p.small { a href="/engines/density" { "Proof H18 · Density by weathering zone →" } " Does weighing core pieces make the range of gold hold the truth?" }
-                        p.small { a href="/engines/zoned" { "Proof H19 · The vein domain by weathering zone →" } " Does estimating each zone from its own samples stop the false oxide gold?" }
-                    }
-                    @if c == "Processing" {
-                        p.small { a href="/engines/sx" { "Proof E · SX batteries →" } " Does the SX designer match real batteries and plants?" }
-                        p.small { a href="/engines/test-work" { "Proof H16 · Lab tests →" } " Does the test-work planner pick the leaches that change the plant choice?" }
-                    }
-                    @if c == "Operations (later)" {
-                        p.small { a href="/operations" { "Operations →" } " Is the mine delivering?" }
-                        p.small.muted { "Stages 9 and 10 (collect and trace, watch) come after." }
-                        p.small { a href="/engines/claims" { "Proof F · Public claim checks →" } " Do the public figures add up?" }
-                        p.small { a href="/operations/royalty" { "Is the royalty right? →" } }
-                        p.small { a href="/operations/lots" { "Where did this lot come from? →" } }
-                        p.small { a href="/operations/closure" { "Is the land coming back? →" } }
-                        p.small { a href="/operations/watch" { "Is anyone mining illegally? →" } }
+    let headline = html! {
+        (tests.len()) " pre-registered tests. " span.ok { (count(Verdict::Passes)) " pass" } ", " span.bad { (count(Verdict::Fails)) " fail" } ", and we show all of them."
+    };
+    let main = html! {
+        (panel("Pre-registered tests on 200 simulated districts", html! { span.small.muted { "rules frozen with a hash before each run" } }, html! {
+            div.chips {
+                @for (id, _, href, v, _) in &tests { a class={"chip " (look(*v).1)} href=(href) title=(look(*v).0) { (id) } }
+            }
+            table.t.tests {
+                thead { tr { th { "Test" } th { "Question" } th { "Verdict" } th { "The number" } } }
+                tbody {
+                    @for (id, q, href, v, n) in &tests {
+                        tr { td.mono { (id) } td { a href=(href) { (q) } } td { span class={"vd " (look(*v).1)} { (look(*v).0) } } td.muted { (n) } }
                     }
                 }
             }
-        }
-        div.grid.g2e style="margin-top:18px" {
-            div.card {
-                h2 { "Engine reference checks" }
-                p.small.muted { (passing) " of " (checks.len()) " checks pass. Run them with " code { "mine-deck check" } "." }
-                table.t { tbody { @for c in &checks { tr { td { (c.engine) } td style="white-space:normal" { (c.reference) } td { @if c.passes() { span.pill.pass { "pass" } } @else { span.pill.fail { "fail" } } } } } } }
+        }))
+        (panel("Every engine, by centre", html! { span.small.muted { (live.len()) " live · " (ENGINES.len() - live.len()) " planned" } }, html! {
+            div.centres {
+                @for c in centres {
+                    div {
+                        h3 { (c) }
+                        @for (id, name, _, st) in ENGINES.iter().filter(|e| e.2 == c) {
+                            div.eng { span.mono { (id) } span { (name) } @if *st == "planned" { span.muted.small { "planned" } } @else { (badge(st)) } }
+                        }
+                    }
+                }
             }
-            div.card {
-                h2 { "How far each result can be trusted" }
-                p { (badge("ref")) " reproduces a published reference to a stated tolerance." }
-                p { (badge("rule")) " applies a standard rule exactly; its published worked example is still to be added." }
-                p { (badge("screen")) " a screening method that a fuller engine will replace (for example IDW before kriging)." }
-                p { (badge("assume")) " a number you set; the deck carries it but does not know it." }
-                p.small.muted { a href="/engines" { "See every engine and its centre →" } }
-            }
-        }
-    }
+        }))
+    };
+    let side = html! {
+        (panel("Engine reference checks", html! { span class={"vd " (if passing == checks.len() { "ok" } else { "bad" })} { (passing) " of " (checks.len()) " pass" } }, html! {
+            div.squares { @for c in &checks { span class={ (if c.passes() { "sq ok" } else { "sq bad" }) } title={ (c.engine) ": " (c.reference) } {} } }
+            p.small.muted { "Each reproduces a published worked example, such as Bond, Isaaks and Srivastava, GSLIB, Saaty and Selinsing's 2019 study. Run " code { "mine-deck check" } "." }
+        }))
+        (panel(&format!("{} live engines, by how far they can be trusted", live.len()), html! {}, html! {
+            div.stack { @for (k, _, c) in kinds { @let n = live.iter().filter(|e| e.3 == k).count(); @if n > 0 { span style={"flex:" (n) ";background:" (c)} title={ (n) } {} } } }
+            div.legend { @for (k, name, c) in kinds { @let n = live.iter().filter(|e| e.3 == k).count(); @if n > 0 { span { i style={"background:" (c)} {} (name) " " b { (n) } } } } }
+            p.small.muted { "Screening engines are stand-ins that a fuller engine will replace. An assumption is a number you set: the deck carries it but does not know it." }
+        }))
+        (panel("Checks on real mines", html! {}, html! {
+            @for (id, name, href) in REAL { div.kv.long { span { (id) } span { a href=(href) { (name) } } } }
+        }))
+    };
+    split(
+        "Engines · how far each answer can be trusted",
+        headline,
+        main,
+        side,
+    )
 }
