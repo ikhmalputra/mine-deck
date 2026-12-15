@@ -1033,19 +1033,30 @@ pub fn drilling(p: &Project, s: &processing::Settings, npvs: &[f64]) -> Option<D
     })
 }
 
-/// The call can be no surer than the weakest step under it (steps 2 to 4,
-/// which all describe the same ground). A low step turns "Go" into "Test more".
-fn cap_the_call(steps: &mut [Step]) {
-    const LEVELS: [&str; 3] = ["low", "fair", "good"];
-    let rank = |l: &str| LEVELS.iter().position(|x| *x == l).unwrap_or(0);
-    let Some((i, weak)) = steps[1..4]
+const LEVELS: [&str; 3] = ["low", "fair", "good"];
+
+fn rank(l: &str) -> usize {
+    LEVELS.iter().position(|x| *x == l).unwrap_or(0)
+}
+
+/// The weakest step under the call, as a step number (2 to 4): those steps
+/// all describe the same ground, so the call is no surer than it.
+pub fn weakest(steps: &[Step]) -> Option<usize> {
+    steps
+        .get(1..4)?
         .iter()
         .enumerate()
         .min_by_key(|(_, s)| rank(s.confidence.level))
-        .map(|(i, s)| (i + 2, s.title))
-    else {
+        .map(|(i, _)| i + 2)
+}
+
+/// The call can be no surer than the weakest step under it. A low step turns
+/// "Go" into "Test more".
+fn cap_the_call(steps: &mut [Step]) {
+    let Some(i) = weakest(steps) else {
         return;
     };
+    let weak = steps[i - 1].title;
     let w = rank(steps[i - 1].confidence.level);
     let fix = steps[i - 1].next.to_lowercase();
     let call = &mut steps[4];
