@@ -596,8 +596,7 @@ pub fn page(p: &Project, qs: &HashMap<String, String>) -> Markup {
         ("import", "Import and export"),
     ];
     html! {
-        h1 { "Data centre" }
-        p.lede { "Every table in the project in one place, starting with every sample in 3-D, replayed in the order the lab reported it so you can see which numbers to trust. Filter, sort, fix cells, cap outliers, handle below-detection values, derive and join columns, check the lab's quality controls, and import or export CSV. Every change is written to a tamper-evident log, and the other centres use the data as soon as it changes." }
+        div.crumb { "Data centre · every table in the project; every change is written to a tamper-evident log" }
         @if let Some(m) = msg { div.flash { (m) } }
         @if let Some(e) = err { div.flash.err { (e) } }
         div.tabs {
@@ -663,29 +662,25 @@ fn tables(p: &Project, qs: &HashMap<String, String>) -> Markup {
         .unwrap_or_default();
     let base = format!("/data?table={}{}", enc(&t.name), fq);
     html! {
-        div.grid.side {
-            div {
-                div.card {
-                    h2 { "Tables" }
-                    @for x in &p.tables {
-                        a href={"/data?table=" (enc(&x.name))} style="display:block;text-decoration:none;padding:6px 8px;border-radius:6px;margin-bottom:2px" class=@if x.name == t.name { "pickrow on" } @else { "pickrow" } {
-                            b style="color:var(--ink)" { (x.name) } " " span.muted.small { (x.rows.len()) " rows · " (x.columns.len()) " cols" }
-                            div.small.muted { (x.about) }
-                        }
+        div.tri {
+            div.pn.tlist {
+                div.ph { span.eb { (p.tables.len()) " tables" } }
+                @let most = p.tables.iter().map(|x| x.rows.len()).max().unwrap_or(1).max(2) as f64;
+                @for x in &p.tables {
+                    a href={"/data?table=" (enc(&x.name))} title=(x.about) class=@if x.name == t.name { "trow on" } @else { "trow" } {
+                        span.mono { (x.name) }
+                        span.cnt { (x.rows.len()) i style={"width:" (format!("{:.0}", ((x.rows.len() as f64 + 1.0).ln() / most.ln() * 100.0).min(100.0))) "%"} {} }
                     }
                 }
-                div.card style="margin-top:14px" {
-                    h2 { "Change this table" }
-                    (ops_forms(p, t, filter.as_ref()))
-                }
+                div.ft { "rows, log scale" }
             }
             div {
                 div.card {
                     form.row method="get" action="/data" {
                         input type="hidden" name="table" value=(t.name);
-                        b { (t.name) }
-                        span.muted.small { (rows.len()) " of " (t.rows.len()) " rows" }
-                        span style="flex:1" {}
+                        b.tname { (t.name) }
+                        span.muted.small { (rows.len()) " of " (t.rows.len()) " rows · " (t.about) }
+                        span.brk {}
                         select name="fcol" { option value="" { "filter column…" } @for c in &t.columns { option value=(c) selected[filter.as_ref().is_some_and(|f| &f.col == c)] { (c) } } }
                         select name="fop" { @for o in FILTER_OPS { option selected[filter.as_ref().is_some_and(|f| f.op == o)] { (o) } } }
                         input name="fval" placeholder="value" size="10" value=(filter.as_ref().map(|f| f.val.clone()).unwrap_or_default());
@@ -712,7 +707,7 @@ fn tables(p: &Project, qs: &HashMap<String, String>) -> Markup {
                                     tr data-row=(i) {
                                         td.n.muted { (i + 1) }
                                         @for (k, cell) in t.rows[i].iter().enumerate() {
-                                            td class=@if num(cell).is_some() { "n" } data-col=(t.columns[k]) { (cell) }
+                                            td class=@if cell.starts_with('<') { "n bad" } @else if num(cell).is_some() { "n" } data-col=(t.columns[k]) { (cell) }
                                         }
                                     }
                                 }
@@ -728,6 +723,12 @@ fn tables(p: &Project, qs: &HashMap<String, String>) -> Markup {
                 @if let Some(sc) = &stat_col {
                     (stats_panel(t, &rows, sc, ycol.as_deref(), &base, &numeric))
                 }
+            }
+            div.pn.chg {
+                div.ph { span.eb { "Change this table" } @if p.log.verify().is_ok() { span.vd.ok { "log verified" } } }
+                (ops_forms(p, t, filter.as_ref()))
+                p.small.muted { "Discovery, Exploration and the pack use the new values as soon as they change." }
+                div.ft { "E1 custody ledger · E4 datums" }
             }
         }
         (PreEscaped(EDIT_JS))
@@ -962,7 +963,10 @@ const EDIT_JS: &str = r#"<script>
   });
 })();
 </script>
-<style>.pickrow:hover{background:var(--panel2)}.pickrow.on{background:var(--panel2);box-shadow:inset 3px 0 0 var(--acc)}
+<style>.tri{display:grid;grid-template-columns:220px minmax(0,1fr) 330px;gap:16px;align-items:start}.tri>div>.card:first-child,.tri .pn{margin-top:0}
+.trow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:6px 8px;border-radius:4px;color:var(--ink);text-decoration:none;font-size:12.5px}.trow:hover,.trow.on{background:var(--panel2)}.trow.on{box-shadow:inset 3px 0 0 var(--acc)}
+.trow .cnt{display:flex;flex-direction:column;align-items:flex-end;gap:3px;font:11px var(--mono);color:var(--muted);width:64px}.trow .cnt i{display:block;height:3px;background:var(--acc2);border-radius:1px}
+b.tname{font:600 18px var(--mono)}.tri form.row{flex-wrap:wrap}.tri .brk{flex-basis:100%;height:0}.tri form.row select,.tri form.row input{width:auto;flex:none}.chg details{border-bottom:1px solid var(--line);padding:8px 0}.chg summary{font-weight:600;cursor:pointer}.chg form{margin-top:6px}.chg .row{flex-wrap:wrap}
 button.sortb{background:none;border:0;color:var(--muted);padding:0;font-weight:600}button.sortb:hover{color:var(--acc)}
 td.edited{background:#2a3a22!important}</style>"#;
 
