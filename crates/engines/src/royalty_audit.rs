@@ -52,6 +52,7 @@ pub const COLUMNS: [&str; 17] = [
     "export_licence",
 ];
 
+/// Paid at the app's Company-rules defaults (gold 5%, rare earths 10%), not at [`rates`].
 const DEMO: &str = include_str!("../fixtures/ops/returns_demo.csv");
 
 /// One monthly return.

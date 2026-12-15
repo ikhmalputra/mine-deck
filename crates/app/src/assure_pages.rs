@@ -598,6 +598,15 @@ mod tests {
     }
 
     #[test]
+    fn the_demo_flags_operator_b_short_under_the_default_rules() {
+        let s = royalty(&Project::demo()).into_string();
+        assert!(
+            s.contains("Not for 1 of 4 operators") && !s.contains("Operator B: nothing to query"),
+            "{s}"
+        );
+    }
+
+    #[test]
     fn an_empty_table_is_not_a_clean_bill() {
         let mut p = Project::demo();
         p.tables.push(Table::new(
