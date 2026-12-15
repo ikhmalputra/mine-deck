@@ -1,5 +1,5 @@
-//! The deck's first screen: step 1 on the left, the score over the
-//! Peninsula in the middle, the three goals (governance, exploration,
+//! The deck's first screen: step 1 on the left, the score over
+//! Malaysia in the middle, the three goals (governance, exploration,
 //! environment) on the right, and the five steps along the bottom.
 
 use std::fmt::Write;
@@ -13,11 +13,38 @@ use crate::layout::foot;
 use crate::project::Project;
 use crate::{data, peninsula, place, ree_score, states};
 
-/// The map's window: the Peninsula, one character per model cell.
-const WEST: f64 = 99.6;
-const NORTH: f64 = 6.8;
-const COLS: usize = 200;
-const ROWS: usize = 224;
+/// A map window over the model's cells: its north-west corner, its size in
+/// pixels, and how many cells wide one pixel is.
+struct Frame {
+    west: f64,
+    north: f64,
+    cols: usize,
+    rows: usize,
+    step: f64,
+    /// Which region's cells it shows: the Peninsula, or Sabah and Sarawak.
+    east: bool,
+}
+
+/// The Peninsula, with sea to the east for the Borneo inset.
+const PEN: Frame = Frame {
+    west: 99.6,
+    north: 6.8,
+    cols: 300,
+    rows: 224,
+    step: 1.0,
+    east: false,
+};
+/// Sabah and Sarawak, two cells to a pixel.
+const BORNEO: Frame = Frame {
+    west: 109.5,
+    north: 7.45,
+    cols: 196,
+    rows: 134,
+    step: 2.0,
+    east: true,
+};
+/// Where the inset sits on the Peninsula map, as a share of its width.
+const INSET_LEFT: f64 = 0.6;
 /// The score colours, best first; the last is the rest of the land.
 const RAMP: [&str; 6] = [
     "#ffe58a", "#f2b54a", "#e2702e", "#b23a48", "#5c2a52", "#2a3340",
@@ -25,12 +52,16 @@ const RAMP: [&str; 6] = [
 /// The Lipis window the watch follows.
 const WATCH: &str = "kechau";
 
-fn col(lon: f64) -> f64 {
-    (lon - WEST) / peninsula::CELL
-}
-
-fn row(lat: f64) -> f64 {
-    (NORTH - lat) / peninsula::CELL
+impl Frame {
+    fn x(&self, lon: f64) -> f64 {
+        (lon - self.west) / peninsula::CELL / self.step
+    }
+    fn y(&self, lat: f64) -> f64 {
+        (self.north - lat) / peninsula::CELL / self.step
+    }
+    fn holds(&self, lon: f64) -> bool {
+        (lon >= peninsula::TRAIN_LON) == self.east
+    }
 }
 
 /// Three marks for how far to trust a step: one red, two amber, three green.
@@ -47,73 +78,134 @@ fn trust(level: &str) -> Markup {
     }
 }
 
-/// Each cell's score colour as one character, row by row: `.` is sea.
-fn grid(ree: bool) -> String {
+/// Each cell's rank, 0 best, within its own region (Peninsula or Borneo).
+fn ranks(ree: bool) -> Vec<f64> {
     let m = peninsula::model();
-    // Rare earths: the cell's place among Peninsula cells by its E36 score.
-    let rank: Vec<f64> = if ree {
-        let sc = ree_score::scores();
-        let mut order: Vec<usize> = (0..m.cells.len()).filter(|&k| m.cells[k].train).collect();
+    if !ree {
+        return m.rank.clone();
+    }
+    // Rare earths: the cell's place by its E36 score among its region's cells.
+    let sc = ree_score::scores();
+    let mut r = vec![1.0; m.cells.len()];
+    for east in [false, true] {
+        let mut order: Vec<usize> = (0..m.cells.len())
+            .filter(|&k| (m.cells[k].lon >= peninsula::TRAIN_LON) == east)
+            .collect();
         order.sort_by(|&a, &b| sc[b].total_cmp(&sc[a]));
-        let mut r = vec![1.0; m.cells.len()];
+        // Tied cells share their middle place, so a flat zero score stays dark.
         let n = order.len().max(1) as f64;
-        for (place, k) in order.into_iter().enumerate() {
-            r[k] = place as f64 / n;
+        let mut a = 0;
+        while a < order.len() {
+            let b = (a..order.len())
+                .find(|&b| sc[order[b]] != sc[order[a]])
+                .unwrap_or(order.len());
+            for &k in &order[a..b] {
+                r[k] = (a + b - 1) as f64 / 2.0 / n;
+            }
+            a = b;
         }
-        r
-    } else {
-        m.rank.clone()
-    };
-    let mut g = vec![b'.'; COLS * ROWS];
-    for (k, c) in m.cells.iter().enumerate().filter(|(_, c)| c.train) {
-        let (x, y) = (col(c.lon).floor(), row(c.lat).floor());
-        if x >= 0.0 && y >= 0.0 && (x as usize) < COLS && (y as usize) < ROWS {
+    }
+    r
+}
+
+/// Each pixel's score colour as one character, row by row: `.` is sea.
+/// A pixel over several cells shows the best of them.
+fn grid(f: &Frame, rank: &[f64]) -> String {
+    let m = peninsula::model();
+    let mut g = vec![b'.'; f.cols * f.rows];
+    for (k, c) in m.cells.iter().enumerate().filter(|(_, c)| f.holds(c.lon)) {
+        let (x, y) = (f.x(c.lon).floor(), f.y(c.lat).floor());
+        if x >= 0.0 && y >= 0.0 && (x as usize) < f.cols && (y as usize) < f.rows {
             let colour = place::rank_colour(rank[k]);
-            let i = RAMP.iter().position(|r| *r == colour).unwrap_or(5);
-            g[y as usize * COLS + x as usize] = b'0' + i as u8;
+            let i = b'0' + RAMP.iter().position(|r| *r == colour).unwrap_or(5) as u8;
+            let at = &mut g[y as usize * f.cols + x as usize];
+            *at = if *at == b'.' { i } else { (*at).min(i) };
         }
     }
     String::from_utf8(g).expect("ascii")
 }
 
-fn map(ree: bool, at: (f64, f64)) -> Markup {
-    let m = peninsula::model();
-    let watch = imagery::windows().into_iter().find(|w| w.site == WATCH);
-    let mut borders = String::new();
+/// The state borders of one region, in the frame's pixels.
+fn borders(f: &Frame) -> String {
+    let mut d = String::new();
     for s in states::json()["states"].as_array().into_iter().flatten() {
-        if !s["lon"].as_f64().is_some_and(|l| l < 105.0) {
+        if !s["lon"].as_f64().is_some_and(|l| f.holds(l)) {
             continue;
         }
         for ring in s["rings"].as_array().into_iter().flatten() {
             for (i, p) in ring.as_array().into_iter().flatten().enumerate() {
                 let (lon, lat) = (p[0].as_f64().unwrap_or(0.0), p[1].as_f64().unwrap_or(0.0));
                 let _ = write!(
-                    borders,
+                    d,
                     "{}{:.1} {:.1}",
                     if i == 0 { "M" } else { "L" },
-                    col(lon),
-                    row(lat)
+                    f.x(lon),
+                    f.y(lat)
                 );
             }
-            borders.push('Z');
+            d.push('Z');
         }
     }
+    d
+}
+
+const LABEL: &str =
+    "fill:#e8eef4;font:600 4.4px var(--sans);paint-order:stroke;stroke:#05080c;stroke-width:1.2px";
+
+/// One region's score as a canvas, its borders and known sites over it.
+fn layer(f: &Frame, rank: &[f64], ree: bool, extra: Markup) -> Markup {
+    let m = peninsula::model();
+    // Marks keep one on-screen size though the inset draws more cells per unit.
+    let k = if f.east {
+        1.0 / (1.0 - INSET_LEFT) * BORNEO.cols as f64 / PEN.cols as f64
+    } else {
+        1.0
+    };
     html! {
-        div.hmap {
-            canvas #score width=(COLS) height=(ROWS) data-grid=(grid(ree)) data-ramp=(RAMP.join(",")) aria-hidden="true" {}
-            svg viewBox=(format!("0 0 {COLS} {ROWS}")) role="img" aria-label="How likely each part of the Peninsula is to hold the mineral, with the test spot and the watched window" {
-                path d=(borders) style="fill:none;stroke:#0a0e14;stroke-width:.5;opacity:.9" {}
-                @if !ree {
-                    @for s in m.sites.iter().filter(|s| s.lon < 105.0) {
-                        circle cx=(format!("{:.1}", col(s.lon))) cy=(format!("{:.1}", row(s.lat))) r="1" style="fill:#e8eef4;opacity:.7" {}
-                    }
+        canvas width=(f.cols) height=(f.rows) data-grid=(grid(f, rank)) data-ramp=(RAMP.join(",")) aria-hidden="true" {}
+        svg viewBox=(format!("0 0 {} {}", f.cols, f.rows)) aria-hidden="true" {
+            path d=(borders(f)) style={ "fill:none;stroke:#0a0e14;opacity:.9;stroke-width:" (0.5 * k) } {}
+            @if !ree {
+                @for s in m.sites.iter().filter(|s| f.holds(s.lon)) {
+                    circle cx=(format!("{:.1}", f.x(s.lon))) cy=(format!("{:.1}", f.y(s.lat))) r=(k) style="fill:#e8eef4;opacity:.7" {}
                 }
+            }
+            (extra)
+        }
+    }
+}
+
+fn map(ree: bool, at: (f64, f64)) -> Markup {
+    let watch = imagery::windows().into_iter().find(|w| w.site == WATCH);
+    let rank = ranks(ree);
+    let f = &PEN;
+    // The test spot may be on either side of the sea.
+    let spot = |g: &Frame, k: f64| {
+        html! {
+            @if g.holds(at.0) {
+                circle cx=(format!("{:.1}", g.x(at.0))) cy=(format!("{:.1}", g.y(at.1))) r=(3.5 * k) style={ "fill:none;stroke:var(--acc2);stroke-width:" (0.8 * k) } {}
+                text x=(format!("{:.1}", g.x(at.0) + 5.0 * k)) y=(format!("{:.1}", g.y(at.1) + 1.6 * k)) style={ (LABEL) ";font-size:" (4.4 * k) "px;stroke-width:" (1.2 * k) "px" } { "Test here" }
+            }
+        }
+    };
+    let k = 1.0 / (1.0 - INSET_LEFT) * BORNEO.cols as f64 / PEN.cols as f64;
+    html! {
+        div.hmap role="img" aria-label="How likely each part of Malaysia is to hold the mineral, ranked within the Peninsula and within Sabah and Sarawak, with the test spot and the watched window" {
+            (layer(f, &rank, ree, html! {
                 @if let Some(w) = &watch {
-                    rect x=(format!("{:.1}", col(w.lon) - 2.5)) y=(format!("{:.1}", row(w.lat) - 2.5)) width="5" height="5" style="fill:none;stroke:var(--bad);stroke-width:.8" {}
-                    text x=(format!("{:.1}", col(w.lon) + 4.5)) y=(format!("{:.1}", row(w.lat) + 1.6)) style="fill:#e8eef4;font:600 4.4px var(--sans);paint-order:stroke;stroke:#05080c;stroke-width:1.2px" { "Watch: Lipis" }
+                    rect x=(format!("{:.1}", f.x(w.lon) - 2.5)) y=(format!("{:.1}", f.y(w.lat) - 2.5)) width="5" height="5" style="fill:none;stroke:var(--bad);stroke-width:.8" {}
+                    text x=(format!("{:.1}", f.x(w.lon) + 4.5)) y=(format!("{:.1}", f.y(w.lat) + 1.6)) style=(LABEL) { "Watch: Lipis" }
                 }
-                circle cx=(format!("{:.1}", col(at.0))) cy=(format!("{:.1}", row(at.1))) r="3.5" style="fill:none;stroke:var(--acc2);stroke-width:.8" {}
-                text x=(format!("{:.1}", col(at.0) + 5.0)) y=(format!("{:.1}", row(at.1) + 1.6)) style="fill:#e8eef4;font:600 4.4px var(--sans);paint-order:stroke;stroke:#05080c;stroke-width:1.2px" { "Test here" }
+                (spot(f, 1.0))
+            }))
+            div.inset style=(format!("left:{:.1}%;width:{:.1}%", INSET_LEFT * 100.0, (1.0 - INSET_LEFT) * 100.0)) {
+                (layer(&BORNEO, &rank, ree, html! {
+                    (spot(&BORNEO, k))
+                    text x="4" y=(format!("{:.1}", 6.0 * k)) style={ "fill:var(--muted);font:" (4.6 * k) "px var(--sans)" } {
+                        "Sabah and Sarawak, smaller scale"
+                        tspan x="4" dy="1.25em" { (if ree { "Sarawak's clay is on volcanic rock, not granite" } else { "No hidden-site check here" }) }
+                    }
+                }))
             }
         }
         script { (PreEscaped(PAINT)) }
@@ -121,9 +213,9 @@ fn map(ree: bool, at: (f64, f64)) -> Markup {
 }
 
 /// Paints the cells, then the browser's smoothing makes them glow.
-const PAINT: &str = r#"(function(){var c=document.getElementById('score');if(!c)return;var g=c.dataset.grid,r=c.dataset.ramp.split(','),x=c.getContext('2d'),im=x.createImageData(c.width,c.height);
+const PAINT: &str = r#"document.querySelectorAll('.hmap canvas').forEach(function(c){var g=c.dataset.grid,r=c.dataset.ramp.split(','),x=c.getContext('2d'),im=x.createImageData(c.width,c.height);
 var rgb=r.map(function(h){return [1,3,5].map(function(i){return parseInt(h.substr(i,2),16)})});
-for(var k=0;k<g.length;k++){var d=g.charCodeAt(k)-48;if(d<0||d>5)continue;var q=rgb[d];im.data.set([q[0],q[1],q[2],255],k*4);}x.putImageData(im,0,0);})();"#;
+for(var k=0;k<g.length;k++){var d=g.charCodeAt(k)-48;if(d<0||d>5)continue;var q=rgb[d];im.data.set([q[0],q[1],q[2],255],k*4);}x.putImageData(im,0,0);});"#;
 
 fn worse(a: Verdict, b: Verdict) -> Verdict {
     let bad = |v: Verdict| match v {
@@ -244,8 +336,15 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
             t.lon,
             t.lat,
             format!(
-                "{best} of the Peninsula · {:.0} km {} of {}",
-                t.near_km, t.bearing, t.near
+                "{best} of {} · {:.0} km {} of {}",
+                if t.lon < peninsula::TRAIN_LON {
+                    "the Peninsula"
+                } else {
+                    "Sabah and Sarawak"
+                },
+                t.near_km,
+                t.bearing,
+                t.near
             ),
         )
     };
@@ -272,7 +371,7 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                     }
                 }
                 div.ramp {}
-                div.kv.small style="border:0;padding:0" { span { "rest of the Peninsula" } span { "best 30%" } span { "best 1%" } }
+                div.kv.small style="border:0;padding:0" { span { "rest of the region" } span { "best 30%" } span { "best 1%" } }
                 div.links {
                     a href={ "/field-plan.csv?c=" (c) } { "Sample list (CSV)" }
                     a href={ "/field-plan.gpx?c=" (c) } { "GPS file (GPX)" }
@@ -293,6 +392,29 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                     span.n { (i + 1) } span.t { (s.title) } (trust(s.confidence.level))
                 }
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_home_map_covers_all_of_malaysia() {
+        let rank = ranks(false);
+        // Borneo cells reach the inset, not only the Peninsula.
+        assert!(grid(&BORNEO, &rank).bytes().filter(|b| *b != b'.').count() > 1000);
+        assert!(grid(&PEN, &rank).bytes().filter(|b| *b != b'.').count() > 1000);
+        let p = Project::demo();
+        for c in ["gold", "ree"] {
+            let steps = if c == "ree" {
+                journey::ree_steps(&p)
+            } else {
+                journey::steps(&p)
+            };
+            let html = hero(&p, c == "ree", &steps).into_string();
+            assert!(html.contains("Sabah and Sarawak, smaller scale"), "{c}");
         }
     }
 }

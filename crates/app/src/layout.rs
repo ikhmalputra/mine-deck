@@ -475,7 +475,8 @@ h1.big{font-size:26px;font-weight:600;letter-spacing:-.015em;margin:4px 0 16px;m
 .lotpath .bar{height:48px;display:flex;align-items:flex-end;margin:4px 0}.lotpath .bar i{display:block;width:100%;background:var(--acc);opacity:.85;border-radius:1px}.lotpath .q{font-size:15px}
 .home{display:grid;grid-template-columns:330px minmax(0,1fr) 380px;gap:16px;align-items:start;margin-top:4px}
 .home>.pn,.home>.col{max-height:calc(100vh - 190px);overflow:auto}
-.hmap{position:relative;aspect-ratio:200/224;max-height:calc(100vh - 190px);margin:0 auto;width:100%}
+.hmap .inset{position:absolute;top:0;aspect-ratio:196/134;border:1px solid var(--line);border-radius:4px;background:rgba(10,14,20,.55)}
+.hmap{position:relative;aspect-ratio:300/224;max-height:calc(100vh - 190px);margin:0 auto;width:100%}
 .hmap canvas,.hmap svg{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .hmap canvas{filter:blur(1.2px) saturate(1.1)}
 .goal{display:flex;flex-direction:column;gap:8px;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:14px 16px;color:var(--ink);text-decoration:none}
