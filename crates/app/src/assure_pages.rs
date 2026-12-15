@@ -9,7 +9,7 @@ use axum::http::{header, StatusCode};
 use axum::response::{Html, IntoResponse, Response};
 use axum::routing::get;
 use axum::Router;
-use maud::{html, Markup};
+use maud::{html, Markup, PreEscaped};
 use mine_deck_engines::{closure, imagery, lots, royalty_audit, watch};
 
 use crate::layout::{self, badge, Nav};
@@ -186,21 +186,66 @@ pub(crate) fn rates(p: &Project) -> Vec<mine_deck_engines::royalty::RateRow> {
         .collect()
 }
 
+/// Each operator's royalty due (grey) over what was paid (green, red when
+/// short), with how many things the audit queue would query.
+fn paid_chart(q: &[royalty_audit::Operator]) -> String {
+    let top = q
+        .iter()
+        .map(|o| o.due_sen.max(o.paid_sen))
+        .max()
+        .unwrap_or(1)
+        .max(1) as f64;
+    let (w, lw) = (600.0, 100.0);
+    let x = |v: i64| v as f64 / top * (w - lw - 110.0);
+    let mut o = format!(
+        r#"<svg viewBox="0 0 {w} {}" role="img" aria-label="Royalty due against paid, by operator">"#,
+        q.len() * 40 + 20
+    );
+    for (i, op) in q.iter().enumerate() {
+        let y = 8.0 + i as f64 * 40.0;
+        let paid = if op.shortfall_sen > 0 {
+            "#ff6b57"
+        } else {
+            "#4fa59f"
+        };
+        let name = maud::html! { (op.name) }.into_string();
+        let n = op.signals.len();
+        let (flag, c) = if n == 0 {
+            ("nothing to query".to_string(), "#4fa59f")
+        } else {
+            (format!("{n} to query"), "#ff6b57")
+        };
+        o += &format!(
+            r#"<text x="0" y="{:.0}" style="fill:#e8eef4;font-size:13px">{name}</text><rect x="{lw}" y="{y:.0}" width="{:.1}" height="9" style="fill:#4f5b69"/><rect x="{lw}" y="{:.0}" width="{:.1}" height="9" style="fill:{paid}"/><text x="{:.0}" y="{:.0}" style="fill:{c};font:11px var(--mono)">{flag}</text>"#,
+            y + 14.0,
+            x(op.due_sen),
+            y + 12.0,
+            x(op.paid_sen),
+            w - 104.0,
+            y + 14.0
+        );
+    }
+    o += &format!(
+        r#"<text x="{lw}" y="{}" style="fill:#97a4b2;font-size:11px">▬ due   ▬ paid</text>"#,
+        q.len() * 40 + 16
+    );
+    o + "</svg>"
+}
+
 fn royalty(p: &Project) -> Markup {
     const TABLE: &str = "operator_returns";
     let (read, yours) = rows_of(p, TABLE, royalty_audit::parse, royalty_audit::demo);
     let rates = rates(p);
     let queue = read.and_then(|r| royalty_audit::queue(&r, &rates));
     html! {
-        h1 { "Is the royalty right?" }
-        p.lede { "Each monthly return is assessed against the rate table, set against what was paid, and the operators are ordered for audit." }
+        div.crumb { "Operations · is the royalty right? Each monthly return is assessed against the rate table, set against what was paid, and the operators are ordered for audit." }
         (which_data(yours, TABLE, &royalty_audit::COLUMNS))
         @match queue {
             Err(e) => (unreadable(TABLE, &e)),
             Ok(q) => {
                 @let short: Vec<&royalty_audit::Operator> = q.iter().filter(|o| o.shortfall_sen > 0).collect();
                 @let flagged: Vec<&royalty_audit::Operator> = q.iter().filter(|o| !o.signals.is_empty()).collect();
-                div.journey {
+                div.two {
                     (step(
                         "1. Paid against due",
                         &if short.is_empty() {
@@ -215,6 +260,7 @@ fn royalty(p: &Project) -> Markup {
                         "The arithmetic is exact to the sen, but the rates are not confirmed by PMC and the quantities are the operator's own.",
                         "Ask PMC legal to confirm the rate for each mineral.",
                         html! {
+                            (PreEscaped(paid_chart(&q)))
                             div style="overflow-x:auto" { table.t {
                                 thead { tr { th { "Operator" } th.n { "Due" } th.n { "Paid" } th.n { "Short" } } }
                                 tbody { @for o in &q { tr { td { (o.name) } td.n { (rm(o.due_sen)) } td.n { (rm(o.paid_sen)) } td.n { (rm(o.short_sen())) } } } }
@@ -259,8 +305,7 @@ fn lot(p: &Project, q: &HashMap<String, String>) -> Markup {
     const TABLE: &str = "lots";
     let (read, yours) = rows_of(p, TABLE, lots::parse, lots::demo);
     html! {
-        h1 { "Where did this lot come from?" }
-        p.lede { "Pick a lot. The deck walks it back to the ground, checks the metal at every step and says where the certificate is weak. Quantities are contained metal in the unit recorded (demo: grams of gold, kilograms of Nd and Th)." }
+        div.crumb { "Operations · where did this lot come from? Quantities are contained metal in the unit recorded (demo: grams of gold, kilograms of Nd and Th)." }
         (which_data(yours, TABLE, &lots::COLUMNS))
         @match read.and_then(|l| lots::balance(&l).map(|n| (l, n))) {
             Err(e) => (unreadable(TABLE, &e)),
@@ -290,14 +335,33 @@ fn lot_answer(all: &[lots::Lot], nodes: &[lots::Node], asked: Option<&String>) -
                 @let entries = c.chain.entries();
                 @let origins: BTreeSet<&str> = entries.iter().filter(|e| e.event.from.is_empty()).map(|e| e.event.lot.as_str()).collect();
                 @let count = entries.iter().map(|e| e.event.lot.as_str()).collect::<BTreeSet<_>>().len();
-                div.journey {
-                    (step(
-                        "1. The path back",
-                        &format!("{id} comes from {}, through {count} recorded lots.", origins.into_iter().collect::<Vec<_>>().join(" and ")),
-                        if c.weak.is_empty() { "good" } else { "fair" },
-                        "It is as good as the custody records behind it. The hashes show that no row was changed after this certificate was made, not that a row was true.",
-                        "Hand the certificate to the buyer with its hash.",
-                        html! {
+                @let weak_of = |lot: &str| c.weak.iter().find(|w| w.starts_with(&format!("{lot} ("))).map(|w| w.split_once("): ").map_or(w.as_str(), |x| x.1));
+                @let top = entries.iter().map(|e| e.event.qty).fold(0.0, f64::max).max(1e-9);
+                h1.big {
+                    (id) " comes from " (origins.iter().copied().collect::<Vec<_>>().join(" and ")) ", through " (count) " recorded lots."
+                    @if !c.weak.is_empty() { " " span.bad { (c.weak.len()) " weak link" @if c.weak.len() > 1 { "s" } "." } }
+                }
+                (crate::layout::panel(
+                    &format!("The path back · {}, as recorded at each step", entries.first().map_or("", |e| e.event.element.as_str())),
+                    html! { span class={ "pill " (if c.weak.is_empty() { "pass" } else { "warn" }) } { "Confidence: " (if c.weak.is_empty() { "good" } else { "fair" }) } },
+                    html! {
+                        div.lotpath {
+                            @for e in entries {
+                                @let w = weak_of(&e.event.lot);
+                                div class={ "link" @if w.is_some() { " weak" } } {
+                                    b.mono { (e.event.lot) } span.small.muted { (e.event.step) }
+                                    div.bar { i style={ "height:" (format!("{:.0}", e.event.qty / top * 100.0)) "%" } {} }
+                                    div.mono.q { (e.event.qty) }
+                                    div.small.muted { (e.event.actor) " · " (e.event.at) }
+                                    @match w { Some(w) => div.small.bad { (w) }, None => div.small { (e.event.evidence) } }
+                                    div.hash { "#" (e.hash.get(..8).unwrap_or(&e.hash)) }
+                                }
+                            }
+                        }
+                        p.small style="word-break:break-all" { "Certificate hash " span.hash { (entries.last().map_or("", |e| e.hash.as_str())) } ". It is as good as the custody records behind it: the hashes show that no row was changed after this certificate was made, not that a row was true." }
+                        p.small { b.acc2 { "Next" } " · Hand the certificate to the buyer with its hash." }
+                        details.deep {
+                            summary { "Every record behind the certificate" }
                             div style="overflow-x:auto" { table.t {
                                 thead { tr { th { "Lot" } th { "Step" } th { "Element" } th.n { "Quantity" } th { "When" } th { "Who" } th { "Evidence" } th { "Hash" } } }
                                 tbody { @for e in entries { tr {
@@ -306,11 +370,12 @@ fn lot_answer(all: &[lots::Lot], nodes: &[lots::Node], asked: Option<&String>) -
                                     td.hash { (e.hash.get(..12).unwrap_or(&e.hash)) }
                                 } } }
                             } }
-                            p.small style="word-break:break-all" { "Certificate hash " span.hash { (entries.last().map_or("", |e| e.hash.as_str())) } }
-                        },
-                    ))
+                        }
+                    },
+                ))
+                div.two {
                     (step(
-                        "2. Weak links",
+                        "Weak links",
                         &if c.weak.is_empty() { "None found.".to_string() } else { format!("{} to fix before relying on it.", c.weak.len()) },
                         if c.weak.is_empty() { "good" } else { "low" },
                         "Every lot needs a name and a document, and every step on the path must balance.",
@@ -319,7 +384,7 @@ fn lot_answer(all: &[lots::Lot], nodes: &[lots::Node], asked: Option<&String>) -
                     ))
                     @let off = nodes.iter().filter(|n| !n.balanced()).count();
                     (step(
-                        "3. Does the metal add up, everywhere?",
+                        "Does the metal add up, everywhere?",
                         &if off == 0 {
                             format!("Yes: all {} step balances agree within {}%.", nodes.len(), lots::TOLERANCE_PCT)
                         } else {
