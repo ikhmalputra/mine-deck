@@ -684,7 +684,7 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
             }
             (stat("TREO, leachable", &format!("{:.0} ppm", base.treo_ppm), &format!("{:.0}% leachable · {:.0} ppm Th", base.leachable * 100.0, base.th_ppm)))
             (stat("MREC", &format!("{} t/y", svg::short(r.mrec_mass)), &format!("{:.1}% of the TREO recovered", r.overall * 100.0)))
-            div.stat { div.sl { "Thorium in the MREC" } div.sv { span class={"pill " (if th_ok { "pass" } else { "fail" })} style="font-size:16px" { (format!("{:.2} Bq/g", r.th_bq_g)) } } div.sn { @match th_limit { Some(v) => { "regulated above " (format!("{:.2}%", v * 100.0)) " of the Th reporting to MREC" }, None => "no thorium in the feed" } } }
+            div.stat { div.sl { "Thorium in the MREC" } div.sv { span class={"pill " (if th_ok { "pass" } else { "fail" })} style="font-size:16px" { (format!("{:.2} Bq/g", r.th_bq_g)) } } div.sn { @match th_limit { Some(v) => { "reaches 1 Bq/g above " (format!("{:.2}%", v * 100.0)) " of the Th reporting to MREC; the limit is not confirmed by AELB" }, None => "no thorium in the feed" } } }
             (stat("NPV P50", &sm.map_or("–".into(), |x| money(x.p50)), &sm.map_or(String::new(), |x| format!("P90 {} · P10 {}", money(x.p90), money(x.p10)))))
             div.stat { div.sl { "Decision" } div.sv { span class={"pill " (verdict.1)} style="font-size:18px" { (verdict.0) } } div.sn { (verdict.2) } }
         }

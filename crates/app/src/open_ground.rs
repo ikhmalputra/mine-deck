@@ -106,7 +106,7 @@ pub fn sentence(i: usize, j: usize, lat: f64, state: Option<&str>) -> String {
         },
     );
     format!(
-        "Open ground: {open:.1} of the cell's {km2:.1} km² is outside every mapped forest reserve and protected area.{rest} {mapped}, so confirm with the state Forestry Department. Mining tenements are not checked: there is no public tenement map."
+        "Open ground: {open:.1} of the cell's {km2:.1} km² is outside every mapped forest reserve and protected area.{rest} {mapped}, so confirm with the state Forestry Department. Mining tenements are not checked: there is no public tenement map. Forest map © OpenStreetMap contributors (ODbL)."
     )
 }
 
@@ -142,6 +142,8 @@ mod tests {
             "{s}"
         );
         assert!(s.contains("tenements are not checked"), "{s}");
+        // ODbL: the forest map must credit its source where it is used.
+        assert!(s.contains("© OpenStreetMap contributors"), "{s}");
     }
 
     #[test]

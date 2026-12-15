@@ -69,13 +69,13 @@ const ROWS: &[Row] = &[
     },
     Row {
         stage: "Explore",
-        step: "No licence route found. The Mineral Enactment 1999 was reported as enacted but not in force.",
-        who: "Sabah state government",
-        law: "Sabah Mineral Enactment 1999",
+        step: "Apply for a prospecting licence under s.6 of the Mining Ordinance 1960. Sabah Mineral Management advises the state, which has issued 26. The Ordinance is being amended.",
+        who: "Sabah state government, advised by Sabah Mineral Management Sdn Bhd",
+        law: "Sabah Mining Ordinance 1960 (the MDA 1994 does not apply)",
         commodity: None,
         at: At::Only(&["Sabah"]),
-        source: Some(("Daily Express, Understanding mineral regulations in Sabah", "https://www.dailyexpress.com.my/read/5862/understanding-mineral-regulations-in-sabah/")),
-        as_of: "2024",
+        source: Some(("The Star, 6 Nov 2025, SLRAC reviewing key state laws", "https://www.thestar.com.my/news/nation/2025/11/06/slrac-reviewing-key-state-laws-to-strengthen-governance-and-accountability")),
+        as_of: "2025-11-06",
     },
     Row {
         stage: "Explore",
@@ -281,7 +281,9 @@ mod tests {
         );
         assert!(!sarawak.contains("Permanent Reserved Forest"), "{sarawak}");
         assert!(!sarawak.contains("mining lease"), "{sarawak}");
-        assert!(steps("Sabah", "gold").contains("not in force"));
+        let sabah = steps("Sabah", "gold");
+        assert!(sabah.contains("Mining Ordinance 1960"), "{sabah}");
+        assert!(!sabah.contains("No licence route found"), "{sabah}");
         assert!(steps("Labuan", "ree").contains("No source found"));
     }
 

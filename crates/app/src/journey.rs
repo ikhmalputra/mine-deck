@@ -329,7 +329,7 @@ pub fn ree_steps(p: &Project) -> Vec<Step> {
         confidence: Confidence {
             level: if th_ok { "fair" } else { "low" },
             reason: format!(
-                "The carbonate carries {:.2} Bq/g of thorium, {} the 1 Bq/g limit, if {:.1}% of the clay's thorium follows the rare earths{}. That share is assumed until the leach solution is assayed.",
+                "The carbonate carries {:.2} Bq/g of thorium, {} the 1 Bq/g exemption level (AELB has not confirmed it for rare-earth product), if {:.1}% of the clay's thorium follows the rare earths{}. That share is assumed until the leach solution is assayed.",
                 o.fe.th_bq_g,
                 if th_ok { "under" } else { "over" },
                 o.th_to_mrec * 100.0,
