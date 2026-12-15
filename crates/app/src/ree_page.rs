@@ -297,14 +297,13 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
     let f = s.fe;
     let (ne, ns) = stages(&s, data.as_deref());
     html! {
-        (sx_hero())
         form.live action="/processing" {
             input type="hidden" name="tab" value="ree";
-            div.row style="margin-bottom:10px" { button.sec formaction="/settings" formmethod="post" { "Save as my settings" } span.small.muted { "This page and the journey will start from them." } }
+            div.out #ree { (results(&s, data.as_deref())) }
             details.deep {
-            summary { "Behind the simulation: feed, leach and purification, the SX design, money, and what moves the NPV" }
-            div.grid.side {
-                div {
+            summary { "Change the inputs: feed, leach and purification, the SX design and money" }
+            div.row style="margin:10px 0" { button.sec formaction="/settings" formmethod="post" { "Save as my settings" } span.small.muted { "This page and the journey will start from them." } }
+            div.inputs4 {
                     div.card {
                         h2 { "Feed" }
                         div.row style="margin-bottom:8px" {
@@ -373,11 +372,10 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
                         (slider("rdisc", "Discount rate", s.discount * 100.0, 0.0, 15.0, 0.5, "%"))
                         p.small.muted { "Separated oxides earn the basket price; a mixed carbonate sold to a refiner earns a share of it. Corporate tax 24% with losses carried forward, Schedule 3 plant allowances (20% then 14% a year) and an investment tax allowance of " (format!("{:.0}% of capital against up to {:.0}% of income", s.ita.share * 100.0, s.ita.offset * 100.0)) ", from " a href="/data?tab=rules" { "Company rules" } "." }
                     }
-                }
-                div.out #ree { (results(&s, data.as_deref())) }
             }
         }
-            }
+        }
+        (sx_hero())
     }
 }
 
@@ -670,7 +668,14 @@ fn results(s: &Settings, data: Option<&[(String, f64, f64, Vec<ClayInterval>)]>)
     let to_ext = prof.to_extract(&feed);
     let max_load = prof.loading().into_iter().fold(0.0, f64::max);
 
+    let headline = match verdict.0 {
+        "Go" => "Go: the clay pays.",
+        "Sample more" => "Sample more: the clay may pay.",
+        "Stop" => "Stop: the clay does not pay.",
+        _ => "Not known yet.",
+    };
     html! {
+        h1.big { span class=(match verdict.1 { "pass" => "ok", "fail" => "bad", _ => "warn" }) { (headline) } " " (format!("{:.0}%", r.overall * 100.0)) " of the rare earths in the feed reach the product." }
         div.stats {
             @if s.from_data {
                 (stat("Clay above cut-off", &format!("{} t", svg::short(base.tonnes)), &format!("P90 {} · P10 {}", svg::short(pc(&tn, 0.1)), svg::short(pc(&tn, 0.9)))))

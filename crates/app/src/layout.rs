@@ -462,6 +462,7 @@ h1.big{font-size:26px;font-weight:600;letter-spacing:-.015em;margin:4px 0 16px;m
 .lotpath{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(150px,1fr);gap:8px;overflow-x:auto;margin:6px 0 12px}.lotpath .link{border:1px solid var(--line);border-radius:4px;padding:10px;display:flex;flex-direction:column;gap:4px;font-size:12.5px}.lotpath .link.weak{border-color:var(--bad);background:#ff6b5712}
 .lotpath .bar{height:48px;display:flex;align-items:flex-end;margin:4px 0}.lotpath .bar i{display:block;width:100%;background:var(--acc);opacity:.85;border-radius:1px}.lotpath .q{font-size:15px}
 .two{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}.two>section{margin:0}
+.inputs4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;align-items:start}.inputs4>.card{margin:0!important}
 .split .col+.col .kv.long{grid-template-columns:92px minmax(0,1fr);gap:10px}
 "#;
 

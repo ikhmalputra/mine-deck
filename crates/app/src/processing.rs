@@ -536,8 +536,7 @@ pub fn page(p: &Project, q: &HashMap<String, String>) -> Markup {
         ("minerals", "Iron, bauxite, tin, silica, monazite"),
     ];
     html! {
-        h1 { "Processing centre" }
-        p.lede { "Turn rock into product on paper first. Choose the gold route the ore calls for and test it against the four Pahang mines, balance the plant to the gram and carry it to NPV, follow ion-adsorption clay through leach, purification and solvent extraction element by element, or run iron ore, bauxite, tin, silica sand and monazite to a product and a value." }
+        div.crumb { "Processing centre · turn rock into product on paper first, balanced to the gram and carried to NPV" }
         nav.tabs { @for (k, label) in tabs { a href={"/processing?tab=" (k)} class=[(k == tab).then_some("on")] { (label) } } }
         @if let Some(m) = q.get("msg") { div.flash { (m) } }
         @match tab {
