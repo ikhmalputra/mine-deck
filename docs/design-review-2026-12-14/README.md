@@ -171,4 +171,18 @@ Eight screens, on the same canvas below the three directions. One set of colours
 
 Left out: the "Vein domain by zone" choice on Exploration, because H19 showed it is worse.
 
+Seven more screens cover the layouts the first eight did not:
+
+| Screen | Look | What it shows |
+| --- | --- | --- |
+| [Gold plant](chosen/plant.png) | C | The 3-D plant running; where the gold goes (a flow chart that balances); reagents; the what-if against the saved call |
+| [Field plan](chosen/field.png) | C | Rig 1's route over the licence; the day plan; anchor torque; the rig that stops short |
+| [Rare earths](chosen/ree.png) | A | Where the rare earths go, 1,515 t to 561 t; SX stages; the call (stop); thorium against the line |
+| [Operations](chosen/ops.png) | A | Tonnes against surveys; F-factors with ranges; closure money against the security |
+| [Lots and royalty](chosen/lots.png) | A | Bar 0917 traced through 8 lots, one without a document; royalty paid against due; whom to audit |
+| [H8 proof](chosen/h8.png) | A | Every rate with its 95% interval; the three faults the test caught |
+| [Data tables](chosen/tables.png) | A | The 15 tables; the assay grid with its grade histogram; the logged changes |
+
+Every other page reuses one of these 15 layouts: the other 12 proof pages take the H8 and H19 layout, and the sub-pages take their centre's.
+
 Next: sign-off, then the build.
