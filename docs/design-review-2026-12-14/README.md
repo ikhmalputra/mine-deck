@@ -1,6 +1,6 @@
 # Design research, 14 December 2026: where the deck stands, and the bar to reach
 
-Status: signed off (15 December 2026). C for map and 3-D pages, A for data pages; 15 mock-ups approved. Next: the build.
+Status: signed off (15 December 2026). C for map and 3-D pages, A for data pages; 15 mock-ups approved. Built on dev by d24d1c2 (15 Dec 2026). Sentinel-1 radar on the watch card is shown as not built.
 
 ## The target
 

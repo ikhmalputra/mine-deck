@@ -1,6 +1,6 @@
 # The spatial deck: one canvas for the whole journey
 
-Status: plan, 8 Dec 2026. Waiting for Ikhmal's OK before any code changes.
+Status: phase 1 built (`/step/{n}`). Phases 2 to 5 are replaced by the 15 Dec 2026 design decision: the pages stay and use the C or A look (`docs/design-review-2026-12-14/README.md`). `/` is the deck home, not a redirect.
 
 Research behind it: [reports/Spatial UI for the mine deck.md](../reports/Spatial%20UI%20for%20the%20mine%20deck.md)
 (notes in `research_notes/Spatial UI for the mine deck/`). Product facts: [PRODUCT.md](../PRODUCT.md).

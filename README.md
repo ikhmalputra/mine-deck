@@ -20,7 +20,7 @@ cargo test                             # unit, property and reference tests
 cargo run -p mine-deck-cli -- check    # every engine against its published reference
 ```
 
-The app has four centres, each opening on a live view: **Discovery** (the tenement in 3-D, the
+The deck home (`/`) shows step 1, the score map and the three goals. Four centres each open on a live view: **Discovery** (the tenement in 3-D, the
 evidence layers merging into a prospectivity map and the 200 weight draws behind it; targets and
 where to sample next), **Data** (every assay in 3-D replayed batch by batch with the lab's
 controls; view, fix, derive, join, QA/QC, import and export, with a tamper-evident change log),
@@ -58,14 +58,14 @@ Milestone 1 (platform core and first engines) is in [`docs/MILESTONE_1.md`](docs
   deck cannot use and names each row fault ([`docs/E46 intake check plan.md`](docs/E46%20intake%20check%20plan.md)).
 - `cargo run -p mine-deck-cli -- check` runs the reference checks.
 - `crates/cli`: the `mine-deck` command.
-- `crates/app`: the four centres, served in the browser by one Rust program. It also holds the
+- `crates/app`: the deck's pages, served in the browser by one Rust program. It also holds the
   E43 test-work planner (screening): which lab test pays, on how many samples, on the route tab
   and step 4.
 
-- [`docs/DEMO.md`](docs/DEMO.md): the PMC demo, step by step, with the gaps still open. `cargo test`
+- [`docs/DEMO.md`](docs/DEMO.md): the PMC demo, step by step, with the screen and test behind each step. `cargo test`
   runs it, and no new engine lands while a gap is open.
 - [`docs/PLAN.md`](docs/PLAN.md): the end-to-end plan. It covers the engine standard, the
-  reference datasets each engine must reproduce, engines E1–E34, the deck, the architecture,
+  reference datasets each engine must reproduce, engines E1–E34 (E35 to E46 are in `docs/JOURNEY.md` and the plan files), the deck, the architecture,
   the robot fleet, and the phases from the PMC demonstration to a 24-month roadmap.
 - [`reports/`](reports): five research reports behind the plan.
 - [`research_notes/`](research_notes): the source notes for each report.

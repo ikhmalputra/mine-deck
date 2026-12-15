@@ -19,8 +19,8 @@ mine-deck takes a new company from "where should we test?" to the end of discove
 1. Where to test: public data says which ground to sample first.
 2. Your data: the client samples it and loads the results; the deck checks them.
 3. What is in the ground and how sure: drillholes, block model, ounces as P90/P50/P10.
-4. How to mine it: pit and schedule.
-5. How to process it and what it is worth: route, recovery, costs and an NPV range.
+4. How to process it: route, recovery, the plant and the pit.
+5. Is it worth it: costs, royalty and an NPV range.
 
 Each step gives an answer, how far to trust it, and the next action. Success: the client makes a sampling, drilling or investment decision from the screen and can say why.
 
@@ -38,12 +38,11 @@ Every engine reproduces a published reference to a stated tolerance, runs on rea
 
 ## Capabilities and Constraints
 
-- Engines E1 to E34 in `crates/engines`; reference checks via `cargo run -p mine-deck-cli -- check`.
+- Engines E1 to E46 in `crates/engines`; reference checks via `cargo run -p mine-deck-cli -- check`.
 - Shared project tables and one set of Monte Carlo realisations: a change in one step moves the others.
 - Data operations (view, fix, derive, join, QA/QC, import, export) with a tamper-evident change log must stay reachable.
 - No npm build step today: plain JS files served by the Rust server.
-- Decided 8 Dec 2026: the old pages (Deck, Discovery, Data, Exploration, Processing, Engines) are replaced by one full-screen spatial canvas that carries the whole journey. Engine proof and data tables move into drawers on that canvas.
-- Open: keep the hand-written WebGL renderer (`stage.js`) or move to another base. The spatial UI research decides it.
+- Decided 15 Dec 2026 (replaces the 8 Dec one-canvas plan): the pages stay. Map and 3-D pages use the spatial look (C); data pages use the instrument look (A). Record: `docs/design-review-2026-12-14/README.md`.
 
 ## Brand Commitments
 
