@@ -263,6 +263,7 @@ the Segama falls at 4.974°N 117.802°E, where that river passes the Danum Valle
 - Bukit Mantri ranks 43% down the ranks of Sabah and Sarawak.
 - Nagos is not a test site. It stands on the coast, where the model has no land cell. The nearest
   cell, about 2 km away, ranks 10%. This is the one good sign for the model in Borneo.
+- Step 1 shows Nagos as the Sabah lead, with low trust. The lead rests on sample N-12 only.
 - The five gold-bearing streams average 78%. All ground in the survey box averages 71%. So the model
   does not see the Segama gold. Five samples are too few to prove it.
 - Bukit Mantri is now a test site. The streams are not, because a trace in a pan is not a deposit.

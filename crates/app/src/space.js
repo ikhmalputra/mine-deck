@@ -413,7 +413,8 @@ o=vec4(min(c,1.)*al,al);}`));
     const target = [...toKm(D.target.lon, D.target.lat), 0];
     pins(leads.map((x) => ({ at: x.p, text: String(x.k + 1), bg: '#2f7fd0', go: () => visit(x.p, x.l), near: true, dot: true }))
       .concat([{ at: target, text: 'Test here first', bg: '#e5484d', go: () => visit(target, D.target) }])
-      .concat(D.or_here ? [{ at: [...toKm(D.or_here.lon, D.or_here.lat), 0], text: 'Or here', bg: '#e5484d', go: () => visit([...toKm(D.or_here.lon, D.or_here.lat), 0], D.or_here) }] : []));
+      .concat(D.or_here ? [{ at: [...toKm(D.or_here.lon, D.or_here.lat), 0], text: 'Or here', bg: '#e5484d', go: () => visit([...toKm(D.or_here.lon, D.or_here.lat), 0], D.or_here) }] : [])
+      .concat([{ at: [...toKm(D.nagos.lon, D.nagos.lat), 0], text: 'Check Nagos', bg: '#3a4655', go: () => visit([...toKm(D.nagos.lon, D.nagos.lat), 0], D.nagos) }]));
 
     const me = {
       best: 1,

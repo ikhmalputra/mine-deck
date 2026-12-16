@@ -243,6 +243,7 @@ pub fn deck(p: &Project, ree: bool) -> Markup {
                         p.small { "Colour: how likely gold is, from bright gold (most) to dark grey (least). Blue line: the lead area." }
                     }
                 }
+                @if !ree { h2 { "Sabah: check Nagos" } (journey::nagos()) }
                 h2 { "See what comes after sampling" }
                 p { "The sample district shows the next four steps, to a value and a mine route, on simulated ground with a hidden answer." }
                 div.actions { (sample_button(if ree { "/?c=ree" } else { "/" })) }
@@ -427,6 +428,7 @@ mod tests {
             "Test this spot first",
             "101.737°E, Pahang",
             "Test one of two areas first",
+            "Sabah: check Nagos",
             "no samples and no drill holes",
             "Trust: low",
             "/field-plan.csv?c=gold",
@@ -448,6 +450,7 @@ mod tests {
     #[test]
     fn the_rare_earth_spot_shows_its_landmark_and_its_rule() {
         let h = crate::journey::page(&Project::company(), &q(&[("c", "ree")])).into_string();
+        assert!(!h.contains("Nagos"), "Nagos is a gold lead");
         for want in [
             "Test this spot first",
             " km west of Marang gold mine",

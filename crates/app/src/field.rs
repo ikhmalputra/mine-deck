@@ -34,12 +34,19 @@ pub struct Plan {
 }
 
 /// Lines `line_m` apart running east–west (across the belt's north–south
-/// trend), with a station every `station_m` along each, over one model cell.
-fn grid(lon: f64, lat: f64, line_m: f64, station_m: f64, prefix: &str) -> Vec<Station> {
-    let h = peninsula::CELL / 2.0;
+/// trend), with a station every `station_m` along each, over a square `side`
+/// degrees wide.
+fn grid(
+    (lon, lat): (f64, f64),
+    side: f64,
+    line_m: f64,
+    station_m: f64,
+    prefix: &str,
+) -> Vec<Station> {
+    let h = side / 2.0;
     let (lon0, lat0) = (lon - h, lat - h);
     let m_lon = M_LON * lat.to_radians().cos();
-    let (w, n) = (peninsula::CELL * m_lon, peninsula::CELL * M_LAT);
+    let (w, n) = (side * m_lon, side * M_LAT);
     let mut out = Vec::new();
     let mut y = line_m / 2.0;
     let mut line = 1;
@@ -62,16 +69,26 @@ fn grid(lon: f64, lat: f64, line_m: f64, station_m: f64, prefix: &str) -> Vec<St
     out
 }
 
-/// A soil grid over step 1's gold target: lines 200 m apart, a station every 50 m.
-pub fn gold() -> Plan {
-    let t = journey::target();
+/// A soil grid: lines 200 m apart, a station every 50 m.
+fn soil(at: (f64, f64), side: f64, prefix: &str) -> Plan {
     Plan {
         table: "soil",
         id_col: "sample_id",
         results: vec!["au_ppb".into(), "as_ppm".into()],
-        stations: grid(t.lon, t.lat, 200.0, 50.0, "SS"),
+        stations: grid(at, side, 200.0, 50.0, prefix),
         marks: Vec::new(),
     }
+}
+
+/// The soil grid over step 1's gold target, one model cell.
+pub fn gold() -> Plan {
+    let t = journey::target();
+    soil((t.lon, t.lat), peninsula::CELL, "SS")
+}
+
+/// The soil grid over the Nagos ridge: 1.5 km wide, to stay off the sea.
+fn nagos() -> Plan {
+    soil(journey::NAGOS, 1500.0 / M_LAT, "NG")
 }
 
 /// An auger grid over step 1's rare-earth target, holes 200 m apart.
@@ -84,7 +101,7 @@ pub fn ree() -> Option<Plan> {
         table: ree_page::TABLE,
         id_col: "hole_id",
         results,
-        stations: grid(t.lon, t.lat, 200.0, 200.0, "AG"),
+        stations: grid((t.lon, t.lat), peninsula::CELL, 200.0, 200.0, "AG"),
         marks: Vec::new(),
     })
 }
@@ -208,13 +225,14 @@ pub fn file(p: &Project, c: &str, kind: &str) -> Option<(String, &'static str, S
     let plan = match c {
         "ree" => ree()?,
         "next" => next(p)?,
+        "nagos" => nagos(),
         _ => gold(),
     };
     // Named after the table it loads back into.
-    let what = if c == "next" {
-        "next-plan"
-    } else {
-        "field-plan"
+    let what = match c {
+        "next" => "next-plan",
+        "nagos" => "nagos-plan",
+        _ => "field-plan",
     };
     let name = format!("{what}-{}.{kind}", plan.table);
     match kind {
@@ -262,6 +280,27 @@ mod tests {
         // The local metres and the coordinates agree (about 111 km a degree).
         let east_m = (b.lon - a.lon) * 111_320.0 * a.lat.to_radians().cos();
         assert!((east_m - 50.0).abs() < 0.01, "{east_m}");
+    }
+
+    /// Nagos stands on the coast: a whole 2.8 km cell would put samples in the sea.
+    #[test]
+    fn the_nagos_grid_stays_within_750_m_of_the_gold_sample() {
+        let (name, _, csv) = file(&Project::demo(), "nagos", "csv").unwrap();
+        assert_eq!(name, "nagos-plan-soil.csv");
+        let rows: Vec<Vec<&str>> = csv
+            .lines()
+            .skip(1)
+            .map(|l| l.split(',').collect())
+            .collect();
+        assert_eq!(rows.len(), 7 * 30, "7 lines of 30 stations");
+        for r in &rows {
+            // Its own IDs, so they never meet the first spot's in one table.
+            assert!(r[0].starts_with("NG"), "{}", r[0]);
+            let (lat, lon): (f64, f64) = (r[2].parse().unwrap(), r[3].parse().unwrap());
+            let east = (lon - 118.391) * 111_320.0 * lat.to_radians().cos();
+            let north = (lat - 4.345) * 110_570.0;
+            assert!(east.abs() < 760.0 && north.abs() < 760.0, "{r:?}");
+        }
     }
 
     #[test]

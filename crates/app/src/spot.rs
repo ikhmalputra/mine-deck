@@ -41,6 +41,10 @@ fn reasons(title: &str, rows: &[Why]) -> Markup {
 /// The card for a point on the Malaysia map; `None` off the land the model covers.
 pub fn malaysia(lon: f64, lat: f64) -> Option<Markup> {
     let m = peninsula::model();
+    // The model has no cell at Nagos: the old survey speaks for it.
+    if (lon - journey::NAGOS.0).hypot(lat - journey::NAGOS.1) < CELL / 2.0 {
+        return Some(html! { h3 { "Sabah: check Nagos" } (journey::nagos()) });
+    }
     let (fi, fj) = (((lon - LON0) / CELL).floor(), ((LAT1 - lat) / CELL).floor());
     if !(fi >= 0.0 && fj >= 0.0) {
         return None;
@@ -284,6 +288,29 @@ mod tests {
     use super::*;
     use crate::peninsula::{self, Cell};
     use mine_deck_engines::prospectivity::Target;
+
+    /// The model has no cell at Nagos, so its card is the survey's, and only there.
+    #[test]
+    fn the_nagos_card_is_the_survey_not_the_model() {
+        let h = malaysia(118.391, 4.345).expect("a card").into_string();
+        for want in [
+            "Sabah: check Nagos",
+            "Trust: low",
+            "1.18 g/t",
+            "one of 10",
+            "model did not pick it",
+            "3% of Sabah's forest reserves",
+            "no public tenement map",
+            "href=\"/field-plan.csv?c=nagos\"",
+            "href=\"/field-plan.gpx?c=nagos\"",
+        ] {
+            assert!(h.contains(want), "{want} not in {h}");
+        }
+        let inland = malaysia(118.3875, 4.3875)
+            .expect("a model card")
+            .into_string();
+        assert!(!inland.contains("Sabah: check Nagos"), "{inland}");
+    }
 
     fn card_of(pick: impl Fn(usize, &Cell) -> bool) -> String {
         let m = peninsula::model();

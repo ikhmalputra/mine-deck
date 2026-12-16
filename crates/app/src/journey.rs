@@ -621,6 +621,24 @@ pub fn gold_answer(leads: &[Area], t: &Target) -> String {
     }
 }
 
+/// Longitude and latitude of the Nagos rock sample that held gold (N-12),
+/// read off a scanned map to about 300 m. See
+/// `research_notes/Southeast Asia open prospectivity data/sabah_sarawak.md`.
+pub const NAGOS: (f64, f64) = (118.391, 4.345);
+
+/// The Sabah lead. It comes from an old survey's own samples, because the
+/// model ranks Borneo's known gold no better than guessing.
+pub fn nagos() -> Markup {
+    let map = open_ground::coverage("Sabah").map_or(0.0, |c| 100.0 * c.mapped_km2 / c.gazetted_km2);
+    html! {
+        p.where { (format!("{:.3}°N {:.3}°E", NAGOS.1, NAGOS.0)) " · by the Semporna coast, 36 km south-east of Bukit Mantri" }
+        (space::trust("low", "This rests on one good rock sample from 1991. The gold model did not pick it."))
+        p { "A JICA survey assayed rock from 10 places on and around this hill. Only one of 10 held more than 1 g/t gold: 1.18 g/t. A second held 0.30 g/t, and the lab found none in the other eight. The report says a deposit may lie below the altered rock." }
+        p { "First ask Sabah who holds the ground. The open map shows only " (format!("{map:.0}%")) " of Sabah's forest reserves, and there is no public tenement map. Then find the ridge on foot, because the spot was read off a scanned map and can be a few hundred metres out. The sample grid is 1.5 km across." }
+        p { a href="/field-plan.csv?c=nagos" { "Sample list (CSV)" } " · " a href="/field-plan.gpx?c=nagos" { "GPS file (GPX)" } }
+    }
+}
+
 pub fn where_to_test() -> Step {
     let m = peninsula::model();
     let t = target();

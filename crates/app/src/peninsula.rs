@@ -462,6 +462,7 @@ pub fn json() -> Value {
             let c = &m.cells[a.start()];
             serde_json::json!({ "lon": c.lon, "lat": c.lat })
         }),
+        "nagos": { "lon": crate::journey::NAGOS.0, "lat": crate::journey::NAGOS.1 },
         "borders": crate::states::json(),
     })
 }
@@ -911,6 +912,7 @@ mod tests {
         assert_eq!(j["leads"].as_array().unwrap().len(), m.leads.len());
         let t = crate::journey::target();
         assert_eq!(j["target"]["lat"].as_f64().unwrap(), t.lat);
+        assert_eq!(j["nagos"]["lat"].as_f64().unwrap(), 4.345);
         assert_eq!(j["borders"]["states"].as_array().unwrap().len(), 16);
         // A person places the spot by its state, not by its coordinates.
         let say = crate::journey::where_to_test().answer;

@@ -78,6 +78,8 @@ money?
 
 - **Gold:** orogenic gold along the Bentong–Raub suture and the Central Belt. Sabah and Sarawak
   (for example Mamut and Bau) are scored, but the model does not train on them.
+- **Sabah lead:** Nagos, near Semporna. It comes from one gold sample in a 1991 JICA survey, not from
+  the model. Its trust is low. Ikhmal chose it on 16 December 2026.
 - **REE:** ion-adsorption clay over weathered granite. JMG's potential areas in the NRES business
   model are Pahang 1,000 km², Perak 1,350 km² and Kedah 1,005 km².
 - **The company brings:** budget, commodity, the states it will work in, and its appetite for risk.

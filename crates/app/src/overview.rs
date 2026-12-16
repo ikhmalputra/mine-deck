@@ -209,6 +209,11 @@ fn map(ree: bool, at: (f64, f64)) -> Markup {
             div.inset style=(format!("left:{:.1}%;width:{:.1}%", INSET_LEFT * 100.0, (1.0 - INSET_LEFT) * 100.0)) {
                 (layer(&BORNEO, &rank, ree, html! {
                     (spot(&BORNEO, k))
+                    @if !ree {
+                        @let (x, y) = (BORNEO.x(journey::NAGOS.0), BORNEO.y(journey::NAGOS.1));
+                        circle cx=(format!("{x:.1}")) cy=(format!("{y:.1}")) r=(2.5 * k) style={ "fill:none;stroke:var(--acc2);stroke-width:" (0.8 * k) } {}
+                        text text-anchor="end" x=(format!("{x:.1}")) y=(format!("{:.1}", y + 8.0 * k)) style={ (LABEL) ";font-size:" (4.4 * k) "px;stroke-width:" (1.2 * k) "px" } { "Nagos" }
+                    }
                     text x="4" y=(format!("{:.1}", 6.0 * k)) style={ "fill:var(--muted);font:" (4.6 * k) "px var(--sans)" } {
                         "Sabah and Sarawak, smaller scale"
                         tspan x="4" dy="1.25em" { (if ree { "Sarawak's clay is on volcanic rock, not granite" } else { "Gold ranks no better than chance" }) }
@@ -372,8 +377,9 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                 p.small.muted style="margin:0" { (format!("{lat:.3}°N {lon:.3}°E")) " · " (line) }
                 @if !ree {
                     @if let [a, b] = journey::leads() {
-                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better. It names none in Sabah and Sarawak: it ranks the known gold there no better than guessing." }
+                        p.small style="margin:0" { "Two areas hold up (blue lines): " (a.name()) ", or " (b.name()) ". The model cannot say which is better." }
                     }
+                    p.small style="margin:0" { b { "Sabah: check Nagos" } ", trust low. One of 10 rock samples held 1.2 g/t gold in 1991. The model did not pick it. " a href="/field-plan.csv?c=nagos" { "Sample list" } " · " a href="/field-plan.gpx?c=nagos" { "GPS file" } }
                     @if let Some(c) = crate::open_ground::coverage(state) {
                         p.small style="margin:0" { "The open map shows " (format!("{:.0}%", (100.0 * c.mapped_km2 / c.gazetted_km2).min(100.0))) " of " (state) "'s forest reserves. Check the start cell with the state first." }
                     }
@@ -429,6 +435,10 @@ mod tests {
             };
             let html = hero(&p, c == "ree", &steps).into_string();
             assert!(html.contains("Sabah and Sarawak, smaller scale"), "{c}");
+            // The Sabah lead is for gold: a line in the panel and a pin on the inset.
+            let gold = c == "gold";
+            assert_eq!(html.contains("Sabah: check Nagos"), gold, "{c}");
+            assert_eq!(html.contains(">Nagos</text>"), gold, "{c}");
         }
     }
 }
