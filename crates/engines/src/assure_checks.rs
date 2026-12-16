@@ -81,5 +81,11 @@ pub(crate) fn checks() -> Vec<Check> {
             2.0,
             alerts.len() as f64,
         ),
+        exact(
+            watch::ENGINE,
+            "Sentinel-1 radar, four Pahang windows: forest cells flagged within 2018, when little changed",
+            0.0,
+            watch::radar_check(&imagery::cells(), &imagery::radar()).false_then as f64,
+        ),
     ]
 }

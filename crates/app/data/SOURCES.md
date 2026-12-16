@@ -45,10 +45,12 @@ Choices made in the build:
 | What | Source | Licence |
 | --- | --- | --- |
 | Surface reflectance, 2018–2026, four 6 km windows | Copernicus Sentinel-2 L2A, AWS open-data COGs listed by Earth Search. Contains modified Copernicus Sentinel data 2018–2026 | Copernicus Sentinel licence (free, with attribution) |
+| Radar change, 2018 and 2026, the same four windows | Copernicus Sentinel-1A RTC (VH, track 172), Microsoft Planetary Computer collection `sentinel-1-rtc`. Contains modified Copernicus Sentinel data 2018 and 2026. Pass dates in `radar_passes.csv` | CC BY 4.0 |
 | NDVI cross-check | NASA MODIS MOD13Q1, ORNL DAAC subset service | Free and open |
 | Window centres | USGS 2024 (Raub); OpenStreetMap place and river points (Bukit Goh, Kechau, Sungai Yu) | ODbL for the OpenStreetMap points |
 
-Rebuilt by `tools/imagery/fetch.py`. Read on 2026-12-07.
+Rebuilt by `tools/imagery/fetch.py`. Read on 2026-12-07. The radar is rebuilt by
+`tools/imagery/radar.py`. Read on 2026-12-16.
 
 ## selinsing_holes.csv, selinsing_hits.csv, selinsing_planned.csv
 

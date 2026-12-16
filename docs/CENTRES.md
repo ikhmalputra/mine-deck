@@ -415,8 +415,10 @@ you have imported one in the Data centre, and says "Demo, invented" when you hav
   hold towns and roads too, because no closure boundaries are loaded; no LiDAR canopy height.
 - **Is anyone mining illegally?** (`/operations/watch`, E31). Forest in 2018 that is open ground
   in 2026, touching cells joined, new muddy water first. A screening rule: it does not
-  reproduce Earth Genome's detector scores, uses no radar or licence boundaries, misses less
-  than about 0.9 ha in a cell, and has no measured accuracy in Malaysia.
+  reproduce Earth Genome's detector scores, uses no licence boundaries, misses less
+  than about 0.9 ha in a cell, and has no accuracy checked on the ground. Sentinel-1 radar says
+  where it agrees. It finds 17 of the 24 cells that the pictures show cleared, and flags none of
+  1,925 forest cells within 2018. The last radar pass is 28 June 2026.
 
 The imagery is four windows of Sentinel-2 L2A (cells for 2018, 2022 and 2026; yearly medians
 2018–2026), built by `tools/imagery/fetch.py` into `crates/engines/fixtures/imagery/`.

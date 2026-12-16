@@ -302,8 +302,24 @@ fn how_much(p: &Project, s: &Step, ree: bool) -> Markup {
     }
 }
 
+/// `n` dots in a row, the first `lit` filled.
+pub(crate) fn dots(lit: usize, n: usize, label: &str) -> Markup {
+    html! {
+        svg viewBox=(format!("0 0 {} 12", n * 12)) style="width:100%;display:block" role="img" aria-label=(label) {
+            @for i in 0..n {
+                circle cx=(i * 12 + 6) cy="6" r="5" style=(if i < lit { "fill:var(--acc)" } else { "fill:none;stroke:var(--faint)" }) {}
+            }
+        }
+    }
+}
+
 fn watching() -> Markup {
     let alerts = watch::alerts(&imagery::cells(), WATCH);
+    let radar = imagery::radar();
+    let agree = alerts
+        .iter()
+        .filter(|a| watch::radar_agrees(a, &radar))
+        .count();
     let cleared: f64 = alerts.iter().map(|a| a.open_ha).sum();
     html! {
         a.goal href="/operations/watch" {
@@ -317,7 +333,7 @@ fn watching() -> Markup {
                     }
                 }
             }
-            p.small style="margin:0" { "Forest to open ground since 2018. Sentinel-1 radar not built." }
+            p.small style="margin:0" { "Forest to open ground since 2018. Radar agrees at " (agree) " of " (alerts.len()) "." }
         }
     }
 }
@@ -384,11 +400,7 @@ pub fn hero(p: &Project, ree: bool, steps: &[Step]) -> Markup {
                         p.small style="margin:0" { "The open map shows " (format!("{:.0}%", (100.0 * c.mapped_km2 / c.gazetted_km2).min(100.0))) " of " (state) "'s forest reserves. Check the start cell with the state first." }
                     }
                     p.small style="margin:0" { "Hide the known sites and refit: " (caught) " of " (n) " land in the best 20%." }
-                    svg viewBox=(format!("0 0 {} 12", n * 12)) style="width:100%;display:block" role="img" aria-label="Hidden sites found in the best 20%" {
-                        @for i in 0..n {
-                            circle cx=(i * 12 + 6) cy="6" r="5" style=(if i < caught { "fill:var(--acc)" } else { "fill:none;stroke:var(--faint)" }) {}
-                        }
-                    }
+                    (dots(caught, n, "Hidden sites found in the best 20%"))
                 }
                 div.ramp {}
                 div.kv.small style="border:0;padding:0" { span { "rest of the region" } span { "best 30%" } span { "best 1%" } }
@@ -435,6 +447,7 @@ mod tests {
             };
             let html = hero(&p, c == "ree", &steps).into_string();
             assert!(html.contains("Sabah and Sarawak, smaller scale"), "{c}");
+            assert!(html.contains("Radar agrees at "), "{c}");
             // The Sabah lead is for gold: a line in the panel and a pin on the inset.
             let gold = c == "gold";
             assert_eq!(html.contains("Sabah: check Nagos"), gold, "{c}");

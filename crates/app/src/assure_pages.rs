@@ -547,6 +547,12 @@ fn watching(q: &HashMap<String, String>) -> Markup {
     let hidden = here.iter().filter(|c| c.clear < imagery::MIN_CLEAR).count();
     let cleared: f64 = alerts.iter().map(|a| a.open_ha).sum();
     let muddy: f64 = alerts.iter().map(|a| a.turbid_ha).sum();
+    let radar = imagery::radar();
+    let agree = alerts
+        .iter()
+        .filter(|a| watch::radar_agrees(a, &radar))
+        .count();
+    let check = watch::radar_check(&imagery::cells(), &radar);
     // Only the first ten are drawn and listed.
     let top = &alerts[..alerts.len().min(10)];
     let widest = top.iter().map(|a| a.open_ha).fold(0.1, f64::max);
@@ -554,19 +560,19 @@ fn watching(q: &HashMap<String, String>) -> Markup {
         (
             "Optical change",
             "Sentinel-2: forest to open ground",
-            "this alert",
+            "every place".to_string(),
             "ok",
         ),
         (
             "Radar agrees",
             "Sentinel-1: sees through cloud",
-            "not built",
-            "mute",
+            format!("{agree} of {} places", alerts.len()),
+            if agree > 0 { "ok" } else { "mute" },
         ),
         (
             "Checked on the ground",
             "permit records, drone or ranger",
-            "not done",
+            "not done".to_string(),
             "mute",
         ),
     ];
@@ -582,7 +588,7 @@ fn watching(q: &HashMap<String, String>) -> Markup {
                     (pct(Some(hidden as f64 / here.len().max(1) as f64))) " in 2026"
                 }
                 @if let Some(w) = now { (crate::place::locator(&[(w.lon, w.lat, "Watch", "#ff6b57")], crate::place::gold, &[])) }
-                (foot(&format!("{} · Copernicus Sentinel-2 L2A", watch::ENGINE)))
+                (foot(&format!("{} · Copernicus Sentinel-2 L2A and Sentinel-1", watch::ENGINE)))
             }
             div.col {
                 div.two style="margin:0" { (view(key, 2018, &[])) (view(key, 2026, top)) }
@@ -602,11 +608,15 @@ fn watching(q: &HashMap<String, String>) -> Markup {
                     }
                     p.small.muted style="margin:0" { "In the pictures, green is vegetation; pink and purple are bare ground; black is water or a gap left by cloud." }
                 }))
-                section.pn.plan {
-                    div.ph { span.eb { "Sentinel-1 radar · planned" } span.vd.mute { "not built" } }
-                    p style="margin:0" { "Radar sees through cloud. Here it would show the same 6 km window each 12 days, and lift an alert to tier 2 when the radar change agrees with the optical one." }
-                    p.small.muted style="margin:0" { "Its accuracy would be measured first, on places where the answer is known, before any alert uses it." }
-                }
+                (panel("How good is the radar check?", html! { span.small.muted { "Sentinel-1, four windows" } }, html! {
+                    p style="margin:0" { "It finds " (check.found) " of the " (check.known) " squares that the pictures show cleared. It misses mostly small clearings." }
+                    (crate::overview::dots(check.found, check.known, "Cleared squares that the radar finds"))
+                    p style="margin:0" {
+                        @if check.false_then == 0 { "No false alarm" } @else { (check.false_then) " false alarms" }
+                        " on " (crate::mine::grouped(check.forest as f64)) " forest squares inside 2018, when little changed. By 2026 it also flags " (check.extra) " of " (crate::mine::grouped(check.other as f64)) " squares where the pictures show no clearing."
+                    }
+                    p.small.muted style="margin:0" { "Scored against the pictures, not against visits. A square is 240 m. The last radar pass is 28 June 2026, so a later clearing does not show." }
+                }))
             }
             div.col {
                 section.pn {
@@ -615,7 +625,10 @@ fn watching(q: &HashMap<String, String>) -> Markup {
                     @for (i, a) in top.iter().enumerate() {
                         @let at = now.map(|w| imagery::position(w, a.cells[0].0, a.cells[0].1));
                         div.kv.mono {
-                            span { span.acc { (i + 1) } "  " @if let Some((lat, lon)) = at { (format!("{lat:.4} N, {lon:.4} E")) } }
+                            div {
+                                span.acc { (i + 1) } "  " @if let Some((lat, lon)) = at { (format!("{lat:.4} N, {lon:.4} E")) }
+                                div.small.muted { @if watch::radar_agrees(a, &radar) { "radar agrees" } @else { "radar sees no change" } }
+                            }
                             span { (format!("{:.1} ha", a.open_ha)) " " span.mute { @if a.mine_like() { "muddy pond" } @else { "clearing" } } }
                         }
                     }
@@ -627,13 +640,18 @@ fn watching(q: &HashMap<String, String>) -> Markup {
                             span class={"vd " (class)} { (state) }
                         }
                     }
-                    p.small.muted style="margin:0" { "No measured accuracy in Malaysia yet. Replanting, quarries, roads and licensed work look the same from above." }
+                    p.small.muted style="margin:0" { "No accuracy checked on the ground yet. Replanting, quarries, roads and licensed work look the same from above." }
                     span.eb style="margin-top:8px" { "Next" }
                     p style="margin:0" { "Check place 1 against tenement and forest permit boundaries, then send a drone or a ranger." }
                     details.small {
                         summary { "Evidence: the images behind this" }
                         ul { @for w in [then, now].into_iter().flatten() { li { (w.year) ": " (w.scenes) } } }
                         p.muted { "Sentinel-2 L2A scene IDs, median of the clear pixels. Contains modified Copernicus Sentinel data." }
+                        @if let Some((before, after)) = imagery::radar_passes(key) {
+                            p { "Radar before: " (before) }
+                            p { "Radar after: " (after) }
+                            p.muted { "Sentinel-1A RTC, VH, track 172, from Microsoft Planetary Computer (CC-BY-4.0)." }
+                        }
                     }
                     (foot("A list of places to check, not a finding against anyone"))
                 }
@@ -679,8 +697,17 @@ mod tests {
         );
         has(
             watching(&q(&[])),
-            &["Sungai Kechau", "not a finding against anyone"],
+            &[
+                "Sungai Kechau",
+                "not a finding against anyone",
+                "It finds 17 of the 24",
+                "No false alarm on 1,925",
+                "radar agrees",
+                "radar sees no change",
+                "28 June 2026",
+            ],
         );
+        assert!(!watching(&q(&[])).into_string().contains("not built"));
     }
 
     #[test]

@@ -5,15 +5,19 @@
 //!   alert with new turbid water is mine-like and ranks first.
 //! - **Reference:** on a synthetic scene the planted pit and pond rank first,
 //!   and regrown replanting and an old river raise nothing.
+//! - **Radar:** Sentinel-1 agrees with an alert when its echo fell by half or
+//!   more over 5% of one of the alert's cells. The 5% comes from 2018, where
+//!   the worst forest cell read 1.6%. It was not tuned on the clearings, but
+//!   their results were in view when it was chosen. New sites must confirm it.
 //! - **Limits:** a screening rule, not a detector. It does not reproduce Earth
 //!   Genome's holdout scores, and no Malaysian accuracy figure exists until
-//!   field-verified labels do. No radar, no licence boundaries. Under about
-//!   0.9 ha in one cell is missed. An alert is a place to check, never an
+//!   field-verified labels do: radar is scored against the pictures, not the
+//!   ground. No licence boundaries. Under about 0.9 ha in one cell is missed. An alert is a place to check, never an
 //!   accusation.
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::imagery::{Cell, CELL_HA, MIN_CLEAR};
+use crate::imagery::{Cell, RadarCell, CELL_HA, MIN_CLEAR};
 
 /// Engine ID stamped on every output.
 pub const ENGINE: &str = "E31 watch";
@@ -25,6 +29,8 @@ const FOREST_MAX_OPEN: f64 = 0.05;
 pub const CHANGED: f64 = 0.15;
 /// New turbid water from this area makes an alert mine-like, ha.
 pub const POND_HA: f64 = 0.2;
+/// Radar sees a change from this share of a cell.
+pub const RADAR_DROP: f64 = 0.05;
 
 /// One alert.
 #[derive(Debug, Clone, PartialEq)]
@@ -48,6 +54,72 @@ impl Alert {
     }
 }
 
+/// Closed vegetation with next to no bare ground or water.
+fn forest(c: &Cell) -> bool {
+    c.ndvi >= FOREST_NDVI && c.bare <= FOREST_MAX_OPEN && c.water <= FOREST_MAX_OPEN
+}
+
+/// Does radar also see a change in one of the alert's cells?
+pub fn radar_agrees(a: &Alert, radar: &[RadarCell]) -> bool {
+    radar
+        .iter()
+        .any(|r| r.now >= RADAR_DROP && r.site == a.site && a.cells.contains(&(r.col, r.row)))
+}
+
+/// How the radar rule does against the pictures, in cells.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct RadarCheck {
+    /// Forest in 2018.
+    pub forest: usize,
+    /// Of those, flagged within 2018, when little changed: false alarms.
+    pub false_then: usize,
+    /// Forest in 2018 that the pictures show open in the latest year.
+    pub known: usize,
+    /// Of those, the radar finds.
+    pub found: usize,
+    /// Forest in 2018 that the pictures raise no alert on.
+    pub other: usize,
+    /// Of those, flagged by radar.
+    pub extra: usize,
+}
+
+/// Scores the radar rule on every cell that was forest in 2018.
+pub fn radar_check(cells: &[Cell], radar: &[RadarCell]) -> RadarCheck {
+    let last = cells.iter().map(|c| c.year).max();
+    let mut first = BTreeMap::new();
+    let mut now = BTreeMap::new();
+    for c in cells.iter().filter(|c| c.clear >= MIN_CLEAR) {
+        let at = (c.site.as_str(), c.col, c.row);
+        if c.year == 2018 {
+            first.insert(at, c);
+        } else if Some(c.year) == last {
+            now.insert(at, c);
+        }
+    }
+    let mut out = RadarCheck::default();
+    for r in radar {
+        let at = (r.site.as_str(), r.col, r.row);
+        if !first.get(&at).is_some_and(|c| forest(c)) {
+            continue;
+        }
+        out.forest += 1;
+        out.false_then += usize::from(r.then >= RADAR_DROP);
+        let flagged = usize::from(r.now >= RADAR_DROP);
+        match now.get(&at) {
+            Some(c) if c.bare + c.water >= CHANGED => {
+                out.known += 1;
+                out.found += flagged;
+            }
+            Some(_) => {
+                out.other += 1;
+                out.extra += flagged;
+            }
+            None => {}
+        }
+    }
+    out
+}
+
 /// A site's alerts, the first to visit first.
 pub fn alerts(cells: &[Cell], site: &str) -> Vec<Alert> {
     let last = cells
@@ -68,10 +140,7 @@ pub fn alerts(cells: &[Cell], site: &str) -> Vec<Alert> {
     for (at, mut ys) in years {
         ys.sort_by_key(|c| c.year);
         let (first, now) = (ys[0], ys[ys.len() - 1]);
-        let forest = first.ndvi >= FOREST_NDVI
-            && first.bare <= FOREST_MAX_OPEN
-            && first.water <= FOREST_MAX_OPEN;
-        if forest && Some(now.year) == last && open(now) {
+        if forest(first) && Some(now.year) == last && open(now) {
             let since = ys.iter().rev().take_while(|c| open(c)).last();
             changed.insert(at, (now, since.map_or(now.year, |c| c.year)));
         }
@@ -228,5 +297,31 @@ mod tests {
         }
         let sizes: Vec<usize> = alerts(&cells, "s").iter().map(|a| a.cells.len()).collect();
         assert_eq!(sizes, [2, 1]);
+    }
+
+    /// Sentinel-1 against the Sentinel-2 alerts, on the committed windows.
+    #[test]
+    fn radar_raises_no_false_alarm_in_2018_and_finds_most_clearings() {
+        let c = radar_check(&crate::imagery::cells(), &crate::imagery::radar());
+        assert_eq!((c.false_then, c.forest), (0, 1925), "{c:?}");
+        assert_eq!((c.found, c.known), (17, 24), "{c:?}");
+        // Forest that the pictures still show as forest is rarely flagged.
+        assert!(c.other > 1800 && c.extra * 100 < c.other, "{c:?}");
+    }
+
+    #[test]
+    fn radar_agrees_from_5_percent_of_a_cell_of_the_same_place() {
+        let a = &alerts(&planted(), "planted")[0];
+        let cell = |site: &str, col, now| RadarCell {
+            site: site.into(),
+            col,
+            row: 0,
+            then: 0.0,
+            now,
+        };
+        assert!(radar_agrees(a, &[cell("planted", 3, 0.05)]));
+        assert!(!radar_agrees(a, &[cell("planted", 3, 0.049)]));
+        assert!(!radar_agrees(a, &[cell("planted", 4, 0.9)]), "next door");
+        assert!(!radar_agrees(a, &[cell("other", 3, 0.9)]), "another site");
     }
 }

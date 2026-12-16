@@ -5,6 +5,9 @@
 
 const CELLS: &str = include_str!("../fixtures/imagery/cells.csv");
 const WINDOWS: &str = include_str!("../fixtures/imagery/windows.csv");
+// Sentinel-1 over the same cells, built by `tools/imagery/radar.py`.
+const RADAR: &str = include_str!("../fixtures/imagery/radar.csv");
+const RADAR_PASSES: &str = include_str!("../fixtures/imagery/radar_passes.csv");
 
 /// Cells along one side of a window.
 pub const SIDE: u32 = 25;
@@ -55,6 +58,49 @@ pub struct Window {
     pub modis_ndvi: f64,
     /// The Sentinel-2 scenes used, space-separated.
     pub scenes: String,
+}
+
+/// One cell seen by radar: the share of it whose echo fell by half or more.
+#[derive(Debug, Clone, PartialEq)]
+pub struct RadarCell {
+    /// Site key.
+    pub site: String,
+    /// Column from the west edge.
+    pub col: u32,
+    /// Row from the north edge.
+    pub row: u32,
+    /// April to June 2018 against the passes before it: little changed, so
+    /// this is the false-alarm reading.
+    pub then: f64,
+    /// June 2026 against January to June 2018.
+    pub now: f64,
+}
+
+/// Every radar cell of the fixture.
+pub fn radar() -> Vec<RadarCell> {
+    crate::table::split(RADAR)
+        .1
+        .iter()
+        .map(|c| {
+            let n = |i: usize| c[i].parse::<f64>().expect("a number in radar.csv");
+            RadarCell {
+                site: c[0].clone(),
+                col: n(1) as u32,
+                row: n(2) as u32,
+                then: n(3),
+                now: n(4),
+            }
+        })
+        .collect()
+}
+
+/// The dates of the radar passes behind `now` at a site: before, after.
+pub fn radar_passes(site: &str) -> Option<(String, String)> {
+    crate::table::split(RADAR_PASSES)
+        .1
+        .iter()
+        .find(|r| r[0] == site && r[1] == "now")
+        .map(|r| (r[2].clone(), r[3].clone()))
 }
 
 /// Latitude and longitude of a cell's centre, to within the window's own tilt
